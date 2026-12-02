@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+
+{% block title %}{{ service.name_es }} - Cartera de Servicios{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-stethoscope me-2"></i>
+                {{ service.name_es }}
+            </h1>
+            <p class="text-muted">
+                Código: <span class="badge bg-secondary">{{ service.code }}</span>
+                {% if service.service_type %}
+                    | Tipo: <span class="badge bg-info">{{ service.service_type }}</span>
+                {% endif %}
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('admin_services.edit_service', service_id=service.id) }}" class="btn btn-warning">
+                <i class="fas fa-edit me-2"></i>
+                Editar
+            </a>
+            <a href="{{ url_for('admin_services.manage_prices', service_id=service.id) }}" class="btn btn-info">
+                <i class="fas fa-dollar-sign me-2"></i>
+                Gestionar Tarifas
+            </a>
+            <form method="POST" action="{{ url_for('admin_services.toggle_service_status', service_id=service.id) }}" 
+                  onsubmit="return confirm('¿Estás seguro de cambiar el estado de este servicio?')"
+                  class="d-inline">
+                <button type="submit" class="btn btn-outline-secondary">
+                    {% if service.is_active %}
+                        <i class="fas fa-pause me-2"></i>
+                        Desactivar
+                    {% else %}
+                        <i class="fas fa-play me-2"></i>
+                        Activar
+                    {% endif %}
+                </button>
+            </form>
+            <form method="POST" action="{{ url_for('admin_services.delete_service', service_id=service.id) }}" 
+                  onsubmit="return confirm('¿Estás seguro de eliminar este servicio? Esta acción no se puede deshacer.')"
+                  class="d-inline">
+                <button type="submit" class="btn btn-outline-danger">
+                    <i class="fas fa-trash me-2"></i>
+                    Eliminar
+                </button>
+            </form>
+            <a href="{{ url_for('admin_services.index') }}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left me-2"></i>
+                Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Alertas -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="row">
+        <!-- Información del Servicio -->
+        <div class="col-12">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-info-circle me-2"></i>
+                        Información del Servicio
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <h6><i class="fas fa-stethoscope me-2"></i>Nombre del Servicio</h6>
+                            <p class="mb-0"><strong>{{ service.name_es }}</strong></p>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <h6><i class="fas fa-barcode me-2"></i>Código</h6>
+                            <p class="mb-0"><span class="badge bg-secondary fs-6">{{ service.code }}</span></p>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <h6><i class="fas fa-tag me-2"></i>Tipo de Servicio</h6>
+                            {% if service.service_type %}
+                                <p class="mb-0"><span class="badge bg-info">{{ service.service_type }}</span></p>
+                            {% else %}
+                                <p class="text-muted mb-0">Sin especificar</p>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <h6><i class="fas fa-clock me-2"></i>Duración Estimada</h6>
+                            {% if service.duration_minutes %}
+                                <p class="mb-0"><span class="badge bg-warning">{{ service.duration_minutes }} minutos</span></p>
+                            {% else %}
+                                <p class="text-muted mb-0">Sin especificar</p>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <h6><i class="fas fa-calculator me-2"></i>Tipo de Cálculo</h6>
+                            {% if service.calculation_type and service.calculation_type|upper == 'MULTIPLIER' %}
+                                {% if service.multiplier_type and service.multiplier_type|upper == 'VARIABLE_HOURS' %}
+                                    <p class="mb-0"><span class="badge bg-danger">Hora Variable</span></p>
+                                    <small class="text-muted">Primera hora + horas adicionales</small>
+                                {% elif service.multiplier_type and service.multiplier_type|upper == 'HOURS' %}
+                                    <p class="mb-0"><span class="badge bg-warning">Por Horas</span></p>
+                                {% elif service.multiplier_type and service.multiplier_type|upper == 'KM' %}
+                                    <p class="mb-0"><span class="badge bg-primary">Por Kilómetros</span></p>
+                                {% else %}
+                                    <p class="mb-0"><span class="badge bg-secondary">Multiplicador</span></p>
+                                {% endif %}
+                            {% else %}
+                                <p class="mb-0"><span class="badge bg-success">Precio Fijo</span></p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <h6><i class="fas fa-align-left me-2"></i>Descripción</h6>
+                        {% if service.description %}
+                            <p class="mb-0">{{ service.description }}</p>
+                        {% else %}
+                            <p class="text-muted mb-0">Sin descripción</p>
+                        {% endif %}
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <h6><i class="fas fa-calendar me-2"></i>Creado</h6>
+                            <p class="mb-0">{{ service.created_at|date }}</p>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <h6><i class="fas fa-clock me-2"></i>Última Actualización</h6>
+                            {% if service.updated_at != service.created_at %}
+                                <p class="mb-0">{{ service.updated_at|date }}</p>
+                            {% else %}
+                                <p class="text-muted mb-0">Sin modificaciones</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <h6><i class="fas fa-toggle-on me-2"></i>Estado</h6>
+                        {% if service.is_active %}
+                            <span class="badge bg-success fs-6">Activo</span>
+                        {% else %}
+                            <span class="badge bg-danger fs-6">Inactivo</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tarifas por Categoría -->
+    <div class="card shadow">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-dollar-sign me-2"></i>
+                Tarifas por Categoría
+            </h6>
+        </div>
+        <div class="card-body">
+            {% if prices %}
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Categoría</th>
+                                {% if service.multiplier_type and service.multiplier_type|upper == 'VARIABLE_HOURS' %}
+                                    <th>Primera Hora</th>
+                                    <th>Hora Adicional</th>
+                                {% else %}
+                                    <th>Precio</th>
+                                {% endif %}
+                                <th>Código Facturación</th>
+                                <th>Estado</th>
+                                <th>Última Actualización</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for price in prices %}
+                            <tr>
+                                <td>
+                                    <strong>{{ price.service_category.name }}</strong>
+                                    {% if price.service_category.description %}
+                                        <br><small class="text-muted">{{ price.service_category.description[:80] }}{% if price.service_category.description|length > 80 %}...{% endif %}</small>
+                                    {% endif %}
+                                </td>
+                                {% if service.multiplier_type and service.multiplier_type|upper == 'VARIABLE_HOURS' %}
+                                    <td>
+                                        {% if price.first_hour_price %}
+                                            <span class="badge bg-primary fs-6">${{ "%.2f"|format(price.first_hour_price) }}</span>
+                                            <br><small class="text-muted">Primera hora</small>
+                                        {% else %}
+                                            <span class="text-muted">No configurado</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if price.additional_hour_price %}
+                                            <span class="badge bg-info fs-6">${{ "%.2f"|format(price.additional_hour_price) }}</span>
+                                            <br><small class="text-muted">Por hora adicional</small>
+                                        {% else %}
+                                            <span class="text-muted">No configurado</span>
+                                        {% endif %}
+                                    </td>
+                                {% else %}
+                                    <td>
+                                        <span class="badge bg-success fs-6">${{ "%.2f"|format(price.price) }}</span>
+                                    </td>
+                                {% endif %}
+                                <td>
+                                    {% if price.billing_code %}
+                                        <code class="text-primary">{{ price.billing_code }}</code>
+                                    {% else %}
+                                        <span class="text-muted">Sin código</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if price.is_active %}
+                                        <span class="badge bg-success">Activa</span>
+                                    {% else %}
+                                        <span class="badge bg-danger">Inactiva</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <small>{{ price.updated_at|date }}</small>
+                                </td>
+                                <td>
+                                    <form method="POST" action="{{ url_for('admin_services.delete_price', service_id=service.id, price_id=price.id) }}" 
+                                          class="d-inline" onsubmit="return confirm('¿Estás seguro de eliminar esta tarifa? Esta acción no se puede deshacer.')">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar tarifa">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="text-center py-4">
+                    <i class="fas fa-dollar-sign fa-3x text-muted mb-3"></i>
+                    <h5 class="text-muted">No hay tarifas configuradas</h5>
+                    <p class="text-muted">Este servicio no tiene tarifas asignadas por categoría</p>
+                    <a href="{{ url_for('admin_services.manage_prices', service_id=service.id) }}" class="btn btn-info">
+                        <i class="fas fa-plus me-2"></i>
+                        Configurar Tarifas
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Scripts -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Auto-hide alerts after 5 seconds
+    setTimeout(function() {
+        const alerts = document.querySelectorAll('.alert');
+        alerts.forEach(function(alert) {
+            const bsAlert = new bootstrap.Alert(alert);
+            bsAlert.close();
+        });
+    }, 5000);
+});
+</script>
+{% endblock %}

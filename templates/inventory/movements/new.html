@@ -1,0 +1,837 @@
+{% extends "base.html" %}
+
+{% block title %}Nuevo Movimiento de Inventario{% endblock %}
+
+{% block extra_css %}
+<style>
+.modal-backdrop {
+    z-index: 9998 !important;
+}
+#editLotModal {
+    z-index: 10050 !important;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">
+            <i class="fas fa-plus text-primary"></i>
+            Nuevo Movimiento de Inventario
+        </h1>
+        <div>
+            <a href="{{ url_for('inventory_movements.index') }}" class="btn btn-secondary btn-sm">
+                <i class="fas fa-arrow-left"></i> Volver a Movimientos
+            </a>
+        </div>
+    </div>
+
+    <form id="movementForm">
+        <div class="row">
+            <!-- Información General -->
+            <div class="col-lg-4">
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                            <i class="fas fa-info-circle" style="color: white !important;"></i> Información General
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <!-- Tipo de Movimiento (fijo como ingreso) -->
+                        <div class="mb-3">
+                            <label class="form-label">Tipo de Movimiento</label>
+                            <input type="text" class="form-control" value="Ingreso" readonly>
+                            <input type="hidden" name="movement_type" id="movement_type" value="ingreso">
+                            <div class="form-text">Entrada de productos por compra</div>
+                        </div>
+
+                        <!-- Checkbox de Ajuste -->
+                        <div class="mb-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="is_adjustment" name="is_adjustment" value="true">
+                                <label class="form-check-label" for="is_adjustment">
+                                    <strong>¿Es un ajuste de inventario?</strong>
+                                </label>
+                            </div>
+                            <div class="form-text">Marque si es un reingreso por ajuste (ej: se sacaron 10 unidades pero solo se usaron 5)</div>
+                        </div>
+
+                        <!-- Fecha del Movimiento -->
+                        <div class="mb-3">
+                            <label for="movement_date" class="form-label">
+                                Fecha del Movimiento <span class="text-danger">*</span>
+                            </label>
+                            <input type="date" name="movement_date" id="movement_date" class="form-control" 
+                                   value="{{ current_date }}" required>
+                        </div>
+
+                        <!-- Motivo -->
+                        <div class="mb-3">
+                            <label for="notes" class="form-label">Motivo</label>
+                            <textarea name="notes" id="notes" class="form-control" rows="3" 
+                                      placeholder="Descripción del movimiento..."></textarea>
+                        </div>
+
+                        <!-- Número de Referencia -->
+                        <div class="mb-3">
+                            <label for="invoice_number" class="form-label">Número de Referencia</label>
+                            <input type="text" name="invoice_number" id="invoice_number" class="form-control" 
+                                   placeholder="Número de factura, orden, etc...">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Información del Proveedor (solo para ingresos) -->
+                <div class="card shadow mb-4" id="providerCard" style="display: none;">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                            <i class="fas fa-truck" style="color: white !important;"></i> Información del Proveedor
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label for="provider" class="form-label">Proveedor</label>
+                            <input type="text" name="provider" id="provider" class="form-control" 
+                                   placeholder="Nombre del proveedor...">
+                        </div>
+                        <div class="mb-3">
+                            <label for="provider_contact" class="form-label">Contacto del Proveedor</label>
+                            <input type="text" name="provider_contact" id="provider_contact" class="form-control" 
+                                   placeholder="Teléfono, email, etc...">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+
+            <!-- Items del Movimiento -->
+            <div class="col-lg-8">
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                            <i class="fas fa-boxes" style="color: white !important;"></i> Items del Movimiento
+                        </h6>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="addItem()">
+                            <i class="fas fa-plus"></i> Agregar Item
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="itemsContainer">
+                            <!-- Los items se agregarán dinámicamente aquí -->
+                        </div>
+                        
+                        <div class="text-center mt-3" id="noItemsMessage">
+                            <i class="fas fa-boxes fa-2x text-gray-300 mb-2"></i>
+                            <p class="text-muted">No hay items agregados</p>
+                            <p class="text-muted">Haz clic en "Agregar Item" para comenzar</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Resumen -->
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                            <i class="fas fa-calculator" style="color: white !important;"></i> Resumen del Movimiento
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <p><strong>Total de Items:</strong> <span id="totalItems">0</span></p>
+                                <p><strong>Total de Cantidades:</strong> <span id="totalQuantities">0</span></p>
+                            </div>
+                            <div class="col-md-6">
+                                <p><strong>Costo Total:</strong> <span id="totalCost" class="text-success">$0.00</span></p>
+                                <p><strong>Items Únicos:</strong> <span id="uniqueItems">0</span></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botones de Acción -->
+                <div class="card shadow">
+                    <div class="card-body text-center">
+                        <button type="button" class="btn btn-secondary me-2" onclick="resetForm()">
+                            <i class="fas fa-undo"></i> Limpiar Formulario
+                        </button>
+                        <button type="submit" class="btn btn-success" id="submitBtn" disabled>
+                            <i class="fas fa-save"></i> Guardar Movimiento
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Modal para seleccionar item -->
+<div class="modal fade" id="itemModal" tabindex="-1" style="z-index: 9999 !important;">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Seleccionar Item</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="itemSearch" class="form-label">Buscar Item</label>
+                    <input type="text" id="itemSearch" class="form-control" 
+                           placeholder="Buscar por nombre o código...">
+                </div>
+                <div id="itemsList" class="list-group" style="max-height: 400px; overflow-y: auto;">
+                    <!-- Los items se cargarán aquí -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para modificar datos del lote (fabricante / fecha caducidad) -->
+<div class="modal fade" id="editLotModal" tabindex="-1" aria-labelledby="editLotModalLabel" aria-hidden="true" style="z-index: 10050;">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editLotModalLabel">Modificar datos del lote</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">Los cambios se aplicarán en bodega y en maletas para este lote.</p>
+                <input type="hidden" id="editLotItemId">
+                <input type="hidden" id="editLotBatch">
+                <div class="mb-3">
+                    <label for="editLotManufacturer" class="form-label">Fabricante</label>
+                    <input type="text" id="editLotManufacturer" class="form-control" placeholder="Fabricante">
+                </div>
+                <div class="mb-3">
+                    <label for="editLotExpiry" class="form-label">Fecha de caducidad</label>
+                    <input type="date" id="editLotExpiry" class="form-control">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="saveEditLot()">
+                    <i class="fas fa-save"></i> Guardar cambios
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Prevenir recarga accidental de la página
+let formChanged = false;
+let formSubmitting = false;
+
+// Prevenir recarga accidental
+window.addEventListener('beforeunload', function(e) {
+    // Solo mostrar advertencia si el formulario ha sido modificado y no se está enviando
+    if (formChanged && !formSubmitting) {
+        // Mensaje estándar (los navegadores modernos muestran su propio mensaje)
+        e.preventDefault();
+        e.returnValue = '¿Estás seguro de que quieres salir? Los datos ingresados se perderán.';
+        return e.returnValue;
+    }
+});
+
+let itemCounter = 0;
+let selectedItems = new Set();
+
+// Obtener la fecha de hoy en formato YYYY-MM-DD
+const today = new Date().toISOString().split('T')[0];
+
+// Establecer la fecha mínima para todos los campos de fecha de caducidad
+function setMinDateForExpiryFields() {
+    document.querySelectorAll('.expiry-date-input').forEach(input => {
+        input.setAttribute('min', today);
+    });
+}
+
+// La fecha ya está configurada desde el backend
+
+// Mostrar/ocultar información del proveedor según el checkbox de ajuste
+document.getElementById('is_adjustment').addEventListener('change', function() {
+    const providerCard = document.getElementById('providerCard');
+    
+    if (this.checked) {
+        // Si es ajuste, ocultar información del proveedor
+        providerCard.style.display = 'none';
+    } else {
+        // Si no es ajuste, mostrar información del proveedor
+        providerCard.style.display = 'block';
+    }
+});
+
+// Inicializar - siempre mostrar proveedor por defecto (checkbox desmarcado)
+document.getElementById('is_adjustment').dispatchEvent(new Event('change'));
+
+function addItem() {
+    const modal = new bootstrap.Modal(document.getElementById('itemModal'));
+    modal.show();
+    loadItems();
+    formChanged = true; // Marcar que el formulario ha cambiado
+}
+
+function loadItems() {
+    const searchTerm = document.getElementById('itemSearch').value;
+    const itemsList = document.getElementById('itemsList');
+    
+    fetch(`/inventory/movements/api/items/search?q=${encodeURIComponent(searchTerm)}`)
+        .then(response => response.json())
+        .then(items => {
+            itemsList.innerHTML = '';
+            
+            if (items.length === 0) {
+                itemsList.innerHTML = '<div class="text-center text-muted py-3">No se encontraron items</div>';
+                return;
+            }
+            
+            items.forEach(item => {
+                const itemElement = document.createElement('div');
+                itemElement.className = 'list-group-item list-group-item-action';
+                itemElement.innerHTML = `
+                    <div class="d-flex w-100 justify-content-between">
+                        <h6 class="mb-1">${item.name}</h6>
+                        <small>Stock: ${item.current_stock} ${item.unit_measure}</small>
+                    </div>
+                    <p class="mb-1">
+                        <span class="badge bg-secondary">${item.item_code}</span>
+                    </p>
+                `;
+                itemElement.onclick = () => selectItem(item);
+                itemsList.appendChild(itemElement);
+            });
+        })
+        .catch(error => {
+            itemsList.innerHTML = '<div class="text-center text-danger py-3">Error al cargar items</div>';
+        });
+}
+
+function selectItem(item) {
+    // Modo ingreso (simplificado)
+    const itemHtml = `
+        <div class="card mb-3" id="item-${itemCounter}" data-item-id="${item.id}" data-unit-measure="${(item.unit_measure || 'und')}">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="mb-0" style="color: white !important;">
+                    <i class="fas fa-box" style="color: white !important;"></i> ${item.name}
+                    <small style="color: #cccccc !important;">(${item.item_code})</small>
+                </h6>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeItem(${itemCounter})">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="card-body">
+                <div class="row mb-2">
+                    <div class="col-12">
+                        <label class="form-label d-block">Tipo de lote</label>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input lot-type-radio" type="radio" name="lot_type_${itemCounter}" id="lot_new_${itemCounter}" value="new" checked>
+                            <label class="form-check-label" for="lot_new_${itemCounter}">Lote nuevo</label>
+                        </div>
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input lot-type-radio" type="radio" name="lot_type_${itemCounter}" id="lot_existing_${itemCounter}" value="existing">
+                            <label class="form-check-label" for="lot_existing_${itemCounter}">Lote existente</label>
+                        </div>
+                        <div id="lot-existing-wrap-${itemCounter}" class="mt-2" style="display:none;">
+                            <select class="form-select form-select-sm" id="lot-select-${itemCounter}" style="max-width: 320px;">
+                                <option value="">Seleccione un lote...</option>
+                            </select>
+                            <button type="button" class="btn btn-link btn-sm p-0 ms-2" id="btn-edit-lot-${itemCounter}" style="display:none;" title="Modificar fabricante o fecha de caducidad de este lote en todo el sistema">
+                                <i class="fas fa-edit"></i> Modificar datos del lote
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-3">
+                        <label class="form-label">Cantidad <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control item-quantity" 
+                               name="items[${itemCounter}][quantity]" min="1" required
+                               onchange="updateSummary()">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Costo Unitario</label>
+                        <input type="number" class="form-control item-price" 
+                               name="items[${itemCounter}][unit_price]" step="0.01" min="0"
+                               onchange="updateSummary()">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Lote/Serie</label>
+                        <input type="text" class="form-control item-batch" 
+                               name="items[${itemCounter}][batch_number]" id="batch-${itemCounter}"
+                               placeholder="Número de lote...">
+                        <div id="batch-warn-${itemCounter}" class="batch-exists-warn text-warning small mt-1" style="display:none;"></div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Fabricante</label>
+                        <input type="text" class="form-control item-manufacturer" 
+                               name="items[${itemCounter}][manufacturer]" id="manufacturer-${itemCounter}"
+                               placeholder="Fabricante...">
+                    </div>
+                </div>
+                <div class="row mt-2">
+                    <div class="col-md-6">
+                        <label class="form-label">Fecha de Vencimiento/Mantenimiento</label>
+                        <input type="date" class="form-control expiry-date-input item-expiry" 
+                               name="items[${itemCounter}][expiry_date]" id="expiry-${itemCounter}"
+                               min="${new Date().toISOString().split('T')[0]}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Stock en bodega (validación)</label>
+                        <div id="stock-preview-${itemCounter}" class="stock-preview small" data-stock-bodega="">
+                            <span class="stock-bodega-text text-muted">Cargando…</span>
+                            <span class="stock-after-ingreso text-primary fw-medium"></span>
+                        </div>
+                    </div>
+                </div>
+                <input type="hidden" name="items[${itemCounter}][item_id]" value="${item.id}">
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('itemsContainer').insertAdjacentHTML('beforeend', itemHtml);
+    document.getElementById('noItemsMessage').style.display = 'none';
+    
+    setMinDateForExpiryFields();
+    
+    (function(idx, itemId, unitMeasure) {
+        var card = document.getElementById('item-' + idx);
+        var stockPreview = document.getElementById('stock-preview-' + idx);
+        var qtyInput = card ? card.querySelector('.item-quantity') : null;
+        function setStockAfterIngreso() {
+            if (!stockPreview || !qtyInput) return;
+            var stockBodega = parseInt(stockPreview.dataset.stockBodega || '0', 10) || 0;
+            var qty = parseInt(qtyInput.value, 10) || 0;
+            var total = stockBodega + qty;
+            var afterEl = stockPreview.querySelector('.stock-after-ingreso');
+            if (afterEl) {
+                if (qty > 0) {
+                    afterEl.textContent = ' · Con este ingreso: +' + qty + ' → Total proyectado: ' + total + ' ' + (unitMeasure || '');
+                    afterEl.style.display = '';
+                } else {
+                    afterEl.textContent = '';
+                    afterEl.style.display = 'none';
+                }
+            }
+        }
+        if (stockPreview) {
+            fetch('/inventory/movements/api/items/' + itemId + '/stock-bodega')
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    var stock = (data && data.stock_bodega != null) ? data.stock_bodega : 0;
+                    stockPreview.dataset.stockBodega = stock;
+                    var txt = stockPreview.querySelector('.stock-bodega-text');
+                    if (txt) txt.textContent = 'Stock en bodega: ' + stock + ' ' + (unitMeasure || '');
+                    setStockAfterIngreso();
+                })
+                .catch(function() {
+                    stockPreview.dataset.stockBodega = '0';
+                    var txt = stockPreview.querySelector('.stock-bodega-text');
+                    if (txt) txt.textContent = 'Stock en bodega: —';
+                    setStockAfterIngreso();
+                });
+        }
+        if (qtyInput) { qtyInput.addEventListener('input', setStockAfterIngreso); qtyInput.addEventListener('change', setStockAfterIngreso); }
+        var lotNew = document.getElementById('lot_new_' + idx);
+        var lotExisting = document.getElementById('lot_existing_' + idx);
+        var wrap = document.getElementById('lot-existing-wrap-' + idx);
+        var sel = document.getElementById('lot-select-' + idx);
+        var btnEdit = document.getElementById('btn-edit-lot-' + idx);
+        var batchIn = document.getElementById('batch-' + idx);
+        var mfrIn = document.getElementById('manufacturer-' + idx);
+        var expIn = document.getElementById('expiry-' + idx);
+        var batchWarn = document.getElementById('batch-warn-' + idx);
+        function normBatch(v) {
+            if (!v || !String(v).trim()) return null;
+            var s = String(v).trim().toUpperCase();
+            if (s === '' || s === 'SIN LOTE' || s === 'SIN_LOTE') return null;
+            return s;
+        }
+        function checkBatchExists() {
+            if (!lotNew.checked) return;
+            var entered = normBatch(batchIn.value);
+            if (entered === null) { if (batchWarn) batchWarn.style.display = 'none'; updateSummary(); return; }
+            fetch('/inventory/movements/api/items/' + itemId + '/lots-for-ingreso')
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    var lots = data.lots || [];
+                    var match = lots.filter(function(lot) {
+                        var lb = normBatch(lot.batch_number);
+                        return (entered === lb) || (entered === '' && lb === null);
+                    })[0];
+                    if (!batchWarn) return;
+                    if (!match) {
+                        batchWarn.style.display = 'none';
+                        batchWarn.innerHTML = '';
+                        updateSummary();
+                        return;
+                    }
+                    var matchData = { b: match.batch_number, m: match.manufacturer || '', e: match.expiry_date || '' };
+                    batchWarn.innerHTML = 'Este lote ya existe en bodega. <a href="#" class="alert-link">Usar lote existente</a> para cargar fabricante y fecha.';
+                    batchWarn.style.display = 'block';
+                    batchWarn.dataset.match = JSON.stringify(matchData);
+                    updateSummary();
+                    batchWarn.querySelector('a').addEventListener('click', function(e) {
+                        e.preventDefault();
+                        lotExisting.checked = true;
+                        wrap.style.display = 'block';
+                        batchWarn.style.display = 'none';
+                        updateSummary();
+                        if (sel.options.length <= 1) {
+                            fetch('/inventory/movements/api/items/' + itemId + '/lots-for-ingreso')
+                                .then(function(r) { return r.json(); })
+                                .then(function(data) {
+                                    sel.innerHTML = '<option value="">Seleccione un lote...</option>';
+                                    (data.lots || []).forEach(function(lot) {
+                                        var opt = document.createElement('option');
+                                        opt.value = JSON.stringify({ b: lot.batch_number, m: lot.manufacturer || '', e: lot.expiry_date || '' });
+                                        opt.textContent = (lot.batch_number || 'Sin lote') + (lot.manufacturer ? ' — ' + lot.manufacturer : '');
+                                        sel.appendChild(opt);
+                                        if (opt.value === batchWarn.dataset.match) {
+                                            sel.value = opt.value;
+                                            setValues(lot.batch_number, lot.manufacturer || '', lot.expiry_date || '');
+                                            setLocked(true);
+                                            btnEdit.style.display = 'inline';
+                                        }
+                                    });
+                                });
+                        } else {
+                            var targetVal = batchWarn.dataset.match;
+                            for (var i = 0; i < sel.options.length; i++) {
+                                if (sel.options[i].value === targetVal) {
+                                    sel.value = targetVal;
+                                    var o = JSON.parse(targetVal);
+                                    setValues(o.b, o.m, o.e);
+                                    setLocked(true);
+                                    btnEdit.style.display = 'inline';
+                                    break;
+                                }
+                            }
+                        }
+                    });
+                });
+        }
+        if (batchIn) batchIn.addEventListener('blur', checkBatchExists);
+        function setLocked(locked) {
+            batchIn.readOnly = mfrIn.readOnly = expIn.readOnly = locked;
+            batchIn.classList.toggle('bg-light', locked);
+            mfrIn.classList.toggle('bg-light', locked);
+            expIn.classList.toggle('bg-light', locked);
+        }
+        function setValues(b, m, e) {
+            batchIn.value = b || '';
+            mfrIn.value = m || '';
+            expIn.value = e || '';
+        }
+        lotNew.addEventListener('change', function() {
+            if (lotNew.checked) {
+                wrap.style.display = 'none';
+                setLocked(false);
+                setValues('', '', '');
+                btnEdit.style.display = 'none';
+                if (batchWarn) batchWarn.style.display = 'none';
+                updateSummary();
+            }
+        });
+        lotExisting.addEventListener('change', function() {
+            if (lotExisting.checked) {
+                wrap.style.display = 'block';
+                if (batchWarn) batchWarn.style.display = 'none';
+                updateSummary();
+                if (sel.options.length <= 1) {
+                    fetch('/inventory/movements/api/items/' + itemId + '/lots-for-ingreso')
+                        .then(function(r) { return r.json(); })
+                        .then(function(data) {
+                            sel.innerHTML = '<option value="">Seleccione un lote...</option>';
+                            (data.lots || []).forEach(function(lot) {
+                                var opt = document.createElement('option');
+                                opt.value = JSON.stringify({ b: lot.batch_number, m: lot.manufacturer || '', e: lot.expiry_date || '' });
+                                opt.textContent = (lot.batch_number || 'Sin lote') + (lot.manufacturer ? ' — ' + lot.manufacturer : '');
+                                sel.appendChild(opt);
+                            });
+                        });
+                }
+            }
+        });
+        sel.addEventListener('change', function() {
+            var v = sel.value;
+            if (!v) {
+                setValues('', '', '');
+                setLocked(false);
+                btnEdit.style.display = 'none';
+                return;
+            }
+            try {
+                var o = JSON.parse(v);
+                setValues(o.b, o.m, o.e);
+                setLocked(true);
+                btnEdit.style.display = 'inline';
+            } catch (e) {}
+        });
+        btnEdit.addEventListener('click', function() {
+            openEditLotModal(itemId, batchIn.value, mfrIn.value, expIn.value, function(newMfr, newExp) {
+                mfrIn.value = newMfr || '';
+                expIn.value = newExp || '';
+            });
+        });
+    })(itemCounter, item.id, item.unit_measure || 'und');
+    
+    itemCounter++;
+    updateSummary();
+    
+    // Cerrar modal y mover foco al formulario para evitar que quede atrapado en el modal
+    var modal = bootstrap.Modal.getInstance(document.getElementById('itemModal'));
+    modal.hide();
+    setTimeout(function() {
+        var firstQty = document.querySelector('#item-' + c + ' .item-quantity');
+        if (firstQty) firstQty.focus();
+    }, 300);
+}
+
+var editLotModalCallback = null;
+function openEditLotModal(itemId, batchNumber, manufacturer, expiryDate, callback) {
+    var itemModal = document.getElementById('itemModal');
+    if (itemModal && document.activeElement && itemModal.contains(document.activeElement)) {
+        document.activeElement.blur();
+    }
+    document.getElementById('editLotItemId').value = itemId;
+    document.getElementById('editLotBatch').value = batchNumber || '';
+    document.getElementById('editLotManufacturer').value = manufacturer || '';
+    document.getElementById('editLotExpiry').value = expiryDate || '';
+    editLotModalCallback = callback;
+    var el = document.getElementById('editLotModal');
+    var m = new bootstrap.Modal(el, { backdrop: true, keyboard: true });
+    el.addEventListener('shown.bs.modal', function onShown() {
+        el.removeEventListener('shown.bs.modal', onShown);
+        var firstInput = document.getElementById('editLotManufacturer');
+        if (firstInput) firstInput.focus();
+        var backdrops = document.querySelectorAll('body > .modal-backdrop');
+        if (backdrops.length) backdrops[backdrops.length - 1].style.zIndex = '10049';
+    });
+    m.show();
+}
+function saveEditLot() {
+    var itemId = document.getElementById('editLotItemId').value;
+    var batchNumber = document.getElementById('editLotBatch').value;
+    var manufacturer = document.getElementById('editLotManufacturer').value;
+    var expiryDate = document.getElementById('editLotExpiry').value;
+    fetch('/inventory/movements/api/lots/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            inventory_item_id: itemId,
+            batch_number: batchNumber || null,
+            manufacturer: manufacturer,
+            expiry_date: expiryDate || null
+        })
+    }).then(function(r) { return r.json(); }).then(function(res) {
+        if (res.success) {
+            if (editLotModalCallback) editLotModalCallback(manufacturer, expiryDate);
+            bootstrap.Modal.getInstance(document.getElementById('editLotModal')).hide();
+        } else {
+            alert('Error: ' + (res.message || 'No se pudo actualizar'));
+        }
+    }).catch(function() { alert('Error de conexión'); });
+}
+
+function removeItem(counter) {
+    const itemElement = document.getElementById(`item-${counter}`);
+    itemElement.remove();
+    
+    if (document.getElementById('itemsContainer').children.length === 0) {
+        document.getElementById('noItemsMessage').style.display = 'block';
+    }
+    
+    formChanged = true; // Marcar que el formulario ha cambiado
+    updateSummary();
+}
+
+function updateSummary() {
+    // Modo ingreso (simplificado)
+    const items = document.querySelectorAll('.item-quantity');
+    const prices = document.querySelectorAll('.item-price');
+    
+    let totalItems = items.length;
+    let totalQuantities = 0;
+    let totalCost = 0;
+    let uniqueItems = new Set();
+    
+    items.forEach((quantityInput, index) => {
+        const quantity = parseInt(quantityInput.value) || 0;
+        const price = parseFloat(prices[index]?.value) || 0;
+        
+        totalQuantities += quantity;
+        totalCost += quantity * price;
+        
+        const itemId = quantityInput.closest('.card').querySelector('input[name*="[item_id]"]').value;
+        uniqueItems.add(itemId);
+    });
+    
+    document.getElementById('totalItems').textContent = totalItems;
+    document.getElementById('totalQuantities').textContent = totalQuantities;
+    document.getElementById('totalCost').textContent = `$${totalCost.toFixed(2)}`;
+    document.getElementById('uniqueItems').textContent = uniqueItems.size;
+    
+    // Habilitar/deshabilitar botón de envío (también bloquear si hay aviso de "lote ya existente")
+    const submitBtn = document.getElementById('submitBtn');
+    let canSubmit = totalItems > 0;
+    const batchWarns = document.querySelectorAll('.batch-exists-warn');
+    for (let i = 0; i < batchWarns.length; i++) {
+        if (batchWarns[i].style.display === 'block') {
+            canSubmit = false;
+            break;
+        }
+    }
+    submitBtn.disabled = !canSubmit;
+}
+
+
+function resetForm() {
+    if (confirm('¿Estás seguro de que deseas limpiar el formulario?')) {
+        document.getElementById('movementForm').reset();
+        document.getElementById('itemsContainer').innerHTML = '';
+        document.getElementById('noItemsMessage').style.display = 'block';
+        document.getElementById('movement_date').value = '{{ current_date }}';
+        itemCounter = 0;
+        selectedItems.clear();
+        updateSummary();
+    }
+}
+
+// Búsqueda de items en tiempo real
+document.getElementById('itemSearch').addEventListener('input', function() {
+    clearTimeout(this.searchTimeout);
+    this.searchTimeout = setTimeout(() => {
+        loadItems();
+    }, 300);
+});
+
+// Inicializar fecha mínima para campos de fecha de caducidad al cargar la página
+document.addEventListener('DOMContentLoaded', function() {
+    setMinDateForExpiryFields();
+    
+    // Detectar cambios en el formulario para prevenir recarga accidental
+    const form = document.getElementById('movementForm');
+    if (form) {
+        // Detectar cambios en todos los campos del formulario
+        const inputs = form.querySelectorAll('input, select, textarea');
+        inputs.forEach(input => {
+            // Detectar cambios al escribir o modificar
+            input.addEventListener('input', function() {
+                formChanged = true;
+            });
+            
+            input.addEventListener('change', function() {
+                formChanged = true;
+            });
+        });
+        
+        // También detectar cambios cuando se agregan items dinámicamente
+        // Esto se manejará en las funciones addItem() y removeItem()
+    }
+    
+    // Prevenir navegación cuando hay cambios en el formulario (botones Volver, etc.)
+    const cancelLinks = document.querySelectorAll('a[href*="movements"]');
+    cancelLinks.forEach(link => {
+        link.addEventListener('click', function(e) {
+            if (formChanged && !formSubmitting) {
+                const confirmLeave = confirm('¿Estás seguro de que quieres salir? Los datos ingresados se perderán.');
+                if (!confirmLeave) {
+                    e.preventDefault();
+                    return false;
+                } else {
+                    formSubmitting = true; // Permitir la navegación
+                }
+            }
+        });
+    });
+});
+
+// Envío del formulario
+document.getElementById('movementForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    // Marcar que el formulario se está enviando
+    formSubmitting = true;
+    formChanged = false;
+    
+    const formData = new FormData(this);
+    const isAdjustment = formData.get('is_adjustment') === 'true';
+    
+    const data = {
+        movement_type: 'ingreso',
+        movement_date: formData.get('movement_date'),
+        notes: formData.get('notes'),
+        invoice_number: formData.get('invoice_number'),
+        is_adjustment: isAdjustment,
+        provider: isAdjustment ? '' : formData.get('provider'),
+        provider_contact: isAdjustment ? '' : formData.get('provider_contact'),
+        items: []
+    };
+    
+    // Recopilar datos de items
+    const itemCards = document.querySelectorAll('#itemsContainer .card');
+    itemCards.forEach(card => {
+        const itemData = {
+            item_id: card.querySelector('input[name*="[item_id]"]').value,
+            quantity: card.querySelector('input[name*="[quantity]"]').value,
+            unit_price: card.querySelector('input[name*="[unit_price]"]').value,
+            batch_number: card.querySelector('input[name*="[batch_number]"]').value,
+            manufacturer: card.querySelector('input[name*="[manufacturer]"]').value,
+            expiry_date: card.querySelector('input[name*="[expiry_date]"]').value
+        };
+        data.items.push(itemData);
+    });
+    
+    // Enviar datos
+    fetch('/inventory/movements/create', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            const message = isAdjustment ? 
+                'Ajuste de inventario creado exitosamente: ' + result.message :
+                'Ingreso creado exitosamente: ' + result.message;
+            
+            // Notificar a otras pestañas sobre el movimiento creado
+            const itemIds = data.items.map(item => item.item_id);
+            itemIds.forEach(itemId => {
+                // Notificar mediante localStorage (para otras pestañas)
+                localStorage.setItem('inventory_movement_created', JSON.stringify({
+                    item_id: parseInt(itemId),
+                    timestamp: Date.now()
+                }));
+                
+                // Notificar mediante evento (para la misma pestaña)
+                window.dispatchEvent(new CustomEvent('inventoryMovementCreated', {
+                    detail: {
+                        item_id: parseInt(itemId),
+                        timestamp: Date.now()
+                    }
+                }));
+            });
+            
+            // Limpiar el evento después de un momento
+            setTimeout(() => {
+                localStorage.removeItem('inventory_movement_created');
+            }, 1000);
+            
+            alert(message);
+            window.location.href = '/inventory/movements/';
+        } else {
+            alert('Error: ' + result.message);
+        }
+    })
+    .catch(error => {
+        alert('Error al crear el movimiento');
+    });
+});
+</script>
+{% endblock %}

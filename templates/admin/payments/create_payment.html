@@ -1,0 +1,586 @@
+{% extends "base.html" %}
+
+{% block title %}Crear Orden de Pago - {{ employee.get_full_name() }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <!-- Header -->
+            <div class="card mb-4">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <h4 class="mb-1">Crear Orden de Pago</h4>
+                            <p class="text-muted mb-0">
+                                <strong>Funcionario:</strong> {{ employee.get_full_name() }} 
+                                | <strong>Período:</strong> {{ employee.get_full_name() }} - {{ employee.get_full_name() }}
+                            </p>
+                        </div>
+                        <div class="col-md-4 text-md-end">
+                            <a href="{{ url_for('payments.employee_payments', employee_id=employee.id) }}" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left"></i> Volver
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Formulario de creación -->
+            <form method="POST" action="{{ url_for('payments.create_payment_order_post', employee_id=employee.id) }}">
+                <input type="hidden" name="year" value="{{ year }}">
+                <input type="hidden" name="month" value="{{ month }}">
+                
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0">
+                            <i class="fas fa-list-check"></i>
+                            Seleccionar Atenciones para Pago
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        {% if attentions %}
+                            <div class="table-responsive">
+                                <table class="table table-striped table-hover">
+                                    <thead>
+                                        <tr>
+                                            <th width="50">
+                                                <input type="checkbox" id="selectAll" class="form-check-input">
+                                            </th>
+                                            <th>Código</th>
+                                            <th>Paciente</th>
+                                            <th>Fecha</th>
+                                            <th>Hora Inicio</th>
+                                            <th>Hora Fin</th>
+                                            <th>Duración</th>
+                                            <th>Servicios</th>
+                                            <th>Ubicación</th>
+                                            <th>Monto</th>
+                                            <th>Notas</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for attention in attentions %}
+                                        {% set employee_services = attention.attention_services.filter_by(session_user_id=employee.id).all() %}
+                                        {# Alejandro Duque - 30/11/2026 #}
+                                        {% set validation = namespace(valid=employee_services|length > 0) %}
+
+                                        {% for service in employee_services %}
+                                            {% if not provider_amounts.get(service.id, {}).get('valid') %}
+                                                {% set validation.valid = false %}
+                                            {% endif %}
+                                        {% endfor %}
+                                        {% set ns = namespace(total_seconds=0) %}
+                                        {% for service in employee_services %}
+                                            {% if service.hora_inicio and service.hora_fin %}
+                                                {% set seconds = (service.hora_fin - service.hora_inicio).total_seconds() %}
+                                                {% if seconds > 0 %}
+                                                    {% set ns.total_seconds = ns.total_seconds + seconds %}
+                                                {% endif %}
+                                            {% endif %}
+                                        {% endfor %}
+
+                                        {% set duration_hours = (ns.total_seconds / 3600.0)|round(2) %}
+                                        
+                                        <tr>
+                                            <td>
+                                                <!-- Alejandro Duque - 30/11/2026 -->
+                                                <input type="checkbox"
+                                                    name="attention_ids"
+                                                    value="{{ attention.id }}"
+                                                    class="form-check-input attention-checkbox"
+                                                    {% if not validation.valid %}
+                                                        disabled
+                                                        title="Existen servicios sin tarifa válida"
+                                                    {% endif %}>
+                                            </td>
+                                            <td>
+                                                <!-- Alejandro Duque - 30/11/2026 -->
+                                                <strong>{{ attention.attention_code }}</strong>
+
+                                                {% if not validation.valid %}
+                                                    <small class="text-danger d-block">
+                                                        <i class="fas fa-exclamation-triangle"></i>
+                                                        Tarifas incompletas
+                                                    </small>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                {{ attention.patient.get_full_name() if attention.patient else 'Sin paciente' }}
+                                            </td>
+                                            <td>
+                                                {{ attention.start_datetime.strftime('%d/%m/%Y') }}
+                                            </td>
+                                            <td>
+                                                {{ attention.start_datetime.strftime('%H:%M') }}
+                                            </td>
+                                            <td>
+                                                {% if attention.end_datetime %}
+                                                    {{ attention.end_datetime.strftime('%H:%M') }}
+                                                {% else %}
+                                                    <span class="text-muted">No finalizada</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                {% if duration_hours > 0 %}
+                                                    <span class="badge badge-info">
+                                                        {{ duration_hours }}h
+                                                    </span>
+                                                {% else %}
+                                                    <span class="text-muted">N/A</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <span class="badge badge-light" data-bs-toggle="collapse" data-bs-target="#services_{{ attention.id }}" style="cursor: pointer;">
+                                                    {{ employee_services|length }} servicios
+                                                    <i class="fas fa-chevron-down ms-1"></i>
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <small class="text-muted">
+                                                    {{ attention.location_name or 'No especificada' }}
+                                                </small>
+                                            </td>
+                                            <td>
+                                                <div class="input-group input-group-sm" style="width: 120px;">
+                                                    <span class="input-group-text">$</span>
+                                                    <input type="number" 
+                                                           name="amount_{{ attention.id }}" 
+                                                           id="total_amount_{{ attention.id }}"
+                                                           class="form-control amount-input" 
+                                                           step="0.01" 
+                                                           min="0" 
+                                                           value="0.00"
+                                                           readonly
+                                                           style="background-color: #f8f9fa; cursor: not-allowed;">
+                                                </div>
+                                                <small class="text-muted">Calculado automáticamente</small>
+                                            </td>
+                                            <td>
+                                                <input type="text" 
+                                                       name="notes_{{ attention.id }}" 
+                                                       class="form-control form-control-sm" 
+                                                       placeholder="Notas opcionales"
+                                                       style="width: 150px;">
+                                            </td>
+                                        </tr>
+                                        
+                                        <!-- Servicios colapsables -->
+                                        <tr class="collapse" id="services_{{ attention.id }}">
+                                            <td colspan="11" class="p-0">
+                                                <div class="card m-2">
+                                                    <div class="card-header py-2">
+                                                        <h6 class="mb-0">
+                                                            <i class="fas fa-list"></i>
+                                                            Servicios de {{ attention.attention_code }}
+                                                        </h6>
+                                                    </div>
+                                                    <div class="card-body py-2">
+                                                        {% if employee_services|length > 0 %}
+                                                            <div class="table-responsive">
+                                                                <table class="table table-sm table-striped mb-0">
+                                                                    <thead>
+                                                                        <tr>
+                                                                            <th>Servicio</th>
+                                                                            <th>Cantidad</th>
+                                                                            <th>Monto</th>
+                                                                            <th>Estado</th>
+                                                                            <th>Hora Inicio</th>
+                                                                            <th>Hora Fin</th>
+                                                                            <th>Observaciones</th>
+                                                                        </tr>
+                                                                    </thead>
+                                                                    <!-- Alejandro Duque - 30/11/2026 -->
+                                                                    <tbody>
+                                                                        {% for service in employee_services %}
+
+                                                                        {% set payment_info = provider_amounts.get(service.id, {}) %}
+                                                                        {% set service_amount = payment_info.get('amount') %}
+
+                                                                        <tr>
+                                                                            <td>
+                                                                                <strong>
+                                                                                    {{ service.service.name_es if service.service else 'Servicio no encontrado' }}
+                                                                                </strong>
+                                                                            </td>
+
+                                                                            <td>
+                                                                                <span class="badge badge-secondary">
+                                                                                    {{ service.quantity }}
+                                                                                </span>
+                                                                            </td>
+
+                                                                            <td>
+                                                                                <div class="input-group input-group-sm" style="width: 120px;">
+                                                                                    <span class="input-group-text">$</span>
+
+                                                                                    <!-- Alejandro Duque - 30/11/2026 -->
+                                                                                    <input type="number"
+                                                                                        name="service_amount_{{ attention.id }}_{{ service.id }}"
+                                                                                        class="form-control service-amount-input"
+                                                                                        step="0.01"
+                                                                                        min="0"
+                                                                                        value="{{ '%.2f'|format(service_amount) if service_amount is not none else '' }}"
+                                                                                        data-attention-id="{{ attention.id }}"
+                                                                                        readonly
+                                                                                        style="background-color: #f8f9fa; cursor: not-allowed;"
+                                                                                        {% if not payment_info.get('valid') %}disabled{% endif %}>
+                                                                                </div>
+
+                                                                                {% if not payment_info.get('valid') %}
+
+                                                                                    <small class="text-danger d-block">
+                                                                                        <i class="fas fa-exclamation-circle"></i>
+                                                                                        Tarifa pendiente de revisión
+                                                                                    </small>
+
+                                                                                {% elif payment_info.get('source') == 'HISTORICA' %}
+
+                                                                                    <small class="text-success d-block">
+                                                                                        <i class="fas fa-check-circle"></i>
+                                                                                        Tarifa histórica
+                                                                                    </small>
+
+                                                                                {% elif payment_info.get('source') == 'VIGENTE' %}
+
+                                                                                    <small class="text-warning d-block">
+                                                                                        <i class="fas fa-exclamation-triangle"></i>
+                                                                                        Tarifa vigente - Revisar
+                                                                                    </small>
+
+                                                                                {% endif %}
+                                                                            </td>
+
+                                                                            <td>
+                                                                                {% set status_class = {
+                                                                                    'C': 'badge-warning',
+                                                                                    'E': 'badge-info',
+                                                                                    'F': 'badge-success',
+                                                                                    'A': 'badge-primary'
+                                                                                } %}
+
+                                                                                <span class="badge {{ status_class.get(service.status, 'badge-secondary') }}">
+                                                                                    {{ service.get_status_display() }}
+                                                                                </span>
+                                                                            </td>
+
+                                                                            <td>
+                                                                                {% if service.hora_inicio %}
+                                                                                    {{ service.hora_inicio.strftime('%H:%M') }}
+                                                                                {% else %}
+                                                                                    <span class="text-muted">N/A</span>
+                                                                                {% endif %}
+                                                                            </td>
+
+                                                                            <td>
+                                                                                {% if service.hora_fin %}
+                                                                                    {{ service.hora_fin.strftime('%H:%M') }}
+                                                                                {% else %}
+                                                                                    <span class="text-muted">N/A</span>
+                                                                                {% endif %}
+                                                                            </td>
+
+                                                                            <td>
+                                                                                <small class="text-muted">
+                                                                                    {{ service.observations or 'Sin observaciones' }}
+                                                                                </small>
+                                                                            </td>
+                                                                        </tr>
+
+                                                                        {% endfor %}
+                                                                    </tbody>
+                                                                </table>
+                                                            </div>
+                                                        {% else %}
+                                                            <div class="text-center py-3">
+                                                                <i class="fas fa-exclamation-triangle text-warning"></i>
+                                                                <span class="text-muted">No hay servicios registrados para esta atención</span>
+                                                            </div>
+                                                        {% endif %}
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            
+                            <!-- Resumen -->
+                            <div class="row mt-4">
+                                <div class="col-md-6">
+                                    <div class="card bg-light">
+                                        <div class="card-body">
+                                            <h6 class="card-title">Resumen de la Orden</h6>
+                                            <p class="mb-1">
+                                                <strong>Atenciones seleccionadas:</strong> 
+                                                <span id="selectedCount">0</span>
+                                            </p>
+                                            <p class="mb-1">
+                                                <strong>Total de horas:</strong> 
+                                                <span id="totalHours">0.0</span>h
+                                            </p>
+                                            <p class="mb-0">
+                                                <strong>Monto total:</strong> 
+                                                <span id="totalAmount" class="text-success fs-5">$0.00</span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="card bg-info text-white">
+                                        <div class="card-body">
+                                            <h6 class="card-title">Información del Período</h6>
+                                            <p class="mb-1">
+                                                <strong>Funcionario:</strong> {{ employee.get_full_name() }}
+                                            </p>
+                                            <p class="mb-1">
+                                                <strong>Período:</strong> 
+                                                {% set months = ['', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'] %}
+                                                {{ months[month] }} {{ year }}
+                                            </p>
+                                            <p class="mb-0">
+                                                <strong>Total atenciones disponibles:</strong> {{ attentions|length }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="text-center py-5">
+                                <i class="fas fa-exclamation-triangle fa-3x text-warning mb-3"></i>
+                                <h4 class="text-muted">No hay atenciones disponibles</h4>
+                                <p class="text-muted">
+                                    No se encontraron atenciones completadas para {{ employee.get_full_name() }} 
+                                    en el período seleccionado.
+                                </p>
+                                <a href="{{ url_for('payments.employee_payments', employee_id=employee.id) }}" class="btn btn-primary">
+                                    <i class="fas fa-arrow-left"></i> Volver
+                                </a>
+                            </div>
+                        {% endif %}
+                    </div>
+                    
+                    {% if attentions %}
+                    <div class="card-footer">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <small class="text-muted">
+                                    <i class="fas fa-info-circle"></i>
+                                    Seleccione las atenciones que desea incluir en la orden de pago y asigne los montos correspondientes.
+                                </small>
+                            </div>
+                            <div>
+                                <button type="submit" class="btn btn-success btn-lg" id="createOrderBtn" disabled>
+                                    <i class="fas fa-save"></i> Crear Orden de Pago
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<style>
+.table td {
+    vertical-align: middle;
+}
+
+.amount-input {
+    text-align: right;
+}
+
+.badge {
+    font-size: 0.75em;
+}
+
+.input-group-sm .form-control {
+    padding: 0.25rem 0.5rem;
+}
+
+.input-group-sm .input-group-text {
+    padding: 0.25rem 0.5rem;
+}
+
+/* Asegurar que el texto de los badges sea legible */
+.badge-info {
+    background-color: #17a2b8 !important;
+    color: #ffffff !important;
+}
+
+.badge-light {
+    background-color: #f8f9fa !important;
+    color: #212529 !important;
+    border: 1px solid #dee2e6 !important;
+}
+
+.badge-secondary {
+    background-color: #6c757d !important;
+    color: #ffffff !important;
+}
+
+.badge-success {
+    background-color: #28a745 !important;
+    color: #ffffff !important;
+}
+
+.badge-warning {
+    background-color: #ffc107 !important;
+    color: #212529 !important;
+}
+
+.badge-primary {
+    background-color: #007bff !important;
+    color: #ffffff !important;
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Select all checkbox
+    const selectAllCheckbox = document.getElementById('selectAll');
+    // Alejandro Duque - 30/11/2026
+    const attentionCheckboxes = document.querySelectorAll(
+        '.attention-checkbox:not(:disabled)'
+    );
+    
+    selectAllCheckbox.addEventListener('change', function() {
+        attentionCheckboxes.forEach(checkbox => {
+            checkbox.checked = this.checked;
+        });
+        calculateTotal();
+    });
+    
+    // Individual checkboxes
+    attentionCheckboxes.forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+            updateSelectAllState();
+            calculateTotal();
+        });
+    });
+    
+    // Amount inputs
+    const amountInputs = document.querySelectorAll('.amount-input');
+    amountInputs.forEach(input => {
+        input.addEventListener('input', calculateTotal);
+    });
+    
+    function updateSelectAllState() {
+        const checkedBoxes = document.querySelectorAll('.attention-checkbox:checked');
+        selectAllCheckbox.checked = checkedBoxes.length === attentionCheckboxes.length;
+        selectAllCheckbox.indeterminate = checkedBoxes.length > 0 && checkedBoxes.length < attentionCheckboxes.length;
+    }
+    
+    function calculateTotal() {
+        let selectedCount = 0;
+        let totalHours = 0;
+        let totalAmount = 0;
+        
+        attentionCheckboxes.forEach(checkbox => {
+            if (checkbox.checked) {
+                selectedCount++;
+                
+                // Find the corresponding row
+                const row = checkbox.closest('tr');
+                const amountInput = row.querySelector('.amount-input');
+                const durationBadge = row.querySelector('.badge-info');
+                
+                // Add amount (now calculated automatically from services)
+                const amount = parseFloat(amountInput.value) || 0;
+                totalAmount += amount;
+                
+                // Add hours
+                if (durationBadge) {
+                    const hoursText = durationBadge.textContent.replace('h', '');
+                    const hours = parseFloat(hoursText) || 0;
+                    totalHours += hours;
+                }
+            }
+        });
+        
+        // Update display
+        document.getElementById('selectedCount').textContent = selectedCount;
+        const totalMinutes = Math.round(totalHours * 60);
+        const hours = Math.floor(totalMinutes / 60);
+        const minutes = totalMinutes % 60;
+
+        document.getElementById('totalHours').textContent =
+            `${hours} h ${minutes} m`;
+        document.getElementById('totalAmount').textContent = '$' + totalAmount.toFixed(2);
+        
+        // Enable/disable create button
+        const createBtn = document.getElementById('createOrderBtn');
+        createBtn.disabled = selectedCount === 0 || totalAmount <= 0;
+    }
+    
+    // Format amount inputs
+    amountInputs.forEach(input => {
+        input.addEventListener('blur', function() {
+            const value = parseFloat(this.value);
+            if (!isNaN(value)) {
+                this.value = value.toFixed(2);
+            }
+        });
+    });
+    
+    // Service amount inputs
+    const serviceAmountInputs = document.querySelectorAll('.service-amount-input');
+    serviceAmountInputs.forEach(input => {
+        input.addEventListener('blur', function() {
+            const value = parseFloat(this.value);
+            if (!isNaN(value)) {
+                this.value = value.toFixed(2);
+            }
+        });
+    });
+    
+    // Calculate service total for a specific attention
+    window.calculateServiceTotal = function(attentionId) {
+        const serviceInputs = document.querySelectorAll(`input[data-attention-id="${attentionId}"]`);
+        let total = 0.0;
+        
+        serviceInputs.forEach(input => {
+            const value = parseFloat(input.value) || 0;
+            total += value;
+        });
+        
+        // Update the total amount input for this attention
+        const totalInput = document.getElementById(`total_amount_${attentionId}`);
+        if (totalInput) {
+            totalInput.value = total.toFixed(2);
+        }
+        
+        // Recalculate overall total
+        calculateTotal();
+    };
+    
+    // Handle service collapse icons
+    document.querySelectorAll('[data-bs-toggle="collapse"]').forEach(toggle => {
+        toggle.addEventListener('click', function() {
+            const icon = this.querySelector('i');
+            const target = document.querySelector(this.getAttribute('data-bs-target'));
+            
+            target.addEventListener('shown.bs.collapse', function() {
+                icon.className = 'fas fa-chevron-up ms-1';
+            });
+            
+            target.addEventListener('hidden.bs.collapse', function() {
+                icon.className = 'fas fa-chevron-down ms-1';
+            });
+        });
+    });
+
+    // Alejandro Duque - 30/11/2026
+    // Calcular montos iniciales de todas las atenciones
+    document.querySelectorAll('.attention-checkbox').forEach(checkbox => {
+        calculateServiceTotal(checkbox.value);
+    });
+
+    // Bloquear selección general si no existen atenciones válidas
+    selectAllCheckbox.disabled = attentionCheckboxes.length === 0;
+    });
+</script>
+{% endblock %}

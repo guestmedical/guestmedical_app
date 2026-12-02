@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+
+{% block title %}Proveedores de Laboratorio - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-building text-dark"></i>
+                Proveedores de Laboratorio
+            </h1>
+            <p class="text-muted">Gestión de proveedores de servicios de laboratorio</p>
+        </div>
+        <div>
+            <a href="{{ url_for('laboratory.new_provider') }}" class="btn btn-primary">
+                <i class="fas fa-plus"></i> Nuevo Proveedor
+            </a>
+        </div>
+    </div>
+
+    <!-- Filtros y Búsqueda -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-search"></i> Filtros y Búsqueda
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="searchInput" class="form-label">Buscar proveedor</label>
+                            <input type="text" class="form-control" id="searchInput" 
+                                   placeholder="Buscar por nombre, código, contacto...">
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label for="statusFilter" class="form-label">Estado</label>
+                            <select class="form-control" id="statusFilter">
+                                <option value="">Todos</option>
+                                <option value="active">Activos</option>
+                                <option value="inactive">Inactivos</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-3 d-flex align-items-end">
+                            <button type="button" class="btn btn-secondary w-100" onclick="clearFilters()">
+                                <i class="fas fa-times"></i> Limpiar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lista de Proveedores -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card shadow">
+                <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-list"></i> Lista de Proveedores
+                    </h6>
+                    <div>
+                        <span class="badge bg-primary" id="providerCount">{{ providers|count }} proveedores</span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% if providers %}
+                        <div class="table-responsive">
+                            <table class="table table-hover" id="providersTable">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Código</th>
+                                        <th>Nombre</th>
+                                        <th>Contacto</th>
+                                        <th>Tiempo Entrega</th>
+                                        <th>Exámenes</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for provider in providers %}
+                                    <tr data-status="{{ 'active' if provider.is_active else 'inactive' }}">
+                                        <td>
+                                            <span class="badge bg-primary">{{ provider.provider_code }}</span>
+                                        </td>
+                                        <td>
+                                            <div>
+                                                <strong>{{ provider.name_es }}</strong>
+                                                <br>
+                                                <small class="text-muted">{{ provider.name_en }}</small>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div>
+                                                {% if provider.contact_person %}
+                                                    <strong>{{ provider.contact_person }}</strong><br>
+                                                {% endif %}
+                                                {% if provider.phone %}
+                                                    <i class="fas fa-phone text-success"></i> {{ provider.phone }}<br>
+                                                {% endif %}
+                                                {% if provider.email %}
+                                                    <i class="fas fa-envelope text-primary"></i> {{ provider.email }}
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-secondary">
+                                                {{ provider.delivery_time_hours }}h
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-warning">
+                                                {{ provider.provider_prices|count }} exámenes
+                                            </span>
+                                        </td>
+                                        <td>
+                                            {% if provider.is_active %}
+                                                <span class="badge bg-success">Activo</span>
+                                            {% else %}
+                                                <span class="badge bg-danger">Inactivo</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <div class="btn-group" role="group">
+                                                <a href="{{ url_for('laboratory.show_provider', id=provider.id) }}" 
+                                                   class="btn btn-sm btn-outline-primary" title="Ver detalles">
+                                                    <i class="fas fa-eye"></i>
+                                                </a>
+                                                <a href="{{ url_for('laboratory.edit_provider', id=provider.id) }}" 
+                                                   class="btn btn-sm btn-outline-warning" title="Editar">
+                                                    <i class="fas fa-edit"></i>
+                                                </a>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center py-5">
+                            <i class="fas fa-building fa-3x text-muted mb-3"></i>
+                            <h5 class="text-muted">No hay proveedores registrados</h5>
+                            <p class="text-muted">Comienza creando tu primer proveedor de laboratorio</p>
+                            <a href="{{ url_for('laboratory.new_provider') }}" class="btn btn-primary">
+                                <i class="fas fa-plus"></i> Crear Primer Proveedor
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+$(document).ready(function() {
+    // Filtros de búsqueda
+    $('#searchInput, #statusFilter').on('input change', function() {
+        filterProviders();
+    });
+    
+    // Inicializar tooltips
+    $('[title]').tooltip();
+});
+
+function filterProviders() {
+    const searchTerm = $('#searchInput').val().toLowerCase();
+    const statusFilter = $('#statusFilter').val();
+    
+    let visibleCount = 0;
+    
+    $('#providersTable tbody tr').each(function() {
+        const row = $(this);
+        const providerName = row.find('td:nth-child(2)').text().toLowerCase();
+        const providerCode = row.find('td:nth-child(1)').text().toLowerCase();
+        const contactInfo = row.find('td:nth-child(3)').text().toLowerCase();
+        const status = row.data('status');
+        
+        let show = true;
+        
+        // Filtro de búsqueda
+        if (searchTerm) {
+            const searchText = providerName + ' ' + providerCode + ' ' + contactInfo;
+            if (!searchText.includes(searchTerm)) {
+                show = false;
+            }
+        }
+        
+        // Filtro de estado
+        if (statusFilter && status !== statusFilter) {
+            show = false;
+        }
+        
+        if (show) {
+            row.show();
+            visibleCount++;
+        } else {
+            row.hide();
+        }
+    });
+    
+    $('#providerCount').text(visibleCount + ' proveedores');
+}
+
+function clearFilters() {
+    $('#searchInput').val('');
+    $('#statusFilter').val('');
+    filterProviders();
+}
+</script>
+{% endblock %}
+
+

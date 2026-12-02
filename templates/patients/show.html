@@ -1,0 +1,288 @@
+{% extends "base.html" %}
+
+{% block title %}{{ patient.first_name }} {{ patient.last_name }} - GUESTMEDICAL{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Estilos para las acciones rápidas responsivas */
+    .quick-actions .btn {
+        font-size: 0.875rem;
+        padding: 0.5rem 0.75rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    
+    /* En pantallas muy pequeñas, hacer los botones más compactos */
+    @media (max-width: 576px) {
+        .quick-actions .btn {
+            font-size: 0.75rem;
+            padding: 0.375rem 0.5rem;
+        }
+        
+        .quick-actions .btn i {
+            display: none;
+        }
+    }
+    
+    /* En pantallas medianas, mostrar iconos pero texto más pequeño */
+    @media (max-width: 768px) {
+        .quick-actions .btn {
+            font-size: 0.8rem;
+        }
+    }
+    
+    /* Asegurar que el header se vea bien en móviles */
+    @media (max-width: 576px) {
+        .patient-header h1 {
+            font-size: 1.25rem;
+        }
+        
+        .patient-header .badge {
+            font-size: 0.7rem;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3 patient-header">
+            <div>
+                <h1 class="h3 mb-0">
+                    <i class="fas fa-user me-2"></i>{{ patient.first_name }} {{ patient.last_name }}
+                </h1>
+                <p class="text-muted mb-0">
+                    <span class="badge bg-primary">{{ patient.patient_code }}</span>
+                    {% if patient.is_active %}
+                    <span class="badge bg-success ms-2">Activo</span>
+                    {% else %}
+                    <span class="badge bg-secondary ms-2">Inactivo</span>
+                    {% endif %}
+                </p>
+            </div>
+            <div>
+                <a href="{{ url_for('patients.index') }}" class="btn btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-2"></i>Volver
+                </a>
+            </div>
+        </div>
+        
+        <!-- Acciones Rápidas -->
+        <div class="row g-2 quick-actions">
+            <div class="col-6 col-md-3">
+                <a href="{{ url_for('patients.edit', patient_id=patient.id) }}" class="btn btn-warning w-100">
+                    <i class="fas fa-edit me-2"></i>Editar
+                </a>
+            </div>
+            <div class="col-6 col-md-3">
+                <a href="{{ url_for('medical_attention.new', patient_id=patient.id) }}" class="btn btn-primary w-100">
+                    <i class="fas fa-stethoscope me-2"></i>Nueva Atención
+                </a>
+            </div>
+            <div class="col-6 col-md-3">
+                <a href="{{ url_for('hospitalization.create', patient_id=patient.id) }}" class="btn btn-info w-100">
+                    <i class="fas fa-bed me-2"></i>Nueva Hospitalización
+                </a>
+            </div>
+            <div class="col-6 col-md-3">
+                                        <a href="{{ url_for('patients.medical_history', patient_id=patient.id) }}" class="btn btn-outline-dark w-100">
+                    <i class="fas fa-file-medical me-2"></i>Historia Médica
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Información Principal -->
+        <div class="col-lg-8">
+            <!-- Información Personal -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-user me-2"></i>Información Personal
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>Nombre:</strong> {{ patient.first_name }} {{ patient.last_name }}</p>
+                            <p><strong>Fecha de Nacimiento:</strong> {{ patient.date_of_birth|date if patient.date_of_birth else 'No especificado' }}</p>
+                            <p><strong>Género:</strong> 
+                                {% if patient.gender == 'M' %}Masculino
+                                {% elif patient.gender == 'F' %}Femenino
+                                {% elif patient.gender == 'O' %}Otro
+                                {% else %}No especificado
+                                {% endif %}
+                            </p>
+                            <p><strong>Estado Civil:</strong> 
+                                {% if patient.marital_status %}
+                                    {% if patient.marital_status.lower() == 'single' %}Soltero/a
+                                    {% elif patient.marital_status.lower() == 'married' %}Casado/a
+                                    {% elif patient.marital_status.lower() == 'divorced' %}Divorciado/a
+                                    {% elif patient.marital_status.lower() == 'widowed' %}Viudo/a
+                                    {% else %}{{ patient.marital_status|title }}
+                                    {% endif %}
+                                {% else %}
+                                    No especificado
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Cédula:</strong> {{ patient.identification or 'No especificado' }}</p>
+                            <p><strong>Ocupación:</strong> {{ patient.occupation or 'No especificado' }}</p>
+                            <p><strong>Email:</strong> {{ patient.email or 'No especificado' }}</p>
+                            <p><strong>Teléfono:</strong> {{ patient.phone or 'No especificado' }}</p>
+                            <p><strong>Teléfono de Emergencia:</strong> {{ patient.emergency_contact_phone or 'No especificado' }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dirección -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-map-marker-alt me-2"></i>Dirección
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <p><strong>Dirección:</strong> {{ patient.address or 'No especificado' }}</p>
+                    <p><strong>Ciudad:</strong> {{ patient.city or 'No especificado' }}</p>
+                    <p><strong>Estado/Provincia:</strong> {{ patient.state or 'No especificado' }}</p>
+                </div>
+            </div>
+
+            <!-- Información Médica -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-heartbeat me-2"></i>Información Médica
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>Tipo de Sangre:</strong> 
+                                {% if patient.blood_type %}
+                                <span class="badge bg-danger">{{ patient.blood_type }}</span>
+                                {% else %}
+                                No especificado
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Alergias:</strong></p>
+                            <p class="text-muted">{{ patient.allergies or 'No especificadas' }}</p>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-12">
+                            <p><strong>Condiciones Crónicas:</strong></p>
+                            <p class="text-muted">{{ patient.chronic_conditions or 'No especificadas' }}</p>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-12">
+                            <p><strong>Medicamentos Actuales:</strong></p>
+                            <p class="text-muted">{{ patient.current_medications or 'No especificados' }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Sidebar -->
+        <div class="col-lg-4">
+            <!-- Resumen -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Resumen
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <p><strong>Registrado:</strong> {{ patient.created_at|datetime }}</p>
+                    <p><strong>Última Actualización:</strong> {{ patient.updated_at|datetime }}</p>
+                    <p><strong>Estado:</strong> 
+                        {% if patient.is_active %}
+                        <span class="badge bg-success">Activo</span>
+                        {% else %}
+                        <span class="badge bg-secondary">Inactivo</span>
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+
+            <!-- Información de Seguro -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="fas fa-shield-alt me-2"></i>Información de Seguro
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <p><strong>Proveedor de Seguro:</strong> {{ patient.insurance_provider or 'No especificado' }}</p>
+                    <p><strong>Número de Seguro:</strong> {{ patient.insurance_number or 'No especificado' }}</p>
+                </div>
+            </div>
+
+            <!-- Historial Reciente -->
+            <div class="card">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="fas fa-history me-2"></i>Actividad Reciente
+                    </h6>
+                </div>
+                <div class="card-body">
+                    {% if recent_attentions %}
+                        <div class="list-group list-group-flush">
+                            {% for attention in recent_attentions %}
+                            <div class="list-group-item border-0 px-0 py-2">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div class="flex-grow-1">
+                                        <h6 class="mb-1">
+                                            <a href="{{ url_for('medical_attention.show', id=attention.id) }}" class="text-decoration-none">
+                                                {{ attention.attention_code or 'Atención #' + attention.id|string }}
+                                            </a>
+                                        </h6>
+                                        <p class="text-muted small mb-1">
+                                            <i class="fas fa-calendar me-1"></i>
+                                            {{ attention.start_datetime.strftime('%d/%m/%Y %H:%M') if attention.start_datetime else 'Sin fecha' }}
+                                        </p>
+                                        <p class="text-muted small mb-0">
+                                            <i class="fas fa-user-md me-1"></i>
+                                            {{ attention.creator.get_full_name() if attention.creator else 'Sin médico' }}
+                                        </p>
+                                    </div>
+                                    <div class="flex-shrink-0">
+                                        <span class="badge bg-{{ 'success' if attention.status == 'completada' else 'warning' if attention.status == 'en_proceso' else 'secondary' }}">
+                                            {{ attention.status.replace('_', ' ').title() if attention.status else 'Sin estado' }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div class="text-center mt-3">
+                            <a href="{{ url_for('medical_attention.index') }}?patient_id={{ patient.id }}" class="btn btn-outline-primary btn-sm">
+                                <i class="fas fa-eye me-1"></i>Ver Todas las Atenciones
+                            </a>
+                        </div>
+                    {% else %}
+                        <p class="text-muted text-center">No hay atenciones médicas recientes</p>
+                        <div class="text-center mt-3">
+                            <a href="{{ url_for('medical_attention.new', patient_id=patient.id) }}" class="btn btn-primary btn-sm">
+                                <i class="fas fa-plus me-1"></i>Nueva Atención
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,397 @@
+{% extends "base.html" %}
+
+{% block title %}{{ role.name }} - Detalles del Rol - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-user-tag me-2"></i>{{ role.name }}
+            </h1>
+            <p class="text-muted mb-0">Detalles del rol y permisos asignados</p>
+        </div>
+        <div>
+            <a href="{{ url_for('admin_roles.edit', role_id=role.id) }}" class="btn btn-warning">
+                <i class="fas fa-edit me-2"></i>Editar Rol
+            </a>
+            <a href="{{ url_for('admin_roles.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Información General del Rol -->
+        <div class="col-lg-4">
+            <div class="card mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-info-circle me-2"></i>Información General
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Nombre del Rol</label>
+                        <p class="mb-0 fs-5">{{ role.name }}</p>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Descripción</label>
+                        {% if role.description %}
+                            <p class="mb-0">{{ role.description }}</p>
+                        {% else %}
+                            <p class="mb-0 text-muted fst-italic">Sin descripción</p>
+                        {% endif %}
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Estado</label>
+                        <div>
+                            {% if role.is_active %}
+                                <span class="badge bg-success fs-6">Activo</span>
+                            {% else %}
+                                <span class="badge bg-secondary fs-6">Inactivo</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Fecha de Creación</label>
+                        <p class="mb-0">{{ role.created_at.strftime('%d/%m/%Y %H:%M') if role.created_at else 'N/A' }}</p>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Última Modificación</label>
+                        <p class="mb-0">{{ role.updated_at.strftime('%d/%m/%Y %H:%M') if role.updated_at else 'N/A' }}</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Estadísticas del Rol -->
+            <div class="card mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-chart-bar me-2"></i>Estadísticas
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row text-center">
+                        <div class="col-6">
+                            <div class="border-end">
+                                <h4 class="text-primary mb-1">{{ role.permissions_count|default(0) }}</h4>
+                                <small class="text-muted">Permisos</small>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <h4 class="text-success mb-1">{{ role.users_count|default(0) }}</h4>
+                            <small class="text-muted">Usuarios</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Acciones Rápidas -->
+            <div class="card">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-bolt me-2"></i>Acciones
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        <a href="{{ url_for('admin_roles.edit', role_id=role.id) }}" class="btn btn-warning">
+                            <i class="fas fa-edit me-2"></i>Editar Rol
+                        </a>
+                        {% if role.is_active %}
+                        <button type="button" class="btn btn-outline-secondary" onclick="confirmToggle('desactivar')">
+                            <i class="fas fa-toggle-off me-2"></i>Desactivar Rol
+                        </button>
+                        {% else %}
+                        <button type="button" class="btn btn-outline-success" onclick="confirmToggle('activar')">
+                            <i class="fas fa-toggle-on me-2"></i>Activar Rol
+                        </button>
+                        {% endif %}
+                        <a href="{{ url_for('admin_roles.index') }}" class="btn btn-outline-secondary">
+                            <i class="fas fa-list me-2"></i>Ver Todos los Roles
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Detalles de Permisos -->
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-shield-alt me-2"></i>Permisos por Módulo
+                    </h6>
+                </div>
+                <div class="card-body">
+                    {% if role.permissions %}
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Módulo</th>
+                                        <th class="text-center">
+                                            <i class="fas fa-eye text-success"></i><br>Ver
+                                        </th>
+                                        <th class="text-center">
+                                            <i class="fas fa-plus text-primary"></i><br>Crear
+                                        </th>
+                                        <th class="text-center">
+                                            <i class="fas fa-edit text-warning"></i><br>Editar
+                                        </th>
+                                        <th class="text-center">
+                                            <i class="fas fa-trash text-danger"></i><br>Eliminar
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for permission in role.permissions %}
+                                    <tr>
+                                        <td>
+                                            <div class="d-flex align-items-center">
+                                                <div class="me-3">
+                                                    {% if permission.module_name == 'patients' %}
+                                                        <i class="fas fa-user-injured fa-2x text-primary"></i>
+                                                    {% elif permission.module_name == 'medical_attention' %}
+                                                        <i class="fas fa-stethoscope fa-2x text-success"></i>
+                                                    {% elif permission.module_name == 'inventory' %}
+                                                        <i class="fas fa-boxes fa-2x text-warning"></i>
+                                                    {% elif permission.module_name == 'formulas' %}
+                                                        <i class="fas fa-prescription-bottle fa-2x text-info"></i>
+                                                    {% elif permission.module_name == 'prescriptions' %}
+                                                        <i class="fas fa-pills fa-2x text-danger"></i>
+                                                    {% elif permission.module_name == 'hospitalization' %}
+                                                        <i class="fas fa-bed fa-2x text-secondary"></i>
+                                                    {% elif permission.module_name == 'laboratory' %}
+                                                        <i class="fas fa-microscope fa-2x text-info"></i>
+                                                    {% elif permission.module_name == 'admin' %}
+                                                        <i class="fas fa-cogs fa-2x text-dark"></i>
+                                                    {% elif permission.module_name == 'reports' %}
+                                                        <i class="fas fa-chart-line fa-2x text-success"></i>
+                                                    {% endif %}
+                                                </div>
+                                                <div>
+                                                    <strong>
+                                                        {% if permission.module_name == 'patients' %}
+                                                            Pacientes
+                                                        {% elif permission.module_name == 'medical_attention' %}
+                                                            Atención Médica
+                                                        {% elif permission.module_name == 'inventory' %}
+                                                            Inventario
+                                                    {% elif permission.module_name == 'formulas' %}
+                                                            Kit
+                                                    {% elif permission.module_name == 'prescriptions' %}
+                                                            Prescripciones
+                                                        {% elif permission.module_name == 'hospitalization' %}
+                                                            Hospitalización
+                                                        {% elif permission.module_name == 'laboratory' %}
+                                                            Laboratorio
+                                                        {% elif permission.module_name == 'admin' %}
+                                                            Administración
+                                                            {% else %}
+                                                            {{ permission.module_name|title }}
+                                                        {% endif %}
+                                                    </strong>
+                                                    <br>
+                                                    <small class="text-muted">
+                                                        {% if permission.module_name == 'patients' %}
+                                                            Gestión de pacientes del sistema
+                                                        {% elif permission.module_name == 'medical_attention' %}
+                                                            Registro y seguimiento de atenciones médicas
+                                                        {% elif permission.module_name == 'inventory' %}
+                                                            Gestión de inventario y maletas de emergencia
+                                                    {% elif permission.module_name == 'formulas' %}
+                                                        Creación y gestión de kits médicos
+                                                    {% elif permission.module_name == 'prescriptions' %}
+                                                            Prescripciones médicas
+                                                        {% elif permission.module_name == 'hospitalization' %}
+                                                            Gestión de hospitalizaciones
+                                                        {% elif permission.module_name == 'laboratory' %}
+                                                            Exámenes y resultados de laboratorio
+                                                        {% elif permission.module_name == 'admin' %}
+                                                            Administración del sistema
+                                                    {% endif %}
+                                                    </small>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="text-center">
+                                            {% if permission.can_view %}
+                                                <i class="fas fa-check-circle text-success fa-lg"></i>
+                                            {% else %}
+                                                <i class="fas fa-times-circle text-muted fa-lg"></i>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-center">
+                                            {% if permission.can_create %}
+                                                <i class="fas fa-check-circle text-success fa-lg"></i>
+                                            {% else %}
+                                                <i class="fas fa-times-circle text-muted fa-lg"></i>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-center">
+                                            {% if permission.can_update %}
+                                                <i class="fas fa-check-circle text-success fa-lg"></i>
+                                            {% else %}
+                                                <i class="fas fa-times-circle text-muted fa-lg"></i>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-center">
+                                            {% if permission.can_delete %}
+                                                <i class="fas fa-check-circle text-success fa-lg"></i>
+                                            {% else %}
+                                                <i class="fas fa-times-circle text-muted fa-lg"></i>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="fas fa-shield-alt fa-3x text-muted mb-3"></i>
+                            <h5 class="text-muted">Sin Permisos Asignados</h5>
+                            <p class="text-muted">Este rol no tiene permisos configurados.</p>
+                            <a href="{{ url_for('admin_roles.edit', role_id=role.id) }}" class="btn btn-primary">
+                                <i class="fas fa-plus me-2"></i>Asignar Permisos
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+            
+            <!-- Usuarios con este Rol -->
+            {% if role.users %}
+            <div class="card mt-4">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-users me-2"></i>Usuarios con este Rol
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Usuario</th>
+                                    <th>Nombre Completo</th>
+                                    <th>Email</th>
+                                    <th>Estado</th>
+                                    <th>Fecha Asignación</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for user in role.users %}
+                                <tr>
+                                    <td>
+                                        <strong>{{ user.username }}</strong>
+                                    </td>
+                                    <td>
+                                        {% if user.employee %}
+                                            {{ user.employee.first_name }} {{ user.employee.last_name }}
+                                        {% else %}
+                                            <span class="text-muted">Sin empleado asociado</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if user.employee %}
+                                            {{ user.employee.email }}
+                                        {% else %}
+                                            <span class="text-muted">N/A</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if user.employee and user.employee.is_active %}
+                                            <span class="badge bg-success">Activo</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary">Inactivo</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <small class="text-muted">{{ user.created_at.strftime('%d/%m/%Y') if user.created_at else 'N/A' }}</small>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación de Cambio de Estado -->
+<div class="modal fade" id="toggleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="toggleModalTitle">Confirmar Cambio de Estado</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="toggleModalBody">
+                <p>¿Estás seguro de que deseas cambiar el estado de este rol?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form method="POST" action="{{ url_for('admin_roles.toggle_status', role_id=role.id) }}" style="display: inline;">
+                    <button type="submit" class="btn btn-primary" id="toggleButton">Confirmar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Función para confirmar cambio de estado
+function confirmToggle(action) {
+    const modal = new bootstrap.Modal(document.getElementById('toggleModal'));
+    const title = document.getElementById('toggleModalTitle');
+    const body = document.getElementById('toggleModalBody');
+    const button = document.getElementById('toggleButton');
+    
+    if (action === 'desactivar') {
+        title.textContent = 'Desactivar Rol';
+        body.innerHTML = `
+            <p>¿Estás seguro de que deseas <strong>desactivar</strong> el rol "{{ role.name }}"?</p>
+            <p class="text-warning">Los usuarios con este rol seguirán asociados, pero el rol no estará disponible para nuevas asignaciones.</p>
+            {% if role.users_count and role.users_count > 0 %}
+            <div class="alert alert-warning">
+                <i class="fas fa-exclamation-triangle me-2"></i>
+                <strong>Advertencia:</strong> Este rol tiene {{ role.users_count }} usuario(s) asignado(s).
+            </div>
+            {% endif %}
+        `;
+        button.className = 'btn btn-warning';
+        button.innerHTML = '<i class="fas fa-toggle-off me-2"></i>Desactivar';
+    } else {
+        title.textContent = 'Activar Rol';
+        body.innerHTML = `
+            <p>¿Estás seguro de que deseas <strong>activar</strong> el rol "{{ role.name }}"?</p>
+            <p class="text-success">El rol volverá a estar disponible para asignar a usuarios.</p>
+        `;
+        button.className = 'btn btn-success';
+        button.innerHTML = '<i class="fas fa-toggle-on me-2"></i>Activar';
+    }
+    
+    modal.show();
+}
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+

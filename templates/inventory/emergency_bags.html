@@ -1,0 +1,362 @@
+{% extends "base.html" %}
+
+{% block title %}Maletas de Emergencia - Inventario{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-dark">
+                <i class="fas fa-briefcase-medical text-primary me-2"></i>Maletas de Emergencia
+            </h1>
+        </div>
+        <div>
+            <a href="{{ url_for('inventory.new_emergency_bag') }}" class="btn btn-success">
+                <i class="fas fa-plus me-1"></i>Nueva Maleta
+            </a>
+        </div>
+    </div>
+
+    <!-- Filtros y Búsqueda -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <div class="input-group">
+                        <span class="input-group-text">
+                            <i class="fas fa-search"></i>
+                        </span>
+                        <input type="text" class="form-control" id="searchInput" placeholder="Buscar maletas...">
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select" id="typeFilter">
+                        <option value="">Todos los tipos</option>
+                        <option value="resucitacion">Maleta de Resucitación</option>
+                        <option value="trauma">Maleta de Trauma</option>
+                        <option value="pediatrica">Maleta Pediátrica</option>
+                        <option value="ginecologica">Maleta Ginecológica</option>
+                        <option value="general">Maleta General</option>
+                        <option value="especializada">Maleta Especializada</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select" id="statusFilter">
+                        <option value="activas" selected>Solo activas</option>
+                        <option value="">Todos los estados</option>
+                        <option value="disponible">Disponible</option>
+                        <option value="ocupada">Ocupada</option>
+                        <option value="desactivada">Desactivada</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-outline-secondary w-100" id="clearFilters">
+                        <i class="fas fa-times me-2"></i>Limpiar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabla de Maletas -->
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-transparent">
+            <div class="d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0">
+                    <i class="fas fa-list me-2"></i>Lista de Maletas
+                </h5>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-outline-secondary" id="exportBtn">
+                        <i class="fas fa-download me-2"></i>Exportar
+                    </button>
+                    <button class="btn btn-sm btn-outline-info" id="printBtn">
+                        <i class="fas fa-print me-2"></i>Imprimir
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0" id="bagsTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th>
+                                <input type="checkbox" class="form-check-input" id="selectAll">
+                            </th>
+                            <th>Código</th>
+                            <th>Nombre</th>
+                            <th>Tipo</th>
+                            <th>Estado</th>
+                            <th>Última Revisión</th>
+                            <th>Próxima Revisión</th>
+                            <th>Responsable</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if bags %}
+                            {% for bag in bags %}
+                            {% set active_assignment = active_bag_assignments.get(bag.id) if active_bag_assignments else None %}
+                            <tr>
+                                <td>
+                                    <input type="checkbox" class="form-check-input" value="{{ bag.id }}">
+                                </td>
+                                <td>
+                                    <span class="badge bg-primary">{{ bag.bag_code }}</span>
+                                </td>
+                                <td>
+                                    <strong>{{ bag.name }}</strong>
+                                    {% if bag.description %}
+                                    <br><small class="text-muted">{{ bag.description }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-info">{{ bag.bag_type|title if bag.bag_type else 'No especificado' }}</span>
+                                </td>
+                                <td>
+                                    {% if not bag.is_active %}
+                                        <span class="badge bg-secondary">
+                                            <i class="fas fa-ban me-1"></i>Desactivada
+                                        </span>
+                                    {% elif bag.is_occupied or active_assignment %}
+                                        <span class="badge bg-danger">
+                                            <i class="fas fa-lock me-1"></i>Ocupada
+                                        </span>
+                                        {% if active_assignment %}
+                                        <br><small class="text-muted">{{ active_assignment.type }} {{ active_assignment.code }}</small>
+                                        {% endif %}
+                                    {% else %}
+                                        <span class="badge bg-success">
+                                            <i class="fas fa-check me-1"></i>Disponible
+                                        </span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if bag.last_review_date %}
+                                        {{ bag.last_review_date.strftime('%d/%m/%Y') }}
+                                    {% else %}
+                                        <span class="text-muted">No revisada</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if bag.next_review_date %}
+                                        {{ bag.next_review_date.strftime('%d/%m/%Y') }}
+                                    {% else %}
+                                        <span class="text-muted">No programada</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if bag.responsible_person %}
+                                        {{ bag.responsible_person }}
+                                    {% else %}
+                                        <span class="text-muted">No asignado</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        {% if bag.is_active %}
+                                        <a href="{{ url_for('inventory.show_emergency_bag', bag_id=bag.id) }}" 
+                                           class="btn btn-outline-info" title="Ver detalles">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                        {% endif %}
+                                        {% if not bag.is_active %}
+                                        <form method="POST" action="{{ url_for('inventory.reactivate_emergency_bag', bag_id=bag.id) }}" style="display: inline;">
+                                            <button type="submit" class="btn btn-outline-success" title="Reactivar maleta">
+                                                <i class="fas fa-undo me-1"></i>Reactivar
+                                            </button>
+                                        </form>
+                                        {% else %}
+                                        {% if bag.is_occupied or active_assignment %}
+                                        <button type="button" class="btn btn-outline-success" title="Liberar maleta" 
+                                                onclick="toggleBagStatus({{ bag.id }}, false)">
+                                            <i class="fas fa-unlock"></i>
+                                        </button>
+                                        {% else %}
+                                        <button type="button" class="btn btn-outline-warning" title="Marcar como ocupada" 
+                                                onclick="toggleBagStatus({{ bag.id }}, true)">
+                                            <i class="fas fa-lock"></i>
+                                        </button>
+                                        {% endif %}
+                                        <button type="button" class="btn btn-outline-danger" title="Desactivar maleta" 
+                                                onclick="confirmDelete({{ bag.id }})">
+                                            <i class="fas fa-ban"></i>
+                                        </button>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="9" class="text-center py-5">
+                                    <div class="text-muted">
+                                        <i class="fas fa-briefcase fa-3x mb-3"></i>
+                                        <p class="mb-0">No hay maletas de emergencia registradas</p>
+                                        <small>Comienza creando tu primera maleta de emergencia</small>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación de Desactivación -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirmar desactivación de maleta</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Estás seguro de que deseas desactivar esta maleta de emergencia?</p>
+                <p class="text-muted">Los productos con stock se devolverán a la <strong>bodega principal</strong> (origen: maleta, destino: bodega), respetando lotes y cantidades, y se registrará una transferencia por cada ítem.</p>
+                <p class="text-muted">La maleta <strong>no se elimina</strong> de la base de datos: quedará desactivada para que las atenciones médicas y hospitalizaciones que la tengan asignada sigan mostrando su referencia correctamente.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form id="deleteForm" method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-danger">Desactivar maleta</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInput = document.getElementById('searchInput');
+    const typeFilter = document.getElementById('typeFilter');
+    const statusFilter = document.getElementById('statusFilter');
+    const clearFilters = document.getElementById('clearFilters');
+    const bagsTable = document.getElementById('bagsTable');
+
+    // Normaliza tildes y minúsculas
+    const norm = (s) => (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+    // Función de búsqueda y filtros
+    const applySearchAndFilters = () => {
+        const term = norm(searchInput.value);
+        const fType = norm(typeFilter.value);
+        const fState = norm(statusFilter.value);
+        let visibleCount = 0;
+
+        // Obtener todas las filas de datos (excluyendo la fila de "no hay datos")
+        const dataRows = Array.from(bagsTable.querySelectorAll('tbody tr'))
+            .filter(tr => !tr.querySelector('.text-muted .fa-briefcase'));
+
+        dataRows.forEach(tr => {
+            const rowText = norm(tr.textContent);
+            const rowType = norm(tr.cells[3]?.textContent || ''); // Columna 3 = Tipo
+            const rowState = norm(tr.cells[4]?.textContent || ''); // Columna 4 = Estado
+
+            const matchesSearch = term === '' || rowText.includes(term);
+            const matchesType = fType === '' || rowType.includes(fType);
+            let matchesState = true;
+            if (fState === 'activas') {
+                matchesState = rowState.includes('disponible') || rowState.includes('ocupada');
+            } else if (fState !== '') {
+                matchesState = rowState.includes(fState);
+            }
+
+            const shouldShow = matchesSearch && matchesType && matchesState;
+            tr.style.display = shouldShow ? '' : 'none';
+            if (shouldShow) visibleCount++;
+        });
+    };
+
+    // Función para limpiar filtros (vuelve a "Solo activas" como vista por defecto)
+    const clearAllFilters = () => {
+        if (searchInput) searchInput.value = '';
+        if (typeFilter) typeFilter.value = '';
+        if (statusFilter) statusFilter.value = 'activas';
+        applySearchAndFilters();
+    };
+
+    // Event listeners
+    if (searchInput) searchInput.addEventListener('input', applySearchAndFilters);
+    if (typeFilter) typeFilter.addEventListener('change', applySearchAndFilters);
+    if (statusFilter) statusFilter.addEventListener('change', applySearchAndFilters);
+    if (clearFilters) clearFilters.addEventListener('click', clearAllFilters);
+
+    // Aplicar filtro por defecto (Solo activas) al cargar
+    applySearchAndFilters();
+
+    // Select All
+    const selectAll = document.getElementById('selectAll');
+    if (selectAll) {
+        selectAll.addEventListener('change', function() {
+            const checkboxes = document.querySelectorAll('#bagsTable tbody input[type="checkbox"]');
+            checkboxes.forEach(cb => cb.checked = this.checked);
+        });
+    }
+
+    // Export
+    const exportBtn = document.getElementById('exportBtn');
+    if (exportBtn) {
+        exportBtn.addEventListener('click', function() {
+            alert('Función de exportación en desarrollo');
+        });
+    }
+
+    // Print
+    const printBtn = document.getElementById('printBtn');
+    if (printBtn) {
+        printBtn.addEventListener('click', function() {
+            window.print();
+        });
+    }
+});
+
+// Función para confirmar eliminación
+function confirmDelete(bagId) {
+    const modal = new bootstrap.Modal(document.getElementById('deleteModal'));
+    const form = document.getElementById('deleteForm');
+    form.action = `/inventory/emergency-bags/${bagId}/delete`;
+    modal.show();
+}
+
+// Función para toggle del estado de ocupación de la maleta
+function toggleBagStatus(bagId, makeOccupied) {
+    const action = makeOccupied ? 'ocupar' : 'liberar';
+    const confirmMessage = makeOccupied 
+        ? '¿Está seguro de marcar esta maleta como ocupada?' 
+        : '¿Está seguro de liberar esta maleta? Si está asignada a una atención médica u hospitalización activa, también se desvinculará. No se podrán hacer descargos de medicamentos para esa atención u hospitalización hasta que se vuelva a asignar una maleta.';
+    
+    if (confirm(confirmMessage)) {
+        fetch(`/inventory/emergency-bags/${bagId}/toggle-status`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                is_occupied: makeOccupied
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert(data.message);
+                // Recargar la página para actualizar el estado
+                location.reload();
+            } else {
+                alert('Error: ' + data.message);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error al cambiar el estado de la maleta');
+        });
+    }
+}
+</script>
+{% endblock %}
+
+

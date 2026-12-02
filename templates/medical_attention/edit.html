@@ -1,0 +1,4145 @@
+{% extends "base.html" %}
+
+{% block title %}Editar Atención Médica {{ attention.attention_code }} - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-edit text-warning"></i>
+                Editar Atención Médica {{ attention.attention_code }}
+            </h1>
+            <p class="text-muted">Modificar información de la consulta médica</p>
+        </div>
+        <div>
+            <a href="{{ url_for('medical_attention.show', id=attention.id) }}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Volver
+            </a>
+        </div>
+    </div>
+
+    <form method="POST" id="medicalAttentionForm" data-attention-id="{{ attention.id }}">
+        <!-- Paso 1: Información Básica -->
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                    <i class="fas fa-info-circle" style="color: white !important;"></i> Paso 1: Información Básica
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <!-- Selección de Paciente -->
+                    <div class="col-md-6 mb-3">
+                        <label for="patient_id" class="form-label">Paciente *</label>
+                        
+                        <!-- Campo de búsqueda por identificación -->
+                        <div class="mb-2">
+                            <label for="patient_identification_search" class="form-label small">Buscar por Identificación (Cédula/Pasaporte)</label>
+                            <input type="text" class="form-control" id="patient_identification_search" 
+                                   placeholder="Ej: 17, 175, 1750..." autocomplete="off" 
+                                   value="{{ attention.patient.identification }}">
+                            <div id="identification_results" class="dropdown-menu w-100 mt-1" style="display: none; max-height: 200px; overflow-y: auto;"></div>
+                        </div>
+                        
+                        <!-- Campo de búsqueda por nombre -->
+                        <div class="mb-2">
+                            <label for="patient_name_search" class="form-label small">Buscar por Nombre</label>
+                            <input type="text" class="form-control" id="patient_name_search" 
+                                   placeholder="Ej: Juan, Juan Pérez..." autocomplete="off"
+                                   value="{{ attention.patient.first_name }} {{ attention.patient.last_name }}">
+                            <div id="name_results" class="dropdown-menu w-100 mt-1" style="display: none; max-height: 200px; overflow-y: auto;"></div>
+                        </div>
+                        
+                        <!-- Campo oculto para el ID del paciente -->
+                        <input type="hidden" id="patient_id" name="patient_id" value="{{ attention.patient_id }}" required>
+                        <input type="hidden" id="location_name" name="location_name" value="{{ attention.location_name }}" required>
+                        <input type="hidden" id="additional_staff_ids" name="additional_staff_ids" value="">
+                        <input type="hidden" id="selected_inventory_data" name="selected_inventory_data" value="">
+                        
+                        <!-- Información del paciente seleccionado -->
+                        <div id="patient_info" class="mt-2">
+                            <div class="alert alert-info">
+                                <strong>Paciente actual:</strong>
+                                <span id="selected_patient_name">{{ attention.patient.first_name }} {{ attention.patient.last_name }}</span><br>
+                                <strong>Identificación:</strong>
+                                <span id="selected_patient_id">{{ attention.patient.identification }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Selección de Hotel por Categoría -->
+                <div class="row">
+                    <div class="col-md-12 mb-3">
+                        <label for="hotel_id" class="form-label">Seleccionar Lugar de atención *</label>
+                        <select class="form-select" id="hotel_id" name="hotel_id" required>
+                            <option value="">Seleccionar hotel...</option>
+                            {% for category in service_categories %}
+                                <optgroup label="{{ category.name }}">
+                                    {% for hotel in category.hotels %}
+                                        {% if hotel.is_active %}
+                                        <option value="{{ hotel.id }}" 
+                                                data-category-id="{{ category.id }}"
+                                                data-category-name="{{ category.name }}"
+                                                data-multiplier="{{ category.price_multiplier }}"
+                                                {% if hotel.name.upper() in attention.location_name.upper() and category.name.upper() == attention.location_category.upper() %}selected{% endif %}>
+                                            {{ hotel.name }} - {{ hotel.city or 'Sin ciudad' }}
+                                        </option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </optgroup>
+                            {% endfor %}
+                        </select>
+                        <small class="form-text text-muted">
+                            Los hoteles están organizados por categoría de servicio
+                        </small>
+                    </div>
+                </div>
+
+                <!-- Campo oculto para la categoría de servicio -->
+                <input type="hidden" id="service_category_id_hidden" name="service_category_id" value="">
+            </div>
+        </div>
+
+        <!-- Paso 2: Personal Médico -->
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                    <i class="fas fa-user-md" style="color: white !important;"></i> Paso 2: Personal Médico
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="doctor_id" class="form-label">Colaborador/a *</label>
+                        <select class="form-select" id="doctor_id" name="doctor_id" required>
+                            <option value="">Seleccionar colaborador...</option>
+                            {% for user in medical_staff %}
+                            <option value="{{ user.id }}" {% if user.id == attention.doctor_id %}selected{% endif %}>
+                                {{ user.get_full_name() }} - {{ user.get_role_name() if user else 'Sin rol' }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                
+                <!-- Personal Médico Adicional -->
+                <div class="row">
+                    <div class="col-12 mb-3">
+                        <label class="form-label">Colaboradores Adicionales</label>
+                        <div id="additional_staff_container">
+                            <!-- Colaboradores existentes se renderizan aquí -->
+                            {% if attention.additional_staff %}
+                                {% for staff in attention.additional_staff %}
+                                <div class="row mb-2 additional-staff-row" id="staff_row_existing_{{ loop.index }}">
+                                    <div class="col-md-8">
+                                        <select class="form-select additional-staff-select" id="existing_staff_{{ loop.index }}" name="additional_staff[]">
+                                            <option value="">Seleccionar colaborador...</option>
+                                            {% for user in medical_staff %}
+                                            <option value="{{ user.id }}" {% if user.id == staff.staff_member_id %}selected{% endif %}>
+                                                {{ user.get_full_name() }} - {{ user.get_role_name() if user else 'Sin rol' }}
+                                            </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="removeAdditionalStaff('existing_staff_{{ loop.index }}')">
+                                            <i class="fas fa-times"></i> Quitar
+                                        </button>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            {% endif %}
+                        </div>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="add_staff_btn">
+                            <i class="fas fa-plus"></i> Agregar Colaborador Adicional
+                        </button>
+                        <small class="form-text text-muted">
+                            Puedes agregar más colaboradores según sea necesario para la atención médica
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Paso 2.5: Selección de Maleta de Insumos -->
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                    <i class="fas fa-briefcase-medical" style="color: white !important;"></i> Paso 2.5: Maleta de Insumos
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="noBagCheckboxEdit" name="no_bag_edit">
+                            <label class="form-check-label" for="noBagCheckboxEdit">
+                                <strong>Atención sin maleta</strong>
+                                <small class="text-muted d-block">Esta atención no requiere maleta de insumos</small>
+                            </label>
+                        </div>
+                        
+                        <label for="emergency_bag_id" class="form-label">
+                            Maleta de Insumos <span id="bagRequiredEdit" class="text-danger">*</span>
+                        </label>
+                        <select class="form-select" id="emergency_bag_id" name="emergency_bag_id">
+                            <option value="">Seleccionar maleta...</option>
+                            {% if emergency_bags %}
+                                {% for bag in emergency_bags %}
+                                    {# Mostrar solo maletas disponibles O la maleta actualmente asignada #}
+                                    {% if not bag.is_occupied or bag.id == attention.emergency_bag_id %}
+                                    <option value="{{ bag.id }}" 
+                                            data-status="available"
+                                            data-location="{{ bag.current_location }}"
+                                            {% if bag.id == attention.emergency_bag_id %}selected{% endif %}>
+                                        {{ bag.name }} 
+                                        {% if bag.bag_code %}({{ bag.bag_code }}){% endif %}
+                                        {% if bag.id == attention.emergency_bag_id %}
+                                            - Asignada a esta atención
+                                        {% else %}
+                                            - Disponible
+                                        {% endif %}
+                                    </option>
+                                    {% else %}
+                                    <option value="{{ bag.id }}" disabled style="color: #999;">
+                                        {{ bag.name }}
+                                        {% if bag.bag_code %}({{ bag.bag_code }}){% endif %}
+                                        - Ocupada
+                                    </option>
+                                    {% endif %}
+                                {% endfor %}
+                            {% endif %}
+                        </select>
+                        <small class="form-text text-muted" id="bagHelpTextEdit">
+                            Selecciona la maleta que contiene los insumos médicos disponibles para esta atención
+                        </small>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <div id="bag_info" class="alert alert-info" style="display: none;">
+                            <h6 class="alert-heading">
+                                <i class="fas fa-info-circle"></i> Información de la Maleta de Insumos
+                            </h6>
+                            <div id="bag_details"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Paso 3: Servicios y Rubros -->
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                    <i class="fas fa-list-check" style="color: white !important;"></i> Paso 3: Servicios y Rubros
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3 d-flex flex-column">
+                        <label for="services" class="form-label">Servicios a Incluir</label>
+                        
+                        <!-- Buscador de Servicios -->
+                        <div class="mb-3">
+                            <div class="input-group">
+                                <span class="input-group-text">
+                                    <i class="fas fa-search"></i>
+                                </span>
+                                <input type="text" class="form-control" id="serviceSearch" 
+                                       placeholder="Buscar servicios... (ej: radiografía, ecocardiograma, terapia)">
+                            </div>
+                            <small class="text-muted">Escribe para filtrar los servicios disponibles</small>
+                        </div>
+                        
+                        <!-- Contador de servicios -->
+                        <div class="mb-2">
+                            <small class="text-muted">
+                                <span id="servicesCount">{{ services|length }}</span> servicios disponibles | 
+                                <span id="selectedCount">0</span> seleccionados
+                            </small>
+                        </div>
+                        
+                        <div class="border rounded p-3 flex-grow-1" style="min-height: 400px; max-height: 400px; overflow-y: auto;" id="servicesContainer">
+                            {% for service in services %}
+                            <div class="form-check service-item" data-service-name="{{ service.name_es|lower }}" data-service-desc="{{ service.description_es|lower }}">
+                                <input class="form-check-input service-checkbox" type="checkbox" name="services[]" 
+                                       value="{{ service.id }}" id="service_{{ service.id }}"
+                                       data-service-id="{{ service.id }}"
+                                       {% if service.is_selected %}checked{% endif %}>
+                                <label class="form-check-label" for="service_{{ service.id }}">
+                                    <strong>{{ service.name_es }}</strong><br>
+                                    <small class="text-muted">{{ service.description_es }}</small><br>
+                                    <span class="badge bg-info service-price" id="service_price_{{ service.id }}">
+                                        $0.00
+                                    </span>
+                                    <small class="text-muted d-block">Precio varía por categoría</small>
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-3 d-flex flex-column">
+                        <label for="selectedServicesList" class="form-label">Servicios Seleccionados</label>
+                        <div class="border rounded p-3 flex-grow-1" style="min-height: 400px; max-height: 400px; overflow-y: auto; background-color: #f8f9fa;" id="selectedServicesList">
+                            <div class="text-center text-muted py-3" id="noSelectedServicesMessage">
+                                <i class="fas fa-info-circle"></i>
+                                <p class="mb-0">No hay servicios seleccionados</p>
+                                <small>Selecciona servicios de la lista para verlos aquí</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Servicios con Bitácora - Reemplazo -->
+        {% set services_with_log = [] %}
+        {% for service_relation in attention.attention_services %}
+            {% if service_relation.hora_inicio %}
+                {% set _ = services_with_log.append(service_relation) %}
+            {% endif %}
+        {% endfor %}
+        {% if services_with_log %}
+        <div class="card shadow mb-4 border-warning">
+            <div class="card-header py-3 bg-warning text-dark">
+                <h6 class="m-0 font-weight-bold">
+                    <i class="fas fa-exclamation-triangle"></i> Servicios con Bitácora Médica
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-warning">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong>Importante:</strong> Los siguientes servicios ya tienen bitácora médica (horarios, diagnósticos). 
+                    Si necesitas cambiarlos, selecciona un servicio de reemplazo para mantener toda la información médica.
+                </div>
+                
+                <div class="row">
+                    {% for service_relation in services_with_log %}
+                    <div class="col-md-6 mb-3">
+                        <div class="card border-warning">
+                            <div class="card-body">
+                                <h6 class="card-title text-warning">
+                                    <i class="fas fa-stethoscope me-2"></i>{{ service_relation.service.name_es }}
+                                </h6>
+                                
+                                <!-- Información de la bitácora -->
+                                <div class="mb-3">
+                                    <small class="text-muted">
+                                        <strong>Bitácora:</strong><br>
+                                        {% if service_relation.hora_inicio %}
+                                        <i class="fas fa-play text-success me-1"></i>Inicio: {{ service_relation.hora_inicio | to_ecuador_time('%H:%M') }}<br>
+                                        {% endif %}
+                                        {% if service_relation.hora_fin %}
+                                        <i class="fas fa-stop text-danger me-1"></i>Fin: {{ service_relation.hora_fin | to_ecuador_time('%H:%M') }}<br>
+                                        {% endif %}
+                                        {% if service_relation.diagnosis %}
+                                        <i class="fas fa-clipboard-list text-info me-1"></i>Diagnóstico: {{ service_relation.diagnosis[:50] }}{% if service_relation.diagnosis|length > 50 %}...{% endif %}<br>
+                                        {% endif %}
+                                        {% if service_relation.session_user %}
+                                        <i class="fas fa-user-md text-primary me-1"></i>Atendido por: {{ service_relation.session_user.first_name }} {{ service_relation.session_user.last_name }}<br>
+                                        {% endif %}
+                                        <i class="fas fa-dollar-sign text-success me-1"></i>Precio: <strong>${{ "%.2f"|format(service_relation.unit_price or 0) }}</strong> ({{ service_relation.quantity }}x = <strong>${{ "%.2f"|format(service_relation.total_price or 0) }}</strong>)
+                                    </small>
+                                </div>
+                                
+                                <!-- Selector de reemplazo -->
+                                <div class="mb-2">
+                                    <label class="form-label small">Reemplazar por:</label>
+                                    <select class="form-select form-select-sm" name="replace_service_{{ service_relation.service_id }}" id="replace_service_{{ service_relation.service_id }}">
+                                        <option value="">Mantener servicio actual</option>
+                                        {% for service in services %}
+                                            {% if service.id != service_relation.service_id %}
+                                            <option value="{{ service.id }}">{{ service.name_es }}</option>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                
+                                <!-- Botón de confirmación -->
+                                <button type="button" class="btn btn-warning btn-sm" onclick="confirmServiceReplacement({{ service_relation.service_id }})">
+                                    <i class="fas fa-exchange-alt me-1"></i>Confirmar Reemplazo
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Paso 4: Inventario y Laboratorio -->
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                    <i class="fas fa-pills" style="color: white !important;"></i> Paso 4: Inventario y Laboratorio
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Medicamentos/Insumos</label>
+                        <div class="d-flex gap-2 mb-2">
+                            <button type="button" class="btn btn-primary btn-sm" id="addMedicationBtn" onclick="openInventoryModal()" disabled>
+                                <i class="fas fa-plus"></i> Agregar Medicamento/Insumo
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="clearInventoryReservations()">
+                                <i class="fas fa-trash"></i> Limpiar Todo
+                            </button>
+                        </div>
+                        <div id="selected_inventory" class="mt-2">
+                            <!-- Inventario existente se renderiza aquí -->
+                            {% if selected_inventory %}
+                                {% for item in selected_inventory %}
+                                <div class="border rounded p-3 mb-2 existing-inventory-item" data-item-id="{{ item.id }}" style="background-color: #f8f9fa;">
+                                    <div class="row g-2 align-items-center">
+                                        <div class="col-12 col-md-8">
+                                            <div class="mb-1">
+                                                <h6 class="mb-1 text-break" style="word-wrap: break-word; word-break: break-word;">{{ item.name }}</h6>
+                                            </div>
+                                            <div class="mb-1">
+                                                <small class="text-muted">Cantidad: {{ item.quantity }} | Precio: ${{ "%.2f"|format(item.sale_price) }}</small>
+                                            </div>
+                                            <div class="mb-1">
+                                                <small class="text-muted">Stock disponible: {{ item.current_stock or 'N/A' }}</small>
+                                            </div>
+                                            {% if item.notes %}
+                                            <div>
+                                                <small class="text-info"><strong>Lotes:</strong> {{ item.notes }}</small>
+                                            </div>
+                                            {% endif %}
+                                        </div>
+                                        <div class="col-12 col-md-4 text-md-end">
+                                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="openDeleteInventoryModal({{ item.id }})" title="Eliminar item">
+                                                <i class="fas fa-trash"></i> Eliminar
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            {% else %}
+                                <span class="text-muted">No hay medicamentos reservados</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Servicios de Laboratorio</label>
+                        <div class="d-flex gap-2 mb-2">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="openLaboratoryModal()">
+                                <i class="fas fa-flask"></i> Agregar Exámenes
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="clearLaboratoryExams()">
+                                <i class="fas fa-trash"></i> Limpiar Todo
+                            </button>
+                            </div>
+                        <div id="selectedLaboratoryExams" class="mt-2">
+                            <div class="text-muted text-center py-3">No hay exámenes seleccionados</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Fórmulas Médicas -->
+                <div class="row mt-3">
+                    <div class="col-12 mb-3">
+                        <label for="formulas" class="form-label">Fórmulas Médicas</label>
+                        <div class="border rounded p-3" style="max-height: 200px; overflow-y: auto;">
+                            {% for formula in formulas %}
+                            <div class="form-check">
+                                <input class="form-check-input formula-checkbox" type="checkbox" name="formulas[]" 
+                                       value="{{ formula.id }}" id="formula_{{ formula.id }}"
+                                       data-formula-id="{{ formula.id }}"
+                                       {% if formula.is_selected %}checked{% endif %}>
+                                <label class="form-check-label" for="formula_{{ formula.id }}">
+                                    <strong>{{ formula.name }}</strong><br>
+                                    <small class="text-muted">{{ formula.description }}</small><br>
+                                    <span class="badge bg-success formula-price" id="formula_price_{{ formula.id }}">
+                                        $0.00
+                                    </span>
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Paso 5: Equipos Médicos -->
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                    <i class="fas fa-stethoscope" style="color: white !important;"></i> Paso 5: Equipos Médicos
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Equipos del Inventario</label>
+                        <div class="d-flex gap-2 mb-2">
+                            <button type="button" class="btn btn-primary btn-sm" id="addEquipmentBtn" onclick="openEquipmentModal()">
+                                <i class="fas fa-plus"></i> Agregar Equipo
+                            </button>
+                        </div>
+                        <div id="selected_equipment" class="mt-2">
+                            <span class="text-muted">No hay equipos agregados</span>
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Equipos Externos</label>
+                        <div class="d-flex gap-2 mb-2">
+                            <button type="button" class="btn btn-warning btn-sm" id="addExternalEquipmentBtn" onclick="openExternalEquipmentModal()">
+                                <i class="fas fa-plus"></i> Agregar Equipo Externo
+                            </button>
+                        </div>
+                        <div id="selected_external_equipment" class="mt-2">
+                            <span class="text-muted">No hay equipos externos agregados</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Medicamentos Fuera de Inventario -->
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                    <i class="fas fa-pills" style="color: white !important;"></i> Medicamentos/Insumos Fuera de Inventario
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="openOutOfInventoryModal()">
+                        <i class="fas fa-plus"></i> Agregar Medicamento/Insumo
+                    </button>
+                </div>
+                <div id="outOfInventoryList" class="mt-3">
+                    <!-- Los medicamentos fuera de inventario se cargarán aquí dinámicamente -->
+                    <div class="text-muted text-center py-3">
+                        <i class="fas fa-pills fa-2x mb-2"></i>
+                        <p>No hay medicamentos fuera de inventario agregados</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Resumen y Costos -->
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                    <i class="fas fa-calculator" style="color: white !important;"></i> Resumen y Costos
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>Resumen de la Atención</h6>
+                        <ul class="list-unstyled" id="attention_summary">
+                            <li><strong>Paciente:</strong> <span id="summary_patient">{{ attention.patient.first_name }} {{ attention.patient.last_name }}</span></li>
+                            <li><strong>Lugar:</strong> <span id="summary_location">{{ attention.location_name }}</span></li>
+                            <li><strong>Categoría:</strong> <span id="summary_category">{{ attention.location_category.replace('_', ' ').title() }}</span></li>
+                            <li><strong>Colaborador:</strong> <span id="summary_doctor">{{ attention.doctor.first_name }} {{ attention.doctor.last_name }}</span></li>
+                        </ul>
+                    </div>
+                    <div class="col-md-6">
+                        <h6>Estimación de Costos</h6>
+                        <ul class="list-unstyled" id="cost_summary">
+                            <li><strong>Costo Base:</strong> <span id="summary_base_cost">${{ "%.2f"|format(attention.calculate_cost_by_category()) }}</span></li>
+                            <li><strong>Servicios Seleccionados:</strong> <span id="summary_services_cost">$0.00</span></li>
+                            <li><strong>Medicamentos/Insumos Fuera de Inventario:</strong> <span id="summary_out_of_inventory_cost">$0.00</span></li>
+                            <li><strong>Total Estimado:</strong> <span id="summary_total_cost">${{ "%.2f"|format(attention.get_total_cost()) }}</span></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Botones de Acción -->
+        <div class="card shadow mb-4">
+            <div class="card-body text-center">
+                <button type="submit" class="btn btn-warning btn-lg">
+                    <i class="fas fa-save"></i> Actualizar Atención Médica
+                </button>
+                <a href="{{ url_for('medical_attention.show', id=attention.id) }}" class="btn btn-secondary btn-lg ms-2">
+                    <i class="fas fa-times"></i> Cancelar
+                </a>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Modal para seleccionar medicamentos e inventario -->
+<div class="modal fade" id="inventoryModal" tabindex="-1" aria-labelledby="inventoryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="inventoryModalLabel">
+                    <i class="fas fa-boxes"></i> Seleccionar Medicamentos e Inventario
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Paso 1: Búsqueda de Items -->
+                <div id="inventoryStep1">
+                    <div class="mb-3">
+                        <label for="inventorySearchInput" class="form-label">Buscar Item</label>
+                        <input type="text" class="form-control" id="inventorySearchInput" 
+                               placeholder="Nombre del medicamento o item...">
+                    </div>
+                    <div id="inventorySearchResults" class="list-group" style="max-height: 400px; overflow-y: auto;">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-search"></i> Ingresa un término de búsqueda
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Paso 2: Selección de Lotes -->
+                <div id="inventoryStep2" style="display: none;">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="mb-0">
+                            <i class="fas fa-boxes"></i> Seleccionar Lotes
+                        </h6>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="backToInventoryStep1()">
+                            <i class="fas fa-arrow-left"></i> Volver
+                        </button>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Item Seleccionado</label>
+                        <div class="alert alert-info">
+                            <strong id="selectedItemName">-</strong><br>
+                            <small>Stock actual: <span id="inventoryCurrentStock">-</span></small>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Distribución por Lotes</label>
+                        <div id="inventoryBatches" class="batches-container">
+                            <div class="text-center text-muted py-3">
+                                <i class="fas fa-spinner fa-spin"></i> Cargando lotes disponibles...
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="inventoryTotalQuantity" class="form-label">Cantidad Total</label>
+                        <input type="number" class="form-control" id="inventoryTotalQuantity" 
+                               readonly placeholder="Se calcula automáticamente">
+                        <div id="inventoryQuantityError" class="text-danger small mt-1"></div>
+                    </div>
+                    
+                    <div class="alert alert-info" id="inventorySummary" style="display: none;">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>Resumen:</strong> <span id="inventorySummaryText"></span>
+                            </div>
+                            <div>
+                                <strong>Total:</strong> <span id="inventoryTotalQuantityDisplay">0</span> unidades
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                <button type="button" class="btn btn-primary" id="addInventoryBtn" onclick="saveInventoryWithBatches()" style="display: none;">
+                    <i class="fas fa-plus"></i> Agregar Item
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para eliminar items de inventario -->
+<div class="modal fade" id="deleteInventoryModal" tabindex="-1" aria-labelledby="deleteInventoryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deleteInventoryModalLabel">
+                    <i class="fas fa-trash"></i> Eliminar Items de Inventario
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle"></i>
+                    Selecciona los items que deseas eliminar. El stock se devolverá automáticamente al lote correcto en la maleta.
+                </div>
+                
+                <div id="deleteInventoryItems">
+                    <!-- Los items se cargarán dinámicamente aquí -->
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" id="confirmDeleteBtn" onclick="confirmDeleteSelectedItems()" disabled>
+                    <i class="fas fa-trash"></i> Eliminar Seleccionados
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Reserva de Inventario -->
+<div class="modal fade" id="inventoryReservationModal" tabindex="-1" aria-labelledby="inventoryReservationModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="inventoryReservationModalLabel">
+                    <i class="fas fa-clipboard-list"></i> Reservar Inventario
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>Item Seleccionado</h6>
+                        <div id="selectedItemInfo" class="alert alert-info">
+                            <!-- Información del item seleccionado -->
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label class="form-label">Cantidad a Reservar</label>
+                            <input type="number" class="form-control" id="reservationQuantity" min="1" value="1">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Distribución por Lotes</label>
+                            <div class="alert alert-info" id="batchSummary" style="display: none;">
+                                <strong>Resumen:</strong> <span id="batchSummaryText"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mb-3">
+                    <label class="form-label">Lotes Disponibles</label>
+                    <div id="batchesContainer" class="table-responsive">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando lotes disponibles...
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="confirmReservationBtn" onclick="confirmReservation()" disabled>
+                    <i class="fas fa-check"></i> Confirmar Reserva
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Laboratorio -->
+<div class="modal fade" id="laboratoryModal" tabindex="-1" aria-labelledby="laboratoryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="laboratoryModalLabel">
+                    <i class="fas fa-flask"></i> Seleccionar Exámenes de Laboratorio
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Búsqueda de Exámenes -->
+                <div class="mb-3">
+                    <label for="examSearchInput" class="form-label">Buscar Examen</label>
+                    <input type="text" class="form-control" id="examSearchInput" 
+                           placeholder="Nombre del examen...">
+                </div>
+                <div id="examSearchResults" class="list-group" style="max-height: 400px; overflow-y: auto;">
+                    <div class="text-center text-muted py-3">
+                        <i class="fas fa-search"></i> Ingresa un término de búsqueda
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- Modal para Agregar Medicamento Fuera de Inventario -->
+<div class="modal fade" id="outOfInventoryModal" tabindex="-1" aria-labelledby="outOfInventoryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-secondary text-white">
+                <h5 class="modal-title" id="outOfInventoryModalLabel">
+                    <i class="fas fa-pills"></i> Medicamento / Insumo Fuera del Inventario
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="outOfInventoryForm">
+                    <div class="mb-3">
+                        <label for="medicationName" class="form-label">
+                            <i class="fas fa-pills me-1"></i>Nombre del Medicamento / Presentación / Dosis *
+                        </label>
+                        <input type="text" class="form-control" id="medicationName" 
+                               placeholder="Ej: Paracetamol 500mg, Amoxicilina 250mg..." required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="medicationQuantity" class="form-label">
+                            <i class="fas fa-calculator me-1"></i>Cantidad *
+                        </label>
+                        <input type="number" class="form-control" id="medicationQuantity" 
+                               min="1" value="1" required>
+                        <input type="hidden" id="medicationUnit" value="unidades">
+                        <div class="form-text">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Unidad de medida: Unidades
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="medicationNotes" class="form-label">
+                            <i class="fas fa-sticky-note me-1"></i>Notas Adicionales
+                        </label>
+                        <textarea class="form-control" id="medicationNotes" rows="3" 
+                                  placeholder="Ej: Comprado en farmacia externa, Medicamento especializado..."></textarea>
+                        <div class="form-text">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Información adicional sobre el medicamento (opcional)
+                        </div>
+                    </div>
+                    
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Nota:</strong> Este medicamento/insumo no está en el inventario de la clínica. 
+                        Será agregado para facturación y el administrador podrá asignar el precio correspondiente.
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i>Cancelar
+                </button>
+                <button type="button" class="btn btn-primary" onclick="saveOutOfInventoryMedication()">
+                    <i class="fas fa-save me-1"></i>Guardar Medicamento
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para buscar y agregar equipos del inventario -->
+<div class="modal fade" id="equipmentModal" tabindex="-1" aria-labelledby="equipmentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="equipmentModalLabel">
+                    <i class="fas fa-stethoscope"></i> Buscar Equipo del Inventario
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="equipmentSearchInput" class="form-label">Buscar Equipo</label>
+                    <input type="text" class="form-control" id="equipmentSearchInput" 
+                           placeholder="Nombre o código del equipo...">
+                </div>
+                <div id="equipmentSearchResults" class="list-group" style="max-height: 400px; overflow-y: auto;">
+                    <div class="text-center text-muted py-3">
+                        <i class="fas fa-search"></i> Ingresa un término de búsqueda
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de confirmación para agregar equipo con fecha/hora -->
+<div class="modal fade" id="confirmEquipmentModal" tabindex="-1" aria-labelledby="confirmEquipmentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title" id="confirmEquipmentModalLabel">
+                    <i class="fas fa-clock"></i> Configurar Uso del Equipo
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong>Equipo seleccionado:</strong> <span id="selectedEquipmentName"></span>
+                </div>
+                
+                <form id="equipmentUsageForm">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="equipmentUsageStart" class="form-label">Fecha y Hora de Inicio *</label>
+                            <input type="datetime-local" class="form-control" id="equipmentUsageStart" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check mt-4">
+                                <input class="form-check-input" type="checkbox" id="equipmentCurrentlyInUse" checked>
+                                <label class="form-check-label" for="equipmentCurrentlyInUse">
+                                    Equipo actualmente en uso
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="equipmentUsageEnd" class="form-label">Fecha y Hora de Fin</label>
+                            <input type="datetime-local" class="form-control" id="equipmentUsageEnd">
+                            <small class="form-text text-muted">Dejar vacío si el equipo está en uso</small>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="equipmentObservations" class="form-label">Observaciones</label>
+                        <textarea class="form-control" id="equipmentObservations" rows="3" 
+                                  placeholder="Observaciones sobre el uso del equipo..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-success" id="confirmAddEquipmentBtn">
+                    <i class="fas fa-check"></i> Agregar Equipo
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para agregar equipo externo -->
+<div class="modal fade" id="externalEquipmentModal" tabindex="-1" aria-labelledby="externalEquipmentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title" id="externalEquipmentModalLabel">
+                    <i class="fas fa-tools"></i> Agregar Equipo Externo
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong>Equipo Externo:</strong> Este equipo no está en el inventario del sistema. 
+                    El administrador asignará el costo por hora posteriormente.
+                </div>
+                
+                <form id="externalEquipmentForm">
+                    <div class="mb-3">
+                        <label for="externalEquipmentName" class="form-label">Nombre del Equipo *</label>
+                        <input type="text" class="form-control" id="externalEquipmentName" 
+                               placeholder="Ej: Monitor de signos vitales, Ventilador, etc." required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="externalEquipmentDescription" class="form-label">Descripción</label>
+                        <textarea class="form-control" id="externalEquipmentDescription" rows="3" 
+                                  placeholder="Descripción del equipo, modelo, características..."></textarea>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="externalEquipmentUsageStart" class="form-label">Fecha y Hora de Inicio *</label>
+                            <input type="datetime-local" class="form-control" id="externalEquipmentUsageStart" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check mt-4">
+                                <input class="form-check-input" type="checkbox" id="externalEquipmentCurrentlyInUse" checked>
+                                <label class="form-check-label" for="externalEquipmentCurrentlyInUse">
+                                    Equipo actualmente en uso
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="externalEquipmentUsageEnd" class="form-label">Fecha y Hora de Fin</label>
+                            <input type="datetime-local" class="form-control" id="externalEquipmentUsageEnd">
+                            <small class="form-text text-muted">Dejar vacío si el equipo está en uso</small>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="externalEquipmentUsageHours" class="form-label">Horas Estimadas</label>
+                            <input type="number" class="form-control" id="externalEquipmentUsageHours" 
+                                   step="0.1" min="0" value="0" placeholder="0.0"
+                                   oninput="calculateExternalEquipmentTotalAdd()">
+                            <small class="form-text text-muted">Si no se especifica fecha de fin, usar horas estimadas</small>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="externalEquipmentHourlyCost" class="form-label">Costo por Hora ($)</label>
+                            <input type="number" class="form-control" id="externalEquipmentHourlyCost" 
+                                   step="0.01" min="0" value="0" placeholder="0.00"
+                                   oninput="calculateExternalEquipmentTotalAdd()">
+                            <small class="form-text text-muted">Costo por hora de uso del equipo</small>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="externalEquipmentTotalCost" class="form-label">Costo Total ($)</label>
+                            <input type="number" class="form-control" id="externalEquipmentTotalCost" 
+                                   step="0.01" min="0" value="0" placeholder="0.00" readonly
+                                   style="background-color: #e9ecef;">
+                            <small class="form-text text-muted">Se calcula automáticamente (Costo por hora × Horas de uso)</small>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="externalEquipmentObservations" class="form-label">Observaciones</label>
+                        <textarea class="form-control" id="externalEquipmentObservations" rows="3" 
+                                  placeholder="Observaciones sobre el uso del equipo..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-warning" onclick="saveExternalEquipment()">
+                    <i class="fas fa-save"></i> Guardar Equipo Externo
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para editar equipo del inventario -->
+<div class="modal fade" id="editEquipmentModal" tabindex="-1" aria-labelledby="editEquipmentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="editEquipmentModalLabel">
+                    <i class="fas fa-edit"></i> Editar Equipo
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong>Equipo:</strong> <span id="editSelectedEquipmentName"></span>
+                </div>
+                
+                <form id="editEquipmentUsageForm" onsubmit="event.preventDefault(); return false;">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="editEquipmentUsageStart" class="form-label">Fecha y Hora de Inicio *</label>
+                            <input type="datetime-local" class="form-control" id="editEquipmentUsageStart" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check mt-4">
+                                <input class="form-check-input" type="checkbox" id="editEquipmentCurrentlyInUse" checked>
+                                <label class="form-check-label" for="editEquipmentCurrentlyInUse">
+                                    Equipo actualmente en uso
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="editEquipmentUsageEnd" class="form-label">Fecha y Hora de Fin</label>
+                            <input type="datetime-local" class="form-control" id="editEquipmentUsageEnd" disabled>
+                            <small class="form-text text-muted">Se habilita al desmarcar "Equipo actualmente en uso"</small>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="editEquipmentObservations" class="form-label">Observaciones</label>
+                        <textarea class="form-control" id="editEquipmentObservations" rows="3" 
+                                  placeholder="Observaciones sobre el uso del equipo..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="editEquipmentBtn">
+                    <i class="fas fa-save"></i> Guardar Cambios
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para editar equipo externo -->
+<div class="modal fade" id="editExternalEquipmentModal" tabindex="-1" aria-labelledby="editExternalEquipmentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title" id="editExternalEquipmentModalLabel">
+                    <i class="fas fa-edit"></i> Editar Equipo Externo
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="editExternalEquipmentForm" onsubmit="event.preventDefault(); return false;">
+                    <div class="mb-3">
+                        <label for="editExternalEquipmentName" class="form-label">Nombre del Equipo *</label>
+                        <input type="text" class="form-control" id="editExternalEquipmentName" required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="editExternalEquipmentDescription" class="form-label">Descripción</label>
+                        <textarea class="form-control" id="editExternalEquipmentDescription" rows="3"></textarea>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="editExternalEquipmentUsageStart" class="form-label">Fecha y Hora de Inicio *</label>
+                            <input type="datetime-local" class="form-control" id="editExternalEquipmentUsageStart" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check mt-4">
+                                <input class="form-check-input" type="checkbox" id="editExternalEquipmentCurrentlyInUse" checked>
+                                <label class="form-check-label" for="editExternalEquipmentCurrentlyInUse">
+                                    Equipo actualmente en uso
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="editExternalEquipmentUsageEnd" class="form-label">Fecha y Hora de Fin</label>
+                            <input type="datetime-local" class="form-control" id="editExternalEquipmentUsageEnd" disabled>
+                            <small class="form-text text-muted">Se habilita al desmarcar "Equipo actualmente en uso"</small>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="editExternalEquipmentUsageHours" class="form-label">Horas Estimadas</label>
+                            <input type="number" class="form-control" id="editExternalEquipmentUsageHours" 
+                                   step="0.1" min="0" value="0"
+                                   oninput="calculateExternalEquipmentTotal()">
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="editExternalEquipmentHourlyCost" class="form-label">Costo por Hora ($)</label>
+                            <input type="number" class="form-control" id="editExternalEquipmentHourlyCost" 
+                                   step="0.01" min="0" value="0" placeholder="0.00"
+                                   oninput="calculateExternalEquipmentTotal()">
+                            <small class="form-text text-muted">Costo por hora de uso del equipo</small>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="editExternalEquipmentTotalCost" class="form-label">Costo Total ($)</label>
+                            <input type="number" class="form-control" id="editExternalEquipmentTotalCost" 
+                                   step="0.01" min="0" value="0" placeholder="0.00" readonly
+                                   style="background-color: #e9ecef;">
+                            <small class="form-text text-muted">Se calcula automáticamente (Costo por hora × Horas de uso)</small>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="editExternalEquipmentObservations" class="form-label">Observaciones</label>
+                        <textarea class="form-control" id="editExternalEquipmentObservations" rows="3"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-warning" id="saveEditExternalEquipmentBtn">
+                    <i class="fas fa-save"></i> Guardar Cambios
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Asignar Precio a Medicamento Fuera de Inventario -->
+<div class="modal fade" id="priceMedicationModal" tabindex="-1" aria-labelledby="priceMedicationModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title" id="priceMedicationModalLabel">
+                    <i class="fas fa-dollar-sign"></i> Asignar Precio al Medicamento
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="priceMedicationForm">
+                    <div class="mb-3">
+                        <label class="form-label">Medicamento</label>
+                        <div class="form-control-plaintext" id="priceMedicationName"></div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Cantidad</label>
+                            <div class="form-control-plaintext" id="priceMedicationQuantity"></div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="medicationUnitPrice" class="form-label">
+                                <i class="fas fa-dollar-sign me-1"></i>Precio Unitario *
+                            </label>
+                            <input type="number" class="form-control" id="medicationUnitPrice" 
+                                   min="0" step="0.01" placeholder="0.00" required>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Total Calculado</label>
+                        <div class="form-control-plaintext text-success fw-bold" id="priceMedicationTotal">
+                            $0.00
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i>Cancelar
+                </button>
+                <button type="button" class="btn btn-success" onclick="saveMedicationPrice()">
+                    <i class="fas fa-save me-1"></i>Guardar Precio
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/inventory_reservations.js') }}"></script>
+<script src="{{ url_for('static', filename='js/laboratory_modal_simple.js') }}"></script>
+
+<style>
+/* Estilos para el buscador de servicios */
+#serviceSearch {
+    border-radius: 0.375rem 0 0 0.375rem;
+}
+
+/* Estilos para items de inventario seleccionados */
+#selected_inventory .border {
+    min-height: 60px;
+    transition: all 0.2s ease;
+}
+
+#selected_inventory .border:hover {
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    background-color: #ffffff !important;
+}
+
+#selected_inventory .text-break {
+    word-wrap: break-word;
+    word-break: break-word;
+    overflow-wrap: break-word;
+    hyphens: auto;
+}
+
+#selected_inventory .btn-group {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+#selected_inventory .existing-inventory-item {
+    word-wrap: break-word;
+    word-break: break-word;
+}
+
+#selected_inventory .existing-inventory-item h6 {
+    word-wrap: break-word;
+    word-break: break-word;
+    overflow-wrap: break-word;
+}
+
+#serviceSearch:focus {
+    border-color: #0ea5e9;
+    box-shadow: 0 0 0 0.2rem rgba(14, 165, 233, 0.25);
+}
+
+.service-item {
+    transition: all 0.3s ease;
+    border-radius: 0.375rem;
+    padding: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.service-item:hover {
+    background-color: #f8f9fa;
+}
+
+.service-item.hidden {
+    display: none !important;
+}
+
+/* Resaltado de texto coincidente */
+.service-item .highlight {
+    background-color: #fff3cd;
+    padding: 0.1rem 0.2rem;
+    border-radius: 0.2rem;
+    font-weight: bold;
+}
+
+/* Contador de servicios */
+#servicesCount, #selectedCount {
+    font-weight: bold;
+    color: #0ea5e9;
+}
+
+/* Placeholder mejorado */
+#serviceSearch::placeholder {
+    color: #6c757d;
+    font-style: italic;
+}
+
+/* Estilos para la lista de servicios seleccionados */
+#selectedServicesList {
+    display: flex;
+    flex-direction: column;
+}
+
+.selected-service-item {
+    transition: all 0.2s ease;
+    border: 1px solid #dee2e6 !important;
+}
+
+.selected-service-item:hover {
+    border-color: #adb5bd !important;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    transform: translateY(-1px);
+}
+
+.selected-service-item strong {
+    color: #0ea5e9;
+    font-size: 0.95rem;
+}
+
+.selected-service-item .badge {
+    font-size: 0.85rem;
+    padding: 0.35em 0.65em;
+}
+
+#noSelectedServicesMessage {
+    padding: 2rem 1rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-height: 100%;
+}
+
+#noSelectedServicesMessage i {
+    font-size: 2rem;
+    color: #adb5bd;
+    margin-bottom: 0.5rem;
+}
+
+/* Asegurar que los items seleccionados se distribuyan correctamente */
+#selectedServicesList .selected-service-item:last-child {
+    margin-bottom: 0;
+}
+
+/* Estilos para items de inventario seleccionados */
+#selected_inventory .border {
+    min-height: 60px;
+    transition: all 0.2s ease;
+}
+
+#selected_inventory .border:hover {
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    background-color: #ffffff !important;
+}
+
+#selected_inventory .text-break,
+#selected_inventory strong.text-break {
+    word-wrap: break-word;
+    word-break: break-word;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    max-width: 100%;
+    display: block;
+}
+
+#selected_inventory .btn-group {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+#selected_inventory .existing-inventory-item {
+    word-wrap: break-word;
+    word-break: break-word;
+}
+
+#selected_inventory .existing-inventory-item h6 {
+    word-wrap: break-word;
+    word-break: break-word;
+    overflow-wrap: break-word;
+    max-width: 100%;
+}
+
+/* Asegurar que las columnas no se colapsen */
+#selected_inventory .row {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+#selected_inventory .col-md-8 {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+}
+
+#selected_inventory .col-md-4 {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+}
+
+/* Estilo para campos de reemplazo confirmados */
+.confirmed-replacement {
+    background-color: #d1edff !important;
+    border-color: #0ea5e9 !important;
+    font-weight: bold;
+}
+</style>
+
+<script>
+// Variables globales para el buscador de servicios
+let searchTimeout = null;
+
+// Funcionalidad de búsqueda de servicios
+function initializeServiceSearch() {
+    const serviceSearchInput = $('#serviceSearch');
+    const serviceItems = $('.service-item');
+    const servicesCount = $('#servicesCount');
+    const selectedCount = $('#selectedCount');
+    
+    // Función para filtrar servicios
+    function filterServices(searchTerm) {
+        const term = searchTerm.toLowerCase();
+        let visibleCount = 0;
+        
+        serviceItems.each(function() {
+            const item = $(this);
+            const serviceName = item.data('service-name') || '';
+            const serviceDesc = item.data('service-desc') || '';
+            
+            if (serviceName.includes(term) || serviceDesc.includes(term)) {
+                item.show();
+                visibleCount++;
+                
+                // Resaltar texto coincidente si hay término de búsqueda
+                if (term.length > 0) {
+                    highlightText(item, term);
+                } else {
+                    removeHighlight(item);
+                }
+            } else {
+                item.hide();
+            }
+        });
+        
+        // Actualizar contador
+        servicesCount.text(visibleCount);
+    }
+    
+    // Función para resaltar texto coincidente
+    function highlightText(item, term) {
+        item.find('strong, small').each(function() {
+            const label = $(this);
+            const text = label.text();
+            const regex = new RegExp(`(${term})`, 'gi');
+            const highlightedText = text.replace(regex, '<span class="highlight">$1</span>');
+            label.html(highlightedText);
+        });
+    }
+    
+    // Función para remover resaltado
+    function removeHighlight(item) {
+        item.find('.highlight').each(function() {
+            const highlight = $(this);
+            highlight.replaceWith(highlight.text());
+        });
+    }
+    
+    // Función para actualizar contador de seleccionados
+    function updateSelectedCount() {
+        const checkedServices = $('.service-checkbox:checked');
+        selectedCount.text(checkedServices.length);
+        updateSelectedServicesList();
+    }
+    
+    // Función para actualizar la lista de servicios seleccionados
+    function updateSelectedServicesList() {
+        const checkedServices = $('.service-checkbox:checked');
+        const selectedServicesList = $('#selectedServicesList');
+        const noSelectedMessage = $('#noSelectedServicesMessage');
+        
+        if (checkedServices.length === 0) {
+            if (noSelectedMessage.length) {
+                noSelectedMessage.show();
+            }
+            // Limpiar lista si existe contenido previo
+            selectedServicesList.find('.selected-service-item').remove();
+            return;
+        }
+        
+        // Ocultar mensaje de "no hay servicios"
+        if (noSelectedMessage.length) {
+            noSelectedMessage.hide();
+        }
+        
+        // Limpiar lista anterior
+        selectedServicesList.find('.selected-service-item').remove();
+        
+        // Agregar cada servicio seleccionado
+        checkedServices.each(function() {
+            const checkbox = $(this);
+            const serviceId = checkbox.val();
+            const checkboxId = checkbox.attr('id');
+            const serviceItem = checkbox.closest('.service-item');
+            
+            if (serviceItem.length) {
+                const serviceName = serviceItem.find('strong').text();
+                const serviceDesc = serviceItem.find('small.text-muted').first().text();
+                const priceElement = $('#service_price_' + serviceId);
+                const price = priceElement.length ? priceElement.text() : '$0.00';
+                
+                const listItem = $('<div>').addClass('selected-service-item border rounded p-2 mb-2 bg-white');
+                listItem.html(`
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div class="flex-grow-1">
+                            <strong class="d-block">${serviceName}</strong>
+                            <small class="text-muted d-block">${serviceDesc}</small>
+                            <span class="badge bg-info mt-1">${price}</span>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-danger ms-2" 
+                                onclick="$('#${checkboxId}').click();" 
+                                title="Deseleccionar servicio">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                `);
+                selectedServicesList.append(listItem);
+            }
+        });
+    }
+    
+    // Event listener para el buscador
+    serviceSearchInput.on('input', function() {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(() => {
+            filterServices($(this).val());
+        }, 300); // Debounce de 300ms
+    });
+    
+    // Event listener para checkboxes de servicios
+    $(document).on('change', '.service-checkbox', function() {
+        updateSelectedCount();
+    });
+    
+    // Inicializar contador
+    updateSelectedCount();
+}
+
+// Datos de precios de servicios pasados desde Python
+window.servicePrices = {
+    {% for service in services %}
+    {{ service.id }}: {
+        name: {{ service.name_es|tojson }},
+        prices_by_category: {
+            {% for category in service_categories %}
+            {{ category.id }}: {{ (service.prices_by_category.get(category.id) if service.prices_by_category else 0.0) or 0.0 }},
+            {% endfor %}
+        }
+    },
+    {% endfor %}
+};
+
+// Variables globales
+let selectedServices = [];
+let selectedFormulas = [];
+let selectedInventory = {{ selected_inventory|tojson }};
+// selectedInventoryReservations y currentSelectedItem se declaran en inventory_reservations.js
+// currentBatches se declara en inventory_reservations.js
+// inventorySearchTimeout se declara en inventory_reservations.js
+let additionalStaffCount = 0;
+
+// Funciones globales para eliminar items
+window.removeInventoryItem = function(itemId) {
+    // Abrir modal de eliminación
+    openDeleteInventoryModal(itemId);
+};
+
+// Función para abrir el modal de eliminación
+function openDeleteInventoryModal(itemId = null) {
+
+    // Verificar que el modal existe
+    const modal = $('#deleteInventoryModal');
+    if (modal.length === 0) {
+        return;
+    }
+    
+    // Cargar items de inventario existentes
+    loadInventoryItemsForDeletion(itemId);
+    
+    // Mostrar modal
+    modal.modal('show');
+}
+
+// Función para cargar items de inventario para eliminación
+function loadInventoryItemsForDeletion(specificItemId = null) {
+    const itemsHtml = selectedInventory.map((item, index) => {
+        // Si se especifica un itemId, solo mostrar ese item
+        if (specificItemId && item.id != specificItemId) {
+            return '';
+        }
+        
+        // Extraer información del lote desde las notas si está disponible
+        let batchInfo = 'Sin lote específico';
+        if (item.notes) {
+            // Buscar patrón "Lote X: Y unidades" o "Lote: X"
+            const batchMatch = item.notes.match(/Lote\s+([^:]+)/);
+            if (batchMatch) {
+                batchInfo = `Lote: ${batchMatch[1].trim()}`;
+            }
+        }
+        
+        return `
+            <div class="card mb-2">
+                <div class="card-body">
+                    <div class="form-check">
+                        <input class="form-check-input delete-item-checkbox" 
+                               type="checkbox" 
+                               value="${item.id}" 
+                               id="deleteItem_${item.id}"
+                               onchange="updateDeleteButtonState()">
+                        <label class="form-check-label" for="deleteItem_${item.id}">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <strong>${item.name}</strong><br>
+                                    <small class="text-muted">${batchInfo}</small><br>
+                                    <span class="badge bg-primary">Cantidad: ${item.quantity}</span>
+                                </div>
+                                <div class="text-end">
+                                    <span class="badge bg-success">$${(item.sale_price || 0).toFixed(2)}</span>
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).filter(html => html !== '').join('');
+    
+    $('#deleteInventoryItems').html(itemsHtml || '<div class="text-center text-muted py-3">No hay items para eliminar</div>');
+    
+    // Actualizar estado del botón
+    updateDeleteButtonState();
+}
+
+// Función para actualizar el estado del botón de eliminación
+function updateDeleteButtonState() {
+    const checkedItems = $('.delete-item-checkbox:checked').length;
+    const confirmBtn = $('#confirmDeleteBtn');
+    
+    if (checkedItems > 0) {
+        confirmBtn.prop('disabled', false);
+        confirmBtn.html(`<i class="fas fa-trash"></i> Eliminar ${checkedItems} Item${checkedItems > 1 ? 's' : ''}`);
+    } else {
+        confirmBtn.prop('disabled', true);
+        confirmBtn.html('<i class="fas fa-trash"></i> Eliminar Seleccionados');
+    }
+}
+
+// Función para confirmar eliminación de items seleccionados
+function confirmDeleteSelectedItems() {
+    const checkedItems = $('.delete-item-checkbox:checked');
+    const itemsToDelete = [];
+    
+    checkedItems.each(function() {
+        const itemId = $(this).val();
+        const item = selectedInventory.find(i => i.id == itemId);
+        if (item) {
+            itemsToDelete.push(item);
+        }
+    });
+    
+    if (itemsToDelete.length === 0) {
+        alert('No hay items seleccionados para eliminar');
+        return;
+    }
+    
+    // Confirmar eliminación
+    const itemNames = itemsToDelete.map(item => item.name).join(', ');
+    if (confirm(`¿Estás seguro de que deseas eliminar los siguientes items?\n\n${itemNames}\n\nEl stock se devolverá automáticamente a la maleta.`)) {
+        // Eliminar items de selectedInventory
+        itemsToDelete.forEach(item => {
+            selectedInventory = selectedInventory.filter(i => i.id != item.id);
+        });
+        
+        // Actualizar la visualización
+        updateInventoryDisplay();
+        updateSelectedInventoryInput();
+        updateSummary();
+        
+        // Cerrar modal
+        $('#deleteInventoryModal').modal('hide');
+    }
+}
+
+window.removeInventoryItemByIndex = function(index) {
+    if (typeof selectedInventory !== 'undefined' && index >= 0 && index < selectedInventory.length) {
+        selectedInventory.splice(index, 1);
+        updateInventoryDisplay();
+        updateSelectedInventoryInput();
+        updateSummary();
+    } else {
+    }
+};
+
+function removeAdditionalStaff(staffId) {
+    // Determinar el ID del row basado en el tipo de staffId
+    let rowId;
+    if (staffId.startsWith('existing_staff_')) {
+        // Para colaboradores existentes: existing_staff_1 -> staff_row_existing_1
+        const index = staffId.replace('existing_staff_', '');
+        rowId = `staff_row_existing_${index}`;
+    } else {
+        // Para colaboradores nuevos: additional_staff_1 -> staff_row_additional_staff_1
+        rowId = `staff_row_${staffId}`;
+    }
+    const rowElement = $(`#${rowId}`);
+    if (rowElement.length > 0) {
+        rowElement.remove();
+    } else {
+    }
+    
+    // Remover de la lista
+    additionalStaffList = additionalStaffList.filter(staff => staff.id !== staffId);
+    updateAdditionalStaffList();
+    updateSummary();
+}
+let additionalStaffList = [];
+
+// Variables globales para inventario por lotes
+let selectedInventoryItem = null;
+// currentBatches ya está declarada arriba
+
+// Variables globales para laboratorio
+// selectedLaboratoryExams ya está declarado en laboratory_modal_simple.js
+// NO declarar aquí para evitar conflictos
+// labSearchTimeout se declara en laboratory_modal_simple.js
+
+// Función helper para escapar HTML (definir primero)
+if (typeof escapeHtml === 'undefined') {
+    window.escapeHtml = function(text) {
+        if (!text) return '';
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    };
+}
+
+// Función para obtener el ID de atención médica
+function getMedicalAttentionId() {
+    const form = document.getElementById('medicalAttentionForm');
+    if (form) {
+        const attentionId = form.getAttribute('data-attention-id');
+        if (attentionId && attentionId !== 'new') {
+            return parseInt(attentionId);
+        }
+    }
+    // También intentar desde la URL
+    const urlMatch = window.location.pathname.match(/\/medical\/(\d+)\/edit/);
+    if (urlMatch) {
+        return parseInt(urlMatch[1]);
+    }
+    return null;
+}
+
+// Función para cargar exámenes de laboratorio desde la BD
+function loadLaboratoryExamsFromDatabase(attentionId) {
+    if (!attentionId) return;
+    
+    const fetchFn = (window.realtimeUpdates && window.realtimeUpdates.fetchNoCache) || fetch;
+    const fetchOptions = window.realtimeUpdates ? {
+        cache: 'no-store',
+        headers: {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}
+    } : {};
+    
+    fetchFn(`/medical/laboratory/api/attention/${attentionId}`, fetchOptions)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success && data.data && data.data.length > 0) {
+                // Limpiar lista actual
+                selectedLaboratoryExams = [];
+                
+                // Agregar cada examen a la lista
+                data.data.forEach(lab => {
+                    selectedLaboratoryExams.push({
+                        id: lab.id, // ID del registro en medical_laboratories (para eliminar)
+                        examId: lab.laboratory_exam_id || lab.examId,
+                        examName: lab.laboratory_exam_name || lab.examName || 'N/A',
+                        priceType: lab.price_type || 'base_price',
+                        unitPrice: parseFloat(lab.unit_price || 0),
+                        quantity: parseInt(lab.quantity || 1)
+                    });
+                });
+                
+                // Actualizar visualización
+                if (typeof updateLaboratoryExamsDisplay === 'function') {
+                    updateLaboratoryExamsDisplay();
+                }
+            }
+        })
+        .catch(error => {
+            // Error al cargar exámenes - continuar silenciosamente
+            if (console && console.error) {
+                console.error('Error al cargar exámenes de laboratorio:', error);
+            }
+        });
+}
+
+// Función para actualizar visualización de exámenes de laboratorio
+function updateLaboratoryExamsDisplay() {
+    const container = document.getElementById('selectedLaboratoryExams');
+    if (!container) return;
+    
+    if (selectedLaboratoryExams.length === 0) {
+        container.innerHTML = '<div class="text-muted text-center py-3">No hay exámenes seleccionados</div>';
+        return;
+    }
+    
+    let html = '';
+    selectedLaboratoryExams.forEach((exam, index) => {
+        const totalPrice = (exam.unitPrice * exam.quantity).toFixed(2);
+        const examName = exam.examName || `Examen ${exam.examId}`;
+        html += `
+            <div class="border rounded p-2 mb-2" style="background-color: #f8f9fa;">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <strong>${escapeHtml(examName)}</strong><br>
+                        <small class="text-muted">${exam.priceType} - $${exam.unitPrice.toFixed(2)} x ${exam.quantity}</small>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-success">$${totalPrice}</span>
+                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeLaboratoryExam(${index})">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+}
+
+// Función para remover examen de laboratorio
+function removeLaboratoryExam(index) {
+    if (index < 0 || index >= selectedLaboratoryExams.length) return;
+    
+    const exam = selectedLaboratoryExams[index];
+    
+    // Si el examen tiene ID (existe en BD), eliminarlo del servidor
+    if (exam.id) {
+        if (!confirm(`¿Eliminar el examen "${exam.examName}"?`)) {
+            return;
+        }
+        
+        const fetchFn = (window.realtimeUpdates && window.realtimeUpdates.fetchNoCache) || fetch;
+        const fetchOptions = {
+            method: 'DELETE',
+            headers: {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'no-cache',
+                'Pragma': 'no-cache'
+            }
+        };
+        
+        if (window.realtimeUpdates) {
+            fetchOptions.cache = 'no-store';
+        }
+        
+        fetchFn(`/medical/laboratory/api/remove/${exam.id}`, fetchOptions)
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Eliminar de la lista local
+                    selectedLaboratoryExams.splice(index, 1);
+                    updateLaboratoryExamsDisplay();
+                    
+                    // Mostrar mensaje de éxito (opcional)
+                    if (window.showAlert) {
+                        showAlert('Examen eliminado correctamente', 'success');
+                    }
+                } else {
+                    alert('Error al eliminar: ' + (data.message || 'Error desconocido'));
+                }
+            })
+            .catch(error => {
+                if (console && console.error) {
+                    console.error('Error al eliminar examen:', error);
+                }
+                alert('Error al eliminar el examen');
+            });
+    } else {
+        // Si no tiene ID (no existe en BD), solo eliminarlo de la lista local
+        selectedLaboratoryExams.splice(index, 1);
+        updateLaboratoryExamsDisplay();
+    }
+}
+
+// Funciones para colaboradores adicionales
+function addAdditionalStaff() {
+
+
+    if (typeof additionalStaffCount === 'undefined') {
+        additionalStaffCount = 0;
+    }
+    
+    additionalStaffCount++;
+    const staffId = `additional_staff_${additionalStaffCount}`;
+
+    const staffHtml = `
+        <div class="row mb-2 additional-staff-row" id="staff_row_${staffId}">
+            <div class="col-md-8">
+                <select class="form-select additional-staff-select" id="${staffId}" name="additional_staff[]">
+                    <option value="">Seleccionar colaborador...</option>
+                    {% for user in medical_staff %}
+                    <option value="{{ user.id }}">{{ user.get_full_name() }} - {{ user.get_role_name() }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <button type="button" class="btn btn-outline-danger btn-sm" onclick="removeAdditionalStaff('${staffId}')">
+                    <i class="fas fa-times"></i> Quitar
+                </button>
+            </div>
+        </div>
+    `;
+
+    const container = $('#additional_staff_container');
+
+
+    if (container.length > 0) {
+        container.append(staffHtml);
+        // Agregar event listener para el cambio
+        $(`#${staffId}`).change(function() {
+            updateAdditionalStaffList();
+            updateSummary();
+        });
+        // Agregar a la lista
+        additionalStaffList.push({
+            id: staffId,
+            element: staffId
+        });
+    } else {
+    }
+}
+
+function updateAdditionalStaffList() {
+    const staffIds = [];
+    
+    // Recopilar IDs de personal seleccionado
+    $('.additional-staff-select').each(function(index, element) {
+        const staffId = $(this).val();
+        const selectId = $(this).attr('id');
+        if (staffId && staffId.trim() !== '') {
+            staffIds.push(staffId);
+        }
+    });
+    const finalValue = staffIds.join(',');
+
+    // Actualizar campo oculto
+    const hiddenField = $('#additional_staff_ids');
+    hiddenField.val(finalValue);
+    return staffIds;
+}
+
+// Funciones helper (sin inicialización duplicada)
+
+function initializeLaboratory() {
+    // Cargar exámenes existentes si estamos editando una atención médica
+    const medicalAttentionId = getMedicalAttentionId();
+    if (medicalAttentionId) {
+        loadLaboratoryExamsFromDatabase(medicalAttentionId);
+    } else {
+    }
+}
+
+function setupEventListeners() {
+    // Event listener para el envío del formulario
+    $('#medicalAttentionForm').on('submit', function(e) {
+        // Actualizar precios de servicios existentes antes de enviar
+        updateExistingServicePrices();
+        
+        // Continuar con el envío normal del formulario
+        return true;
+    });
+    
+    // Cambio de hotel selector
+    $('#hotel_id').change(function() {
+        const hotelId = this.value;
+        if (hotelId) {
+            const hotel = this.options[this.selectedIndex];
+            const categoryId = hotel.dataset.categoryId;
+            
+            // Actualizar precios de servicios
+            updateServicePrices(categoryId);
+            updateSummary();
+        }
+    });
+
+    // Cambio de servicios
+    $('.service-checkbox').change(function() {
+        updateSummary();
+    });
+
+    // Cambio de fórmulas
+    $('.formula-checkbox').change(function() {
+        updateSummary();
+    });
+
+    // Configurar evento de búsqueda de inventario cuando se abre el modal
+    $('#inventoryModal').on('shown.bs.modal', function() {
+        // Verificar que el input existe
+        const inventoryInput = $('#inventorySearchInput');
+        if (inventoryInput.length === 0) {
+            return;
+        }
+        
+        // Limpiar eventos anteriores para evitar duplicados
+        inventoryInput.off('input keyup paste');
+        
+        // Configurar evento de búsqueda
+        inventoryInput.on('input keyup paste', function() {
+            const searchTerm = $(this).val().trim();
+            
+            if (searchTerm.length >= 2) {
+                searchInventory(searchTerm);
+            } else {
+                $('#inventorySearchResults').html('<div class="text-center text-muted py-3"><i class="fas fa-search"></i> Ingresa un término de búsqueda</div>');
+            }
+        });
+    });
+    
+    // Limpiar cuando se cierra el modal
+    $('#inventoryModal').on('hidden.bs.modal', function() {
+        $('#inventorySearchInput').val('');
+        $('#inventorySearchResults').html('<div class="text-center text-muted py-3"><i class="fas fa-search"></i> Ingresa un término de búsqueda</div>');
+        backToInventoryStep1();
+    });
+
+}
+
+function initializeExistingData() {
+    // Marcar servicios ya seleccionados
+    {% if attention.attention_services %}
+        {% for service_relation in attention.attention_services %}
+        selectedServices.push({{ service_relation.service_id }});
+        {% endfor %}
+    {% endif %}
+    
+    // Marcar fórmulas ya seleccionadas
+    {% if attention.attention_formulas %}
+        {% for formula_relation in attention.attention_formulas %}
+        selectedFormulas.push({{ formula_relation.formula_id }});
+        {% endfor %}
+    {% endif %}
+    
+    // Actualizar precios iniciales
+    const hotelSelector = document.getElementById('hotel_id');
+    if (hotelSelector.value) {
+        const selectedOption = hotelSelector.options[hotelSelector.selectedIndex];
+        const categoryId = selectedOption.dataset.categoryId;
+        updateServicePrices(categoryId);
+    }
+    
+    // Inicializar inventario existente
+    updateInventoryDisplay();
+    
+    updateSummary();
+}
+
+function updateServicePrices(categoryId) {
+    $('.service-checkbox').each(function() {
+        const serviceId = $(this).data('service-id');
+        const priceElement = $(`#service_price_${serviceId}`);
+        const service = window.servicePrices[serviceId];
+        
+        if (service && service.prices_by_category[categoryId]) {
+            const price = service.prices_by_category[categoryId];
+            priceElement.text(`$${parseFloat(price).toFixed(2)}`).removeClass('bg-warning').addClass('bg-info');
+        } else {
+            priceElement.text('$0.00').removeClass('bg-info').addClass('bg-warning');
+        }
+    });
+}
+
+function updateExistingServicePrices() {
+    // Obtener el hotel seleccionado actual
+    const hotelSelector = document.getElementById('hotel_id');
+    if (!hotelSelector.value) {
+        return;
+    }
+    
+    const selectedOption = hotelSelector.options[hotelSelector.selectedIndex];
+    const categoryId = selectedOption.dataset.categoryId;
+    // Buscar todos los servicios existentes en el formulario
+    $('.service-checkbox:checked').each(function() {
+        const serviceId = $(this).data('service-id');
+        const priceElement = $(`#service_price_${serviceId}`);
+        const service = window.servicePrices[serviceId];
+        
+        if (service && service.prices_by_category[categoryId]) {
+            const newPrice = service.prices_by_category[categoryId];
+            // Crear campo oculto con el precio actualizado para enviar al backend
+            const existingInput = $(`input[name="service_price_${serviceId}"]`);
+            if (existingInput.length) {
+                existingInput.val(newPrice);
+            } else {
+                // Crear nuevo campo oculto si no existe
+                const hiddenInput = $(`<input type="hidden" name="service_price_${serviceId}" value="${newPrice}">`);
+                $('#medicalAttentionForm').append(hiddenInput);
+            }
+        }
+    });
+}
+
+function updateSummary() {
+    let servicesCost = 0;
+    let formulasCost = 0;
+    let inventoryCost = 0;
+    
+    // Calcular costo de servicios seleccionados
+    $('.service-checkbox:checked').each(function() {
+        const serviceId = $(this).data('service-id');
+        const priceElement = $(`#service_price_${serviceId}`);
+        const price = parseFloat(priceElement.text().replace('$', '')) || 0;
+        servicesCost += price;
+    });
+    
+    // Calcular costo de fórmulas seleccionadas
+    $('.formula-checkbox:checked').each(function() {
+        const formulaId = $(this).data('formula-id');
+        const priceElement = $(`#formula_price_${formulaId}`);
+        const price = parseFloat(priceElement.text().replace('$', '')) || 0;
+        formulasCost += price;
+    });
+    
+    // Calcular costo de inventario
+    selectedInventory.forEach(function(item) {
+        inventoryCost += (item.price || item.sale_price || 0) * item.quantity;
+    });
+    
+    // Actualizar resumen
+    $('#summary_services_cost').text(`$${servicesCost.toFixed(2)}`);
+    $('#summary_total_cost').text(`$${(servicesCost + formulasCost + inventoryCost).toFixed(2)}`);
+}
+
+// Funciones de inventario
+function increaseQuantity(itemId) {
+    const item = selectedInventory.find(i => i.id == itemId);
+    if (item) {
+        item.quantity += 1;
+        $(`#quantity_${itemId}`).text(item.quantity);
+        updateSelectedInventoryInput();
+        updateSummary();
+    }
+}
+
+function decreaseQuantity(itemId) {
+    const item = selectedInventory.find(i => i.id == itemId);
+    if (item && item.quantity > 1) {
+        item.quantity -= 1;
+        $(`#quantity_${itemId}`).text(item.quantity);
+        updateSelectedInventoryInput();
+        updateSummary();
+    }
+}
+
+function updateSelectedInventoryInput() {
+    $('#selected_inventory_data').val(JSON.stringify(selectedInventory));
+}
+
+function searchInventory(query) {
+    // Obtener el ID de la atención médica del formulario
+    const attentionId = $('#medicalAttentionForm').data('attention-id');
+    if (!attentionId) {
+        $('#inventorySearchResults').html('<div class="text-center text-danger py-3"><i class="fas fa-exclamation-triangle"></i> Error: No se encontró el ID de atención</div>');
+        return;
+    }
+    // Mostrar indicador de carga
+    $('#inventorySearchResults').html('<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i> Buscando...</div>');
+    
+    $.get(`/medical/api/inventory/search?q=${encodeURIComponent(query)}&attention_id=${attentionId}`)
+        .done(function(data) {
+
+
+
+            if (data.success && data.items && data.items.length > 0) {
+                displayInventoryResults(data.items);
+            } else {
+
+
+
+                $('#inventorySearchResults').html('<div class="text-center text-muted py-3"><i class="fas fa-search"></i> No se encontraron items</div>');
+            }
+        })
+        .fail(function(xhr, status, error) {
+
+
+            $('#inventorySearchResults').html('<div class="text-center text-danger py-3"><i class="fas fa-exclamation-triangle"></i> Error en la búsqueda: ' + error + '</div>');
+        });
+}
+
+function displayInventoryResults(items) {
+    let html = '';
+    items.forEach(function(item) {
+        html += `
+            <div class="list-group-item inventory-result" 
+                 data-item-id="${item.id}" 
+                 data-item-name="${item.name}"
+                 data-item-description="${item.description || ''}"
+                 data-item-stock="${item.current_stock}"
+                 data-item-price="${item.sale_price || 0}">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <strong>${item.name}</strong><br>
+                        <small class="text-muted">${item.description || 'Sin descripción'}</small><br>
+                        <span class="badge bg-info">Stock: ${item.current_stock}</span>
+                        <span class="badge bg-success">$${(item.sale_price || 0).toFixed(2)}</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-warning" onclick="selectInventoryItem(${JSON.stringify(item).replace(/"/g, '&quot;')})">
+                        <i class="fas fa-plus"></i> Seleccionar
+                    </button>
+                </div>
+            </div>
+        `;
+    });
+    $('#inventorySearchResults').html(html);
+}
+
+function selectInventoryItem(item) {
+    selectedInventoryItem = item;
+    
+    // Mostrar información del item seleccionado
+    $('#selectedItemName').text(item.name);
+    $('#inventoryCurrentStock').val(`${item.current_stock || 0} ${item.unit_measure || 'unidades'}`);
+    
+    // Hacer el input de cantidad total de solo lectura (se calculará automáticamente)
+    const quantityInput = $('#inventoryTotalQuantity');
+    if (quantityInput.length) {
+        quantityInput.prop('readonly', true);
+        quantityInput.val('0');
+        quantityInput.removeClass('is-invalid');
+    }
+    
+    // Limpiar mensaje de error si existe
+    $('#inventoryQuantityError').text('');
+    
+    // Ocultar paso 1 y mostrar paso 2
+    $('#inventoryStep1').hide();
+    $('#inventoryStep2').show();
+    
+    // Mostrar botón de agregar
+    $('#addInventoryBtn').show();
+    
+    // Cargar lotes del item
+    loadInventoryBatches(item.id);
+}
+
+function backToInventoryStep1() {
+    $('#inventoryStep2').hide();
+    $('#inventoryStep1').show();
+    $('#addInventoryBtn').hide();
+    selectedInventoryItem = null;
+    currentBatches = [];
+}
+
+function addInventoryItem(itemId, itemName, stock, price) {
+    const existingItem = selectedInventory.find(item => item.id === itemId);
+    if (existingItem) {
+        existingItem.quantity += 1;
+    } else {
+        selectedInventory.push({
+            id: itemId,
+            name: itemName,
+            quantity: 1,
+            stock: stock,
+            price: price
+        });
+    }
+    
+    // Ocultar resultados de búsqueda
+    $('#inventorySearchResults').html('<div class="text-center text-muted py-3"><i class="fas fa-search"></i> Ingresa un término de búsqueda</div>');
+    
+    // Limpiar campo de búsqueda
+    $('#inventorySearchInput').val('');
+    
+    updateInventoryDisplay();
+    updateSelectedInventoryInput();
+    updateSummary();
+    
+    // Refrescar búsqueda para mostrar stock actualizado
+    const currentQuery = $('#inventorySearchInput').val();
+    if (currentQuery && currentQuery.length >= 2) {
+        searchInventory(currentQuery);
+    }
+}
+
+function updateInventoryDisplay() {
+    if (selectedInventory.length === 0) {
+        $('#selected_inventory').html('<span class="text-muted">No hay items seleccionados</span>');
+        return;
+    }
+    
+    let html = '';
+    selectedInventory.forEach(function(item, index) {
+        const itemPrice = item.price || item.sale_price || 0;
+        const totalPrice = (itemPrice * item.quantity).toFixed(2);
+        const stockDisplay = item.stock !== undefined && item.stock !== null ? item.stock : 'N/A';
+        html += `
+            <div class="border rounded p-3 mb-2" style="background-color: #f8f9fa;">
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-md-8">
+                        <div class="mb-1">
+                            <strong class="text-break d-block" style="word-wrap: break-word; word-break: break-word;">${item.name}</strong>
+                        </div>
+                        <div class="mb-1">
+                            <small class="text-muted">Cantidad: ${item.quantity} | Stock: ${stockDisplay}</small>
+                        </div>
+                        <div>
+                            <span class="badge bg-success">$${totalPrice}</span>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4 text-md-end">
+                        <div class="btn-group" role="group">
+                            <button type="button" class="btn btn-sm btn-outline-primary" 
+                                    onclick="changeInventoryQuantity(${index}, 1)"
+                                    title="Aumentar cantidad">
+                                <i class="fas fa-plus"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" 
+                                    onclick="changeInventoryQuantity(${index}, -1)"
+                                    title="Disminuir cantidad">
+                                <i class="fas fa-minus"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" 
+                                    onclick="openDeleteInventoryModal(${item.id})"
+                                    title="Eliminar item">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    $('#selected_inventory').html(html);
+}
+
+function changeInventoryQuantity(index, change) {
+    const item = selectedInventory[index];
+    if (item) {
+        const newQuantity = item.quantity + change;
+        if (newQuantity > 0) {
+            item.quantity = newQuantity;
+            updateInventoryDisplay();
+            updateSummary();
+            updateSelectedInventoryInput();
+        } else if (newQuantity === 0) {
+            removeInventoryItemByIndex(index);
+        }
+    }
+}
+
+function loadInventoryBatches(itemId) {
+    const batchesContainer = $('#inventoryBatches');
+    
+    // Mostrar indicador de carga
+    batchesContainer.html('<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i> Cargando lotes disponibles...</div>');
+    
+    // Cargar lotes reales desde la API corregida
+    $.get(`/medical/api/inventory/batches/${itemId}?attention_id={{ attention.id }}`)
+        .done(function(data) {
+            if (data.success && data.batches && data.batches.length > 0) {
+                currentBatches = data.batches;
+                displayInventoryBatches(data.batches);
+            } else {
+                batchesContainer.html('<div class="text-center text-muted py-3"><i class="fas fa-info-circle"></i> No hay lotes disponibles para este item en la maleta asignada</div>');
+                currentBatches = [];
+            }
+        })
+        .fail(function(xhr, status, error) {
+            batchesContainer.html('<div class="text-center text-danger py-3"><i class="fas fa-exclamation-triangle"></i> Error al cargar lotes</div>');
+            currentBatches = [];
+        });
+}
+
+function displayInventoryBatches(batches) {
+    const batchesContainer = $('#inventoryBatches');
+    
+    let batchesHtml = `
+        <div class="table-responsive">
+            <table class="table table-sm table-striped">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Lote</th>
+                        <th>Fabricante</th>
+                        <th>Vencimiento</th>
+                        <th>Disponible</th>
+                        <th>Cantidad a Usar</th>
+                    </tr>
+                </thead>
+                <tbody>
+    `;
+    
+    batches.forEach(batch => {
+        // Calcular días hasta vencimiento
+        const expiryDate = batch.expiration_date;
+        let expiryText = expiryDate;
+        let isExpired = false;
+        
+        if (expiryDate && expiryDate !== 'Sin fecha') {
+            const today = new Date();
+            const expiry = new Date(expiryDate); // La nueva API devuelve formato YYYY-MM-DD
+            const daysDiff = Math.ceil((expiry - today) / (1000 * 60 * 60 * 24));
+            
+            if (daysDiff < 0) {
+                isExpired = true;
+                expiryText = `<span class="text-danger"><i class="fas fa-exclamation-triangle"></i> Vencido (${Math.abs(daysDiff)} días)</span>`;
+            } else if (daysDiff <= 30) {
+                expiryText = `<span class="text-warning"><i class="fas fa-exclamation-triangle"></i> ${daysDiff} días</span>`;
+            } else {
+                expiryText = `<span class="text-success">${daysDiff} días</span>`;
+            }
+        }
+        
+        batchesHtml += `
+            <tr>
+                <td><strong>${batch.batch_number}</strong></td>
+                <td>${batch.manufacturer || 'N/A'}</td>
+                <td>${expiryText}</td>
+                <td>${batch.quantity} ${selectedInventoryItem.unit_measure || 'unidades'}</td>
+                <td>
+                    <input type="number" 
+                           class="form-control form-control-sm inventory-batch-quantity" 
+                           data-batch="${batch.batch_number}"
+                           data-available="${batch.quantity}"
+                           min="0" 
+                           max="${batch.quantity}"
+                           onchange="updateInventoryTotal()"
+                           style="width: 100px;">
+                </td>
+            </tr>
+        `;
+    });
+    
+    batchesHtml += '</tbody></table></div>';
+    batchesContainer.html(batchesHtml);
+    
+    // Agregar event listeners adicionales para validación en tiempo real
+    $('.inventory-batch-quantity').on('input blur', function() {
+        const value = parseInt($(this).val()) || 0;
+        const maxValue = parseInt($(this).attr('max')) || 0;
+        
+        // Validar inmediatamente
+        if (value > maxValue) {
+            $(this).addClass('is-invalid');
+            $(this).attr('title', `Máximo disponible: ${maxValue}`);
+        } else {
+            $(this).removeClass('is-invalid');
+            $(this).removeAttr('title');
+        }
+        
+        updateInventoryTotal();
+    });
+}
+
+function updateInventoryTotal() {
+    // Calcular la suma total de todos los lotes seleccionados
+    let totalQuantity = 0;
+    $('.inventory-batch-quantity').each(function() {
+        const quantity = parseInt($(this).val()) || 0;
+        const maxAvailable = parseInt($(this).attr('max')) || 0;
+        
+        // Validar que no exceda el stock del lote individual
+        if (quantity > maxAvailable) {
+            $(this).val(maxAvailable);
+            $(this).addClass('is-invalid');
+        } else {
+            $(this).removeClass('is-invalid');
+        }
+        
+        totalQuantity += parseInt($(this).val()) || 0;
+    });
+    
+    // Actualizar el campo de cantidad total
+    $('#inventoryTotalQuantity').val(totalQuantity);
+    
+    // Validar stock total
+    const availableStock = selectedInventoryItem ? selectedInventoryItem.current_stock || 0 : 0;
+    const totalInput = $('#inventoryTotalQuantity');
+    
+    if (totalQuantity > availableStock) {
+        totalInput.addClass('is-invalid');
+        $('#inventoryQuantityError').text(`Stock insuficiente. Disponible: ${availableStock}`);
+    } else {
+        totalInput.removeClass('is-invalid');
+        $('#inventoryQuantityError').text('');
+    }
+    // Actualizar resumen
+    updateInventorySummary();
+}
+
+function updateInventorySummary() {
+    const totalQuantityInput = $('#inventoryTotalQuantity');
+    const batchInputs = $('.inventory-batch-quantity');
+    const summaryDiv = $('#inventorySummary');
+    const summaryText = $('#inventorySummaryText');
+    const totalDisplay = $('#inventoryTotalQuantityDisplay');
+    
+    const totalQuantity = parseInt(totalQuantityInput.val()) || 0;
+    const availableStock = selectedInventoryItem ? selectedInventoryItem.current_stock || 0 : 0;
+    
+    // Validar stock
+    if (totalQuantity > availableStock) {
+        totalQuantityInput.addClass('is-invalid');
+        $('#inventoryQuantityError').text(`Stock insuficiente. Disponible: ${availableStock}`);
+    } else {
+        totalQuantityInput.removeClass('is-invalid');
+        $('#inventoryQuantityError').text('');
+    }
+    
+    // Actualizar display
+    if (totalDisplay.length) {
+        totalDisplay.text(totalQuantity);
+    }
+    
+    // Mostrar resumen si hay cantidad
+    if (totalQuantity > 0) {
+        summaryDiv.show();
+        summaryText.text(`${totalQuantity} unidades de ${selectedInventoryItem ? selectedInventoryItem.name : 'item'}`);
+    } else {
+        summaryDiv.hide();
+    }
+}
+
+function saveInventoryWithBatches() {
+    if (!selectedInventoryItem) {
+        alert('No hay item seleccionado');
+        return;
+    }
+    
+    const attentionId = $('#medicalAttentionForm').data('attention-id');
+    if (!attentionId) {
+        alert('Error: No se encontró el ID de atención');
+        return;
+    }
+    
+    const totalQuantity = parseInt($('#inventoryTotalQuantity').val()) || 0;
+    const batchInputs = $('.inventory-batch-quantity');
+    
+    if (totalQuantity <= 0) {
+        alert('Debe especificar una cantidad total');
+        return;
+    }
+    
+    // Recopilar datos de lotes
+    const batches = [];
+    let batchTotal = 0;
+    
+    batchInputs.each(function() {
+        const quantity = parseInt($(this).val()) || 0;
+        if (quantity > 0) {
+            const batchNumber = $(this).data('batch');
+            const available = $(this).data('available');
+            
+            batches.push({
+                batch_number: batchNumber,
+                quantity: quantity,
+                available: available
+            });
+            
+            batchTotal += quantity;
+        }
+    });
+    
+    if (batchTotal !== totalQuantity) {
+        alert('La suma de lotes no coincide con la cantidad total');
+        return;
+    }
+    
+    // Guardar inmediatamente en la BD
+    fetchNoCache(`/api/medical-attention/${attentionId}/add-inventory`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache'
+        },
+        body: JSON.stringify({
+            inventory_id: selectedInventoryItem.id,
+            quantity: totalQuantity,
+            batch_number: batches.length > 0 ? batches[0].batch_number : '',
+            batches: batches
+        }),
+        cache: 'no-store'
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            // Agregar a la lista local también
+            const existingItem = selectedInventory.find(item => item.id === selectedInventoryItem.id);
+            if (existingItem) {
+                existingItem.quantity += totalQuantity;
+                existingItem.batches = existingItem.batches ? [...existingItem.batches, ...batches] : batches;
+            } else {
+                selectedInventory.push({
+                    id: selectedInventoryItem.id,
+                    name: selectedInventoryItem.name,
+                    quantity: totalQuantity,
+                    stock: selectedInventoryItem.current_stock,
+                    price: selectedInventoryItem.sale_price,
+                    batches: batches
+                });
+            }
+            
+            // Agregar a la lista de items existentes (renderizados desde el servidor)
+            if (result.inventory) {
+                addExistingInventoryItem(result.inventory);
+            }
+            
+            // Limpiar y volver al paso 1
+            backToInventoryStep1();
+            $('#inventorySearchResults').html('<div class="text-center text-muted py-3"><i class="fas fa-search"></i> Ingresa un término de búsqueda</div>');
+            $('#inventorySearchInput').val('');
+            
+            // Cerrar modal si está abierto
+            const modal = bootstrap.Modal.getInstance(document.getElementById('inventoryModal'));
+            if (modal) modal.hide();
+            
+            updateInventoryDisplay();
+            updateSelectedInventoryInput();
+            updateSummary();
+            
+            // Refrescar búsqueda para mostrar stock actualizado
+            const currentQuery = $('#inventorySearchInput').val();
+            if (currentQuery && currentQuery.length >= 2) {
+                searchInventory(currentQuery);
+            }
+            
+            // Mostrar mensaje de éxito
+            alert(result.message || 'Item agregado correctamente');
+        } else {
+            alert('Error al agregar item: ' + (result.message || 'Error desconocido'));
+        }
+    })
+    .catch(error => {
+        if (console && console.error) {
+            console.error('Error:', error);
+        }
+        alert('Error al agregar item de inventario: ' + error.message);
+    });
+}
+
+// Función para agregar item existente a la lista visual (sin recargar)
+function addExistingInventoryItem(inventoryData) {
+    if (!inventoryData) return;
+    
+    const container = document.getElementById('selected_inventory');
+    if (!container) return;
+    
+    // Verificar si ya existe este item
+    const existingElement = container.querySelector(`[data-item-id="${inventoryData.id}"]`);
+    if (existingElement) {
+        // Actualizar cantidad existente
+        const quantityElement = existingElement.querySelector('small.text-muted');
+        if (quantityElement) {
+            quantityElement.innerHTML = `Cantidad: ${inventoryData.quantity} | Precio: $${parseFloat(inventoryData.unit_price || 0).toFixed(2)}`;
+        }
+        return;
+    }
+    
+    // Crear nuevo elemento HTML para el item
+    const itemHtml = `
+        <div class="border rounded p-3 mb-2 existing-inventory-item" data-item-id="${inventoryData.id}" style="background-color: #f8f9fa;">
+            <div class="row g-2 align-items-center">
+                <div class="col-12 col-md-8">
+                    <div class="mb-1">
+                        <h6 class="mb-1 text-break" style="word-wrap: break-word; word-break: break-word;">${escapeHtml(inventoryData.name)}</h6>
+                    </div>
+                    <div class="mb-1">
+                        <small class="text-muted">Cantidad: ${inventoryData.quantity} | Precio: $${parseFloat(inventoryData.unit_price || 0).toFixed(2)}</small>
+                    </div>
+                    <div class="mb-1">
+                        <small class="text-muted">Stock disponible: ${inventoryData.current_stock || 'N/A'}</small>
+                    </div>
+                    ${inventoryData.notes ? `<div><small class="text-info"><strong>Lotes:</strong> ${escapeHtml(inventoryData.notes)}</small></div>` : ''}
+                </div>
+                <div class="col-12 col-md-4 text-md-end">
+                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="openDeleteInventoryModal(${inventoryData.id})" title="Eliminar item">
+                        <i class="fas fa-trash"></i> Eliminar
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // Agregar al inicio del contenedor
+    container.insertAdjacentHTML('afterbegin', itemHtml);
+}
+
+// escapeHtml ya está definido arriba
+
+
+// Función para inicializar reservas desde inventario existente
+function initializeInventoryReservations() {
+    if (selectedInventory && selectedInventory.length > 0) {
+        selectedInventoryReservations = selectedInventory.map(item => ({
+            item: {
+                id: item.id,
+                name: item.name,
+                available_stock: item.current_stock,
+                unit_measure: 'unidad', // Asumir unidad por defecto
+                sale_price: item.sale_price || 0
+            },
+            total_quantity: item.quantity,
+            reservations: [{
+                batch_number: 'N/A', // No tenemos info de lotes en el sistema actual
+                quantity: item.quantity,
+                batch_info: null
+            }]
+        }));
+        
+        updateInventoryReservationsDisplay();
+    }
+}
+
+
+function initializeFormValues() {
+    // Inicializar el select de lugar de atención
+    const locationSelect = $('#hotel_id');
+    if (locationSelect.length) {
+        // Buscar la opción que coincida con el lugar actual
+        const currentLocation = '{{ attention.location_name }}';
+        const currentCategory = '{{ attention.location_category }}';
+
+
+        let found = false;
+        locationSelect.find('option').each(function() {
+            const option = $(this);
+            const hotelName = option.text().split(' - ')[0];
+            const categoryName = option.data('category-name');
+            const hotelId = option.val();
+            const categoryId = option.data('category-id');
+
+
+            // Comparar nombre del hotel (sin la ciudad) con el location_name
+            const currentHotelName = currentLocation.split(' - ')[0];
+            
+            // Usar comparación exacta de nombres y categorías (case-insensitive)
+            if (hotelName.toLowerCase() === currentHotelName.toLowerCase() && categoryName === currentCategory) {
+                option.prop('selected', true);
+                locationSelect.trigger('change');
+                found = true;
+            }
+        });
+        
+        if (!found) {
+
+            locationSelect.find('option').each(function() {
+                const option = $(this);
+                const hotelName = option.text().split(' - ')[0];
+                const categoryName = option.data('category-name');
+                const hotelId = option.val();
+                const categoryId = option.data('category-id');
+            });
+            
+            // Intentar búsqueda más flexible
+            const currentHotelName = currentLocation.split(' - ')[0];
+            locationSelect.find('option').each(function() {
+                const option = $(this);
+                const hotelName = option.text().split(' - ')[0];
+                const categoryName = option.data('category-name');
+                
+                // Búsqueda más flexible: verificar si el nombre del hotel está contenido en el location_name (case-insensitive)
+                if (currentLocation.toLowerCase().includes(hotelName.toLowerCase()) && categoryName === currentCategory) {
+                    option.prop('selected', true);
+                    locationSelect.trigger('change');
+                    found = true;
+                    return false; // Salir del bucle
+                }
+            });
+        }
+    }
+}
+
+function initializeExistingInventory() {
+    // Inicializar inventario existente si hay items
+    {% if attention.attention_inventory %}
+    selectedInventory = [
+        {% for item in attention.attention_inventory %}
+        {
+            id: {{ item.inventory_item.id }},
+            name: {{ item.inventory_item.name|tojson }},
+            quantity: {{ item.quantity }},
+            current_stock: {{ item.inventory_item.current_stock }},
+            sale_price: {{ item.inventory_item.sale_price or 0 }},
+            unit_measure: {{ item.inventory_item.unit_measure|tojson }},
+            notes: {{ item.notes|tojson if item.notes else 'null' }}
+        }{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ];
+    updateInventoryDisplay();
+    updateSelectedInventoryInput();
+    {% else %}
+    {% endif %}
+}
+
+function initializeExistingAdditionalStaff() {
+    // Inicializar personal adicional existente
+    {% if attention.additional_staff %}
+    additionalStaffList = [
+        {% for staff in attention.additional_staff %}
+        {
+            id: 'existing_staff_{{ loop.index }}',
+            element: 'existing_staff_{{ loop.index }}'
+        }{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ];
+    updateAdditionalStaffList();
+    {% endif %}
+}
+
+// Función para confirmar reemplazo de servicio con bitácora
+function confirmServiceReplacement(serviceId) {
+    const selectElement = document.getElementById(`replace_service_${serviceId}`);
+    const newServiceId = selectElement.value;
+    
+    if (!newServiceId) {
+        alert('Por favor selecciona un servicio de reemplazo');
+        return;
+    }
+    
+    // Obtener nombres de servicios para mostrar en la confirmación
+    const currentServiceName = selectElement.closest('.card').querySelector('.card-title').textContent.trim();
+    const newServiceName = selectElement.options[selectElement.selectedIndex].textContent;
+    
+    if (confirm(`¿Estás seguro de reemplazar el servicio "${currentServiceName}" por "${newServiceName}"?\n\nEsto mantendrá toda la bitácora médica (horarios, diagnósticos) pero cambiará el tipo de servicio.`)) {
+        // Marcar visualmente que el reemplazo está confirmado
+        const card = selectElement.closest('.card');
+        card.classList.remove('border-warning');
+        card.classList.add('border-success');
+        
+        // Cambiar el botón a estado confirmado
+        const button = card.querySelector('button');
+        button.innerHTML = '<i class="fas fa-check me-1"></i>Reemplazo Confirmado';
+        button.classList.remove('btn-warning');
+        button.classList.add('btn-success');
+        button.disabled = true;
+        
+        // NO deshabilitar el selector - debe enviarse en el formulario
+        // selectElement.disabled = true;  // REMOVIDO: esto impide que se envíe el valor
+        
+        // Agregar clase para indicar que está confirmado
+        selectElement.classList.add('confirmed-replacement');
+        
+        // Mostrar mensaje de éxito
+        const alertDiv = document.createElement('div');
+        alertDiv.className = 'alert alert-success alert-sm mt-2';
+        alertDiv.innerHTML = `<i class="fas fa-check-circle me-1"></i>Reemplazo confirmado: ${currentServiceName} → ${newServiceName}`;
+        card.appendChild(alertDiv);
+        
+        // IMPORTANTE: Desmarcar ambos checkboxes para evitar duplicados
+        // 1. Desmarcar el servicio nuevo (para evitar que se cree como nuevo)
+        const newServiceCheckbox = document.getElementById(`service_${newServiceId}`);
+        if (newServiceCheckbox) {
+            newServiceCheckbox.checked = false;
+        }
+        
+        // 2. Desmarcar el servicio original (para evitar que se mantenga el original)
+        const originalServiceCheckbox = document.getElementById(`service_${serviceId}`);
+        if (originalServiceCheckbox) {
+            originalServiceCheckbox.checked = false;
+        }
+        // Verificar que el campo se puede enviar
+
+
+    }
+}
+
+// Funcionalidad para mostrar información de la maleta seleccionada
+function initializeBagSelection() {
+    const bagSelect = document.getElementById('emergency_bag_id');
+    const bagInfo = document.getElementById('bag_info');
+    const bagDetails = document.getElementById('bag_details');
+    const addMedicationBtn = document.getElementById('addMedicationBtn');
+    const addEquipmentBtn = document.getElementById('addEquipmentBtn');
+    const addExternalEquipmentBtn = document.getElementById('addExternalEquipmentBtn');
+    
+    function updateButtons() {
+        if (bagSelect) {
+            const noBagCheckbox = document.getElementById('noBagCheckboxEdit');
+            const noBagChecked = noBagCheckbox && noBagCheckbox.checked;
+            
+            if ((bagSelect.value && bagSelect.value !== '') || noBagChecked) {
+                // Si hay maleta seleccionada O está marcado "sin maleta", habilitar/deshabilitar según corresponda
+                if (noBagChecked) {
+                    if (addMedicationBtn) addMedicationBtn.disabled = true; // Sin maleta = no se puede agregar medicamentos
+                    // Equipos siempre disponibles (no requieren maleta)
+                    if (addEquipmentBtn) addEquipmentBtn.disabled = false;
+                    if (addExternalEquipmentBtn) addExternalEquipmentBtn.disabled = false;
+                } else {
+                    if (addMedicationBtn) addMedicationBtn.disabled = false; // Con maleta = se puede agregar medicamentos
+                    // Equipos siempre disponibles (no requieren maleta)
+                    if (addEquipmentBtn) addEquipmentBtn.disabled = false;
+                    if (addExternalEquipmentBtn) addExternalEquipmentBtn.disabled = false;
+                }
+            } else {
+                if (addMedicationBtn) addMedicationBtn.disabled = true;
+                // Equipos siempre disponibles (no requieren maleta)
+                if (addEquipmentBtn) addEquipmentBtn.disabled = false;
+                if (addExternalEquipmentBtn) addExternalEquipmentBtn.disabled = false;
+            }
+        } else {
+            // Si no hay bagSelect, habilitar equipos siempre
+            if (addEquipmentBtn) addEquipmentBtn.disabled = false;
+            if (addExternalEquipmentBtn) addExternalEquipmentBtn.disabled = false;
+        }
+    }
+    
+    if (bagSelect && bagInfo && bagDetails) {
+        // Mostrar información inicial si ya hay una maleta seleccionada
+        if (bagSelect.value) {
+            showBagInfo(bagSelect.value);
+        }
+        
+        // Verificar estado inicial de los botones
+        updateButtons();
+        
+        // Event listener para el checkbox "sin maleta"
+        const noBagCheckbox = document.getElementById('noBagCheckboxEdit');
+        if (noBagCheckbox) {
+            // Verificar si la atención actual no tiene maleta asignada
+            {% if not attention.emergency_bag_id %}
+            noBagCheckbox.checked = true;
+            {% endif %}
+            
+            noBagCheckbox.addEventListener('change', function() {
+                const bagRequired = document.getElementById('bagRequiredEdit');
+                const bagHelpText = document.getElementById('bagHelpTextEdit');
+                
+                if (this.checked) {
+                    // Deshabilitar y limpiar el select de maleta
+                    bagSelect.disabled = true;
+                    bagSelect.value = '';
+                    bagSelect.removeAttribute('required');
+                    if (bagRequired) bagRequired.style.display = 'none';
+                    if (bagHelpText) bagHelpText.textContent = 'Esta atención no requiere maleta de insumos';
+                    if (bagInfo) bagInfo.style.display = 'none';
+                } else {
+                    // Habilitar el select de maleta
+                    bagSelect.disabled = false;
+                    bagSelect.setAttribute('required', 'required');
+                    if (bagRequired) bagRequired.style.display = 'inline';
+                    if (bagHelpText) bagHelpText.textContent = 'Selecciona la maleta que contiene los insumos médicos disponibles para esta atención';
+                }
+                updateButtons();
+            });
+            
+            // Ejecutar el evento inicial si está marcado
+            if (noBagCheckbox.checked) {
+                noBagCheckbox.dispatchEvent(new Event('change'));
+            }
+        }
+        
+        // Agregar listener para cambios
+        bagSelect.addEventListener('change', function() {
+            const noBagCheckbox = document.getElementById('noBagCheckboxEdit');
+            const noBagChecked = noBagCheckbox && noBagCheckbox.checked;
+            
+            if (!noBagChecked && this.value) {
+                showBagInfo(this.value);
+            } else {
+                bagInfo.style.display = 'none';
+            }
+            // Actualizar estado del botón cuando cambia la selección
+            updateAddMedicationButton();
+        });
+    } else if (bagSelect && addMedicationBtn) {
+        // Si no hay bagInfo/bagDetails pero sí hay el select y el botón, solo controlar el botón
+        updateAddMedicationButton();
+        bagSelect.addEventListener('change', updateAddMedicationButton);
+    }
+}
+
+function showBagInfo(bagId) {
+    const bagSelect = document.getElementById('emergency_bag_id');
+    const bagInfo = document.getElementById('bag_info');
+    const bagDetails = document.getElementById('bag_details');
+    
+    if (!bagSelect || !bagInfo || !bagDetails) return;
+    
+    // Encontrar la opción seleccionada
+    const selectedOption = bagSelect.querySelector(`option[value="${bagId}"]`);
+    if (!selectedOption) return;
+    
+    const bagName = selectedOption.textContent.split(' - ')[0];
+    const bagLocation = selectedOption.getAttribute('data-location') || 'Sin ubicación';
+    const bagStatus = selectedOption.getAttribute('data-status') || 'available';
+    
+    // Crear contenido de información
+    let statusBadge = '';
+    if (bagStatus === 'occupied') {
+        statusBadge = '<span class="badge bg-warning ms-2">Ocupada</span>';
+    } else {
+        statusBadge = '<span class="badge bg-success ms-2">Disponible</span>';
+    }
+    
+    bagDetails.innerHTML = `
+        <p class="mb-1"><strong>Nombre:</strong> ${bagName}${statusBadge}</p>
+        <p class="mb-0"><strong>Ubicación:</strong> ${bagLocation}</p>
+    `;
+    
+    bagInfo.style.display = 'block';
+}
+
+// Inicializar cuando el DOM esté listo - UNIFICADO
+$(document).ready(function() {
+    // Verificar que el botón existe
+    const addStaffBtn = $('#add_staff_btn');
+    // Configurar eventos
+    setupEventListeners();
+    
+    // Inicializar reservas desde inventario existente
+    initializeInventoryReservations();
+    
+    // Inicializar con datos existentes
+    initializeExistingData();
+    
+    // Inicializar laboratorio
+    initializeLaboratory();
+    
+    // Inicializar valores del formulario
+    initializeFormValues();
+    
+    // Inicializar inventario existente
+    initializeExistingInventory();
+    
+    // Inicializar buscador de servicios
+    initializeServiceSearch();
+    
+    // Inicializar personal adicional existente
+    initializeExistingAdditionalStaff();
+    
+    // Inicializar selección de maleta
+    initializeBagSelection();
+    
+    // Configurar botón de personal adicional
+    if (addStaffBtn.length > 0) {
+        addStaffBtn.off('click').on('click', function(e) {
+            e.preventDefault();
+            if (typeof addAdditionalStaff === 'function') {
+                addAdditionalStaff();
+            } else {
+            }
+        });
+    }
+});
+
+// ============================================================================
+// FUNCIONES PARA MEDICAMENTOS FUERA DE INVENTARIO
+// ============================================================================
+
+let currentMedicationId = null;
+
+function openOutOfInventoryModal() {
+    const modal = new bootstrap.Modal(document.getElementById('outOfInventoryModal'));
+    modal.show();
+}
+
+function saveOutOfInventoryMedication() {
+    const medicationName = document.getElementById('medicationName').value.trim();
+    const quantity = parseInt(document.getElementById('medicationQuantity').value);
+    const unitMeasure = document.getElementById('medicationUnit').value;
+    const notes = document.getElementById('medicationNotes').value.trim();
+    
+    // Validaciones
+    if (!medicationName) {
+        alert('El nombre del medicamento es requerido');
+        return;
+    }
+    
+    if (!quantity || quantity <= 0) {
+        alert('La cantidad debe ser mayor a 0');
+        return;
+    }
+    
+    const attentionId = {{ attention.id }};
+    // Enviar datos al servidor
+    fetchNoCache(`/api/medical-attention/${attentionId}/add-out-of-inventory`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            medication_name: medicationName,
+            quantity: quantity,
+            unit_measure: unitMeasure,
+            notes: notes
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('outOfInventoryModal'));
+            modal.hide();
+            
+            // Limpiar formulario
+            document.getElementById('outOfInventoryForm').reset();
+            
+            // Recargar lista de medicamentos fuera de inventario
+            loadOutOfInventoryMedications();
+            
+            // Mostrar mensaje de éxito
+            alert('Medicamento agregado correctamente');
+        } else {
+            alert('Error al agregar medicamento/insumo: ' + data.message);
+        }
+    })
+    .catch(error => {
+        alert('Error al agregar medicamento');
+    });
+}
+
+function loadOutOfInventoryMedications() {
+    const attentionId = {{ attention.id }};
+    
+    fetchNoCache(`/api/medical-attention/${attentionId}/out-of-inventory`)
+    .then(response => response.json())
+    .then(data => {
+        const container = document.getElementById('outOfInventoryList');
+        
+        if (data.success && data.medications.length > 0) {
+            let html = '';
+            data.medications.forEach(medication => {
+                const isPriced = medication.is_priced;
+                const priceInfo = isPriced ? 
+                    `<span class="text-success fw-bold">$${medication.total_price.toFixed(2)}</span>` : 
+                    '<span class="text-warning">Precio pendiente</span>';
+                
+                const priceButton = isPriced ? 
+                    `<button type="button" class="btn btn-sm btn-outline-success" onclick="editMedicationPrice(${medication.id})">
+                        <i class="fas fa-edit"></i> Editar Precio
+                    </button>` :
+                    `<button type="button" class="btn btn-sm btn-success" onclick="setMedicationPrice(${medication.id})">
+                        <i class="fas fa-dollar-sign"></i> Asignar Precio
+                    </button>`;
+                
+                html += `
+                    <div class="border rounded p-3 mb-2">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div class="flex-grow-1">
+                                <h6 class="mb-1">${medication.medication_name}</h6>
+                                <small class="text-muted">
+                                    ${medication.quantity} ${medication.unit_measure}
+                                    ${medication.notes ? ` | ${medication.notes}` : ''}
+                                </small>
+                                <br>
+                                <strong>Precio:</strong> ${priceInfo}
+                                ${medication.is_priced && medication.pricer_name ? 
+                                    `<br><small class="text-muted">Preciado por: ${medication.pricer_name}</small>` : ''}
+                            </div>
+                            <div class="d-flex gap-2">
+                                ${priceButton}
+                                <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeOutOfInventoryMedication(${medication.id})">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+            
+            // Actualizar resumen de costos
+            updateOutOfInventoryCostSummary(data.medications);
+            
+        } else {
+            container.innerHTML = `
+                <div class="text-muted text-center py-3">
+                    <i class="fas fa-pills fa-2x mb-2"></i>
+                    <p>No hay medicamentos fuera de inventario agregados</p>
+                </div>
+            `;
+            
+            // Limpiar resumen de costos
+            updateOutOfInventoryCostSummary([]);
+        }
+    })
+    .catch(error => {
+    });
+}
+
+function setMedicationPrice(medicationId) {
+    currentMedicationId = medicationId;
+    
+    // Obtener información del medicamento
+    const attentionId = {{ attention.id }};
+    
+    fetchNoCache(`/api/medical-attention/${attentionId}/out-of-inventory`)
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const medication = data.medications.find(m => m.id === medicationId);
+            if (medication) {
+                // Llenar el modal de precio
+                document.getElementById('priceMedicationName').textContent = medication.medication_name;
+                document.getElementById('priceMedicationQuantity').textContent = `${medication.quantity} ${medication.unit_measure}`;
+                document.getElementById('medicationUnitPrice').value = '';
+                document.getElementById('priceMedicationTotal').textContent = '$0.00';
+                
+                // Mostrar el modal
+                const modal = new bootstrap.Modal(document.getElementById('priceMedicationModal'));
+                modal.show();
+                
+                // Agregar evento para calcular total en tiempo real
+                document.getElementById('medicationUnitPrice').addEventListener('input', function() {
+                    const unitPrice = parseFloat(this.value) || 0;
+                    const total = unitPrice * medication.quantity;
+                    document.getElementById('priceMedicationTotal').textContent = `$${total.toFixed(2)}`;
+                });
+            }
+        }
+    })
+    .catch(error => {
+    });
+}
+
+function editMedicationPrice(medicationId) {
+    currentMedicationId = medicationId;
+    
+    // Obtener información del medicamento
+    const attentionId = {{ attention.id }};
+    
+    fetchNoCache(`/api/medical-attention/${attentionId}/out-of-inventory`)
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const medication = data.medications.find(m => m.id === medicationId);
+            if (medication && medication.is_priced) {
+                // Llenar el modal de precio con datos existentes
+                document.getElementById('priceMedicationName').textContent = medication.medication_name;
+                document.getElementById('priceMedicationQuantity').textContent = `${medication.quantity} ${medication.unit_measure}`;
+                document.getElementById('medicationUnitPrice').value = medication.unit_price;
+                document.getElementById('priceMedicationTotal').textContent = `$${medication.total_price.toFixed(2)}`;
+                
+                // Mostrar el modal
+                const modal = new bootstrap.Modal(document.getElementById('priceMedicationModal'));
+                modal.show();
+                
+                // Agregar evento para calcular total en tiempo real
+                document.getElementById('medicationUnitPrice').addEventListener('input', function() {
+                    const unitPrice = parseFloat(this.value) || 0;
+                    const total = unitPrice * medication.quantity;
+                    document.getElementById('priceMedicationTotal').textContent = `$${total.toFixed(2)}`;
+                });
+            }
+        }
+    })
+    .catch(error => {
+    });
+}
+
+function saveMedicationPrice() {
+    const unitPrice = parseFloat(document.getElementById('medicationUnitPrice').value);
+    
+    if (!unitPrice || unitPrice < 0) {
+        alert('El precio debe ser mayor o igual a 0');
+        return;
+    }
+    
+    const attentionId = {{ attention.id }};
+    
+    fetchNoCache(`/api/medical-attention/${attentionId}/out-of-inventory/${currentMedicationId}/update-pricing`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            unit_price: unitPrice
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('priceMedicationModal'));
+            modal.hide();
+            
+            // Recargar lista de medicamentos fuera de inventario
+            loadOutOfInventoryMedications();
+            
+            // Mostrar mensaje de éxito
+            alert('Precio actualizado correctamente');
+        } else {
+            alert('Error al actualizar precio: ' + data.message);
+        }
+    })
+    .catch(error => {
+        alert('Error al actualizar precio');
+    });
+}
+
+function removeOutOfInventoryMedication(medicationId) {
+    if (confirm('¿Estás seguro de que quieres eliminar este medicamento?')) {
+        const attentionId = {{ attention.id }};
+        
+        fetchNoCache(`/api/medical-attention/${attentionId}/remove-out-of-inventory/${medicationId}`, {
+            method: 'DELETE',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Medicamento eliminado correctamente');
+                loadOutOfInventoryMedications();
+            } else {
+                alert('Error al eliminar medicamento: ' + data.message);
+            }
+        })
+        .catch(error => {
+            alert('Error al eliminar medicamento');
+        });
+    }
+}
+
+// Cargar medicamentos fuera de inventario cuando se carga la página
+$(document).ready(function() {
+    loadOutOfInventoryMedications();
+});
+
+
+function updateOutOfInventoryCostSummary(medications) {
+    let totalCost = 0;
+    let hasUnpricedItems = false;
+    
+    medications.forEach(medication => {
+        if (medication.is_priced) {
+            totalCost += medication.total_price;
+        } else {
+            hasUnpricedItems = true;
+        }
+    });
+    
+    // Actualizar el resumen de costos
+    const costElement = document.getElementById('summary_out_of_inventory_cost');
+    if (costElement) {
+        if (hasUnpricedItems) {
+            costElement.innerHTML = `<span class="text-warning">$${totalCost.toFixed(2)} + Por asignar</span>`;
+        } else {
+            costElement.textContent = `$${totalCost.toFixed(2)}`;
+        }
+    }
+    
+    // Actualizar el total estimado (esto requeriría modificar la función updateSummary)
+}
+
+// ===== FUNCIONES PARA EQUIPOS MÉDICOS =====
+
+let selectedEquipmentData = null;
+
+function openEquipmentModal() {
+    const modal = new bootstrap.Modal(document.getElementById('equipmentModal'));
+    modal.show();
+    
+    // Limpiar búsqueda
+    document.getElementById('equipmentSearchInput').value = '';
+    document.getElementById('equipmentSearchResults').innerHTML = `
+        <div class="text-center text-muted py-3">
+            <i class="fas fa-search"></i> Ingresa un término de búsqueda
+        </div>
+    `;
+    
+    // Agregar event listener para búsqueda
+    const searchInput = document.getElementById('equipmentSearchInput');
+    searchInput.addEventListener('input', function() {
+        const query = this.value.trim();
+        if (query.length >= 2) {
+            searchEquipment(query);
+        } else {
+            document.getElementById('equipmentSearchResults').innerHTML = `
+                <div class="text-center text-muted py-3">
+                    <i class="fas fa-search"></i> Ingresa un término de búsqueda
+                </div>
+            `;
+        }
+    });
+}
+
+function searchEquipment(query) {
+    const attentionId = {{ attention.id }};
+    const resultsDiv = document.getElementById('equipmentSearchResults');
+    
+    resultsDiv.innerHTML = '<div class="text-center py-3"><i class="fas fa-spinner fa-spin"></i> Buscando...</div>';
+    
+    fetchNoCache(`/medical/api/search-equipment?attention_id=${attentionId}&q=${encodeURIComponent(query)}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success && data.equipment && data.equipment.length > 0) {
+                let html = '';
+                data.equipment.forEach(equipment => {
+                    html += `
+                        <div class="list-group-item list-group-item-action" onclick="selectEquipment(${equipment.id}, '${equipment.name}', ${equipment.bag_item_id || 'null'}, '${equipment.serial_number || ''}')">
+                            <div class="d-flex w-100 justify-content-between">
+                                <h6 class="mb-1">${equipment.name}</h6>
+                                <small>${equipment.item_code || ''}</small>
+                            </div>
+                            <p class="mb-1 text-muted">${equipment.description || ''}</p>
+                            <small><strong>Número de Serie:</strong> ${equipment.serial_number || 'SIN SERIE'}</small>
+                        </div>
+                    `;
+                });
+                resultsDiv.innerHTML = html;
+            } else {
+                resultsDiv.innerHTML = '<div class="text-center text-muted py-3">No se encontraron equipos</div>';
+            }
+        })
+        .catch(error => {
+            resultsDiv.innerHTML = '<div class="text-center text-danger py-3">Error al buscar equipos</div>';
+            console.error('Error:', error);
+        });
+}
+
+function selectEquipment(inventoryItemId, equipmentName, bagItemId, serialNumber) {
+    selectedEquipmentData = {
+        inventory_item_id: inventoryItemId,
+        emergency_bag_item_id: bagItemId,
+        name: equipmentName,
+        serial_number: serialNumber
+    };
+    
+    // Cerrar modal de búsqueda
+    const searchModal = bootstrap.Modal.getInstance(document.getElementById('equipmentModal'));
+    searchModal.hide();
+    
+    // Mostrar modal de confirmación
+    document.getElementById('selectedEquipmentName').textContent = equipmentName + (serialNumber ? ` (Serie: ${serialNumber})` : '');
+    
+    // Establecer fecha/hora actual como predeterminada
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    document.getElementById('equipmentUsageStart').value = now.toISOString().slice(0, 16);
+    
+    const confirmModal = new bootstrap.Modal(document.getElementById('confirmEquipmentModal'));
+    confirmModal.show();
+}
+
+// Configurar botón de confirmar
+document.addEventListener('DOMContentLoaded', function() {
+    const confirmBtn = document.getElementById('confirmAddEquipmentBtn');
+    if (confirmBtn) {
+        confirmBtn.addEventListener('click', function() {
+            confirmAddEquipment();
+        });
+    }
+    
+    // Cargar equipos existentes al cargar la página
+    loadEquipment();
+    
+    // Event delegation para botones de editar y eliminar equipos
+    // Esto previene que el formulario principal se envíe
+    document.addEventListener('click', function(e) {
+        // Botones de editar equipo
+        if (e.target.closest('.edit-equipment-btn')) {
+            e.preventDefault();
+            e.stopPropagation();
+            const btn = e.target.closest('.edit-equipment-btn');
+            const equipmentId = parseInt(btn.getAttribute('data-equipment-id'));
+            const equipmentType = btn.getAttribute('data-equipment-type');
+            editEquipment(equipmentId, equipmentType, e);
+            return false;
+        }
+        
+        // Botones de eliminar equipo
+        if (e.target.closest('.delete-equipment-btn')) {
+            e.preventDefault();
+            e.stopPropagation();
+            const btn = e.target.closest('.delete-equipment-btn');
+            const equipmentId = parseInt(btn.getAttribute('data-equipment-id'));
+            deleteEquipment(equipmentId, e);
+            return false;
+        }
+    }, true); // Usar capture phase para interceptar antes
+    
+    // Event delegation para botones de guardar en modales de edición
+    // Usar el modal como contenedor para evitar conflictos con el formulario principal
+    const editEquipmentModal = document.getElementById('editEquipmentModal');
+    const editExternalEquipmentModal = document.getElementById('editExternalEquipmentModal');
+    
+    if (editEquipmentModal) {
+        editEquipmentModal.addEventListener('click', function(e) {
+            if (e.target.closest('#editEquipmentBtn') || e.target.id === 'editEquipmentBtn') {
+                e.preventDefault();
+                e.stopPropagation();
+                saveEditEquipment(e);
+                return false;
+            }
+        });
+    }
+    
+    if (editExternalEquipmentModal) {
+        editExternalEquipmentModal.addEventListener('click', function(e) {
+            if (e.target.closest('#saveEditExternalEquipmentBtn') || e.target.id === 'saveEditExternalEquipmentBtn') {
+                e.preventDefault();
+                e.stopPropagation();
+                saveEditExternalEquipment(e);
+                return false;
+            }
+        });
+    }
+    
+    // Configurar lógica de checkbox y fecha de fin para modal de edición de equipo del inventario
+    document.addEventListener('change', function(e) {
+        if (e.target.id === 'editEquipmentCurrentlyInUse') {
+            const checkbox = e.target;
+            const endDateInput = document.getElementById('editEquipmentUsageEnd');
+            
+            if (checkbox.checked) {
+                // Si está marcado, deshabilitar y limpiar fecha de fin
+                if (endDateInput) {
+                    endDateInput.disabled = true;
+                    endDateInput.value = '';
+                }
+            } else {
+                // Si está desmarcado, habilitar fecha de fin
+                if (endDateInput) {
+                    endDateInput.disabled = false;
+                }
+            }
+        }
+        
+        if (e.target.id === 'editExternalEquipmentCurrentlyInUse') {
+            const checkbox = e.target;
+            const endDateInput = document.getElementById('editExternalEquipmentUsageEnd');
+            
+            if (checkbox.checked) {
+                // Si está marcado, deshabilitar y limpiar fecha de fin
+                if (endDateInput) {
+                    endDateInput.disabled = true;
+                    endDateInput.value = '';
+                }
+            } else {
+                // Si está desmarcado, habilitar fecha de fin
+                if (endDateInput) {
+                    endDateInput.disabled = false;
+                }
+            }
+        }
+    });
+});
+
+function confirmAddEquipment() {
+    if (!selectedEquipmentData) {
+        alert('No hay equipo seleccionado');
+        return;
+    }
+    
+    const usageStart = document.getElementById('equipmentUsageStart').value;
+    const usageEnd = document.getElementById('equipmentUsageEnd').value;
+    const isCurrentlyInUse = document.getElementById('equipmentCurrentlyInUse').checked;
+    const observations = document.getElementById('equipmentObservations').value.trim();
+    
+    if (!usageStart) {
+        alert('Debe ingresar la fecha/hora de inicio del uso');
+        return;
+    }
+    
+    if (!isCurrentlyInUse && !usageEnd) {
+        alert('Si el equipo no está en uso, debe ingresar la fecha/hora de fin');
+        return;
+    }
+    
+    const attentionId = {{ attention.id }};
+    
+    const requestData = {
+        attention_id: attentionId,
+        inventory_item_id: selectedEquipmentData.inventory_item_id,
+        emergency_bag_item_id: selectedEquipmentData.emergency_bag_item_id,
+        usage_start: usageStart,
+        is_currently_in_use: isCurrentlyInUse,
+        observations: observations
+    };
+    
+    if (!isCurrentlyInUse && usageEnd) {
+        requestData.usage_end = usageEnd;
+    }
+    
+    fetchNoCache('/medical/api/add-equipment', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('confirmEquipmentModal'));
+            modal.hide();
+            
+            // Limpiar formulario
+            document.getElementById('equipmentUsageForm').reset();
+            selectedEquipmentData = null;
+            
+            // Recargar equipos
+            loadEquipment();
+            
+            alert('Equipo agregado exitosamente');
+        } else {
+            alert('Error: ' + (data.message || 'Error desconocido'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al agregar equipo');
+    });
+}
+
+function openExternalEquipmentModal() {
+    const modal = new bootstrap.Modal(document.getElementById('externalEquipmentModal'));
+    modal.show();
+    
+    // Establecer fecha/hora actual como predeterminada
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    document.getElementById('externalEquipmentUsageStart').value = now.toISOString().slice(0, 16);
+}
+
+function saveExternalEquipment() {
+    const equipmentName = document.getElementById('externalEquipmentName').value.trim();
+    const description = document.getElementById('externalEquipmentDescription').value.trim();
+    const usageStart = document.getElementById('externalEquipmentUsageStart').value;
+    const usageEnd = document.getElementById('externalEquipmentUsageEnd').value;
+    const isCurrentlyInUse = document.getElementById('externalEquipmentCurrentlyInUse').checked;
+    const usageHours = parseFloat(document.getElementById('externalEquipmentUsageHours').value) || 0;
+    const hourlyCost = parseFloat(document.getElementById('externalEquipmentHourlyCost').value) || 0;
+    // Calcular total automáticamente
+    const totalCost = hourlyCost * usageHours;
+    const observations = document.getElementById('externalEquipmentObservations').value.trim();
+    
+    if (!equipmentName) {
+        alert('Debe ingresar el nombre del equipo');
+        return;
+    }
+    
+    if (!usageStart) {
+        alert('Debe ingresar la fecha/hora de inicio del uso');
+        return;
+    }
+    
+    if (!isCurrentlyInUse && !usageEnd && usageHours === 0) {
+        alert('Debe ingresar la fecha/hora de fin o las horas estimadas');
+        return;
+    }
+    
+    const attentionId = {{ attention.id }};
+    
+    const requestData = {
+        attention_id: attentionId,
+        equipment_name: equipmentName,
+        description: description,
+        usage_start: usageStart,
+        usage_hours: usageHours,
+        hourly_cost: hourlyCost,
+        total_cost: totalCost,
+        observations: observations
+    };
+    
+    if (!isCurrentlyInUse && usageEnd) {
+        requestData.usage_end = usageEnd;
+    }
+    
+    fetchNoCache('/medical/api/add-external-equipment', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('externalEquipmentModal'));
+            modal.hide();
+            
+            // Limpiar formulario
+            document.getElementById('externalEquipmentForm').reset();
+            
+            // Recargar equipos
+            loadEquipment();
+            
+            alert('Equipo externo agregado exitosamente');
+        } else {
+            alert('Error: ' + (data.message || 'Error desconocido'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al agregar equipo externo');
+    });
+}
+
+function loadEquipment() {
+    const attentionId = {{ attention.id }};
+    
+    fetchNoCache(`/medical/api/get-equipment?attention_id=${attentionId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayEquipment(data.equipment);
+            }
+        })
+        .catch(error => {
+            console.error('Error al cargar equipos:', error);
+        });
+}
+
+function displayEquipment(equipmentList) {
+    const inventoryDiv = document.getElementById('selected_equipment');
+    const externalDiv = document.getElementById('selected_external_equipment');
+    
+    const inventoryEquipment = equipmentList.filter(eq => eq.type === 'inventory');
+    const externalEquipment = equipmentList.filter(eq => eq.type === 'external');
+    
+    // Mostrar equipos del inventario
+    if (inventoryEquipment.length > 0) {
+        let html = '';
+        inventoryEquipment.forEach(equipment => {
+            const startDate = equipment.usage_start ? new Date(equipment.usage_start).toLocaleString('es-ES') : 'N/A';
+            const endDate = equipment.usage_end ? new Date(equipment.usage_end).toLocaleString('es-ES') : 'En uso';
+            const statusBadge = equipment.status === 'in_use' ? 'bg-warning' : 'bg-success';
+            const statusText = equipment.status === 'in_use' ? 'En uso' : 'Completado';
+            const canEdit = equipment.status === 'in_use' || equipment.status === 'completed';
+            const canDelete = equipment.status !== 'in_use';
+            
+            html += `
+                <div class="border rounded p-3 mb-2" style="background-color: #f8f9fa;" data-equipment-id="${equipment.id}" data-equipment-type="inventory">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div class="flex-grow-1">
+                            <h6 class="mb-1">${equipment.item_name}</h6>
+                            <small class="text-muted">${equipment.item_code || ''}</small>
+                            ${equipment.serial_number ? `<br><small><strong>Serie:</strong> ${equipment.serial_number}</small>` : ''}
+                            <br><small><strong>Inicio:</strong> ${startDate}</small>
+                            <br><small><strong>Fin:</strong> ${endDate}</small>
+                            ${equipment.actual_usage_hours > 0 ? `<br><small><strong>Horas:</strong> ${equipment.actual_usage_hours.toFixed(2)}</small>` : ''}
+                            ${equipment.observations ? `<br><small class="text-muted">${equipment.observations}</small>` : ''}
+                        </div>
+                        <div class="d-flex flex-column align-items-end gap-2">
+                            <span class="badge ${statusBadge}">${statusText}</span>
+                            <div class="btn-group btn-group-sm">
+                                ${canEdit ? `<button type="button" class="btn btn-outline-primary btn-sm edit-equipment-btn" data-equipment-id="${equipment.id}" data-equipment-type="inventory" title="Editar">
+                                    <i class="fas fa-edit"></i>
+                                </button>` : ''}
+                                ${canDelete ? `<button type="button" class="btn btn-outline-danger btn-sm delete-equipment-btn" data-equipment-id="${equipment.id}" title="Eliminar">
+                                    <i class="fas fa-trash"></i>
+                                </button>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        inventoryDiv.innerHTML = html;
+    } else {
+        inventoryDiv.innerHTML = '<span class="text-muted">No hay equipos agregados</span>';
+    }
+    
+    // Mostrar equipos externos
+    if (externalEquipment.length > 0) {
+        let html = '';
+        externalEquipment.forEach(equipment => {
+            const startDate = equipment.usage_start ? new Date(equipment.usage_start).toLocaleString('es-ES') : 'N/A';
+            const endDate = equipment.usage_end ? new Date(equipment.usage_end).toLocaleString('es-ES') : 'En uso';
+            const statusBadge = equipment.status === 'in_use' ? 'bg-warning' : 'bg-success';
+            const statusText = equipment.status === 'in_use' ? 'En uso' : 'Completado';
+            const canEdit = equipment.status === 'in_use' || equipment.status === 'completed';
+            const canDelete = equipment.status !== 'in_use';
+            
+            html += `
+                <div class="border rounded p-3 mb-2" style="background-color: #fff3cd;" data-equipment-id="${equipment.id}" data-equipment-type="external">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div class="flex-grow-1">
+                            <h6 class="mb-1">${equipment.equipment_name}</h6>
+                            ${equipment.description ? `<small class="text-muted">${equipment.description}</small><br>` : ''}
+                            <small><strong>Inicio:</strong> ${startDate}</small>
+                            <br><small><strong>Fin:</strong> ${endDate}</small>
+                            ${equipment.actual_usage_hours > 0 ? `<br><small><strong>Horas:</strong> ${equipment.actual_usage_hours.toFixed(2)}</small>` : ''}
+                            ${equipment.observations ? `<br><small class="text-muted">${equipment.observations}</small>` : ''}
+                        </div>
+                        <div class="d-flex flex-column align-items-end gap-2">
+                            <span class="badge ${statusBadge}">${statusText}</span>
+                            <div class="btn-group btn-group-sm">
+                                ${canEdit ? `<button type="button" class="btn btn-outline-primary btn-sm edit-equipment-btn" data-equipment-id="${equipment.id}" data-equipment-type="external" title="Editar">
+                                    <i class="fas fa-edit"></i>
+                                </button>` : ''}
+                                ${canDelete ? `<button type="button" class="btn btn-outline-danger btn-sm delete-equipment-btn" data-equipment-id="${equipment.id}" title="Eliminar">
+                                    <i class="fas fa-trash"></i>
+                                </button>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        externalDiv.innerHTML = html;
+    } else {
+        externalDiv.innerHTML = '<span class="text-muted">No hay equipos externos agregados</span>';
+    }
+}
+
+function editEquipment(equipmentId, equipmentType, event) {
+    if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+    
+    const attentionId = {{ attention.id }};
+    
+    // Cargar datos del equipo
+    fetchNoCache(`/medical/api/get-equipment?attention_id=${attentionId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                const equipment = data.equipment.find(eq => eq.id === equipmentId && eq.type === equipmentType);
+                if (!equipment) {
+                    alert('Equipo no encontrado');
+                    return;
+                }
+                
+                // Llenar modal según el tipo
+                if (equipmentType === 'inventory') {
+                    document.getElementById('editSelectedEquipmentName').textContent = equipment.item_name + (equipment.serial_number ? ` (Serie: ${equipment.serial_number})` : '');
+                    
+                    const startInput = document.getElementById('editEquipmentUsageStart');
+                    const endInput = document.getElementById('editEquipmentUsageEnd');
+                    const checkbox = document.getElementById('editEquipmentCurrentlyInUse');
+                    const observationsInput = document.getElementById('editEquipmentObservations');
+                    
+                    if (equipment.usage_start && startInput) {
+                        const startDate = new Date(equipment.usage_start);
+                        startDate.setMinutes(startDate.getMinutes() - startDate.getTimezoneOffset());
+                        startInput.value = startDate.toISOString().slice(0, 16);
+                    }
+                    
+                    // Si hay fecha de fin, desmarcar checkbox y habilitar campo
+                    if (equipment.usage_end && endInput) {
+                        const endDate = new Date(equipment.usage_end);
+                        endDate.setMinutes(endDate.getMinutes() - endDate.getTimezoneOffset());
+                        endInput.value = endDate.toISOString().slice(0, 16);
+                        if (checkbox) {
+                            checkbox.checked = false;
+                            endInput.disabled = false;
+                        }
+                    } else {
+                        // Si no hay fecha de fin, marcar checkbox y deshabilitar campo
+                        if (checkbox) {
+                            checkbox.checked = true;
+                            if (endInput) {
+                                endInput.disabled = true;
+                                endInput.value = '';
+                            }
+                        }
+                    }
+                    
+                    if (observationsInput) {
+                        observationsInput.value = equipment.observations || '';
+                    }
+                    
+                    const btn = document.getElementById('editEquipmentBtn');
+                    if (btn) {
+                        btn.setAttribute('data-equipment-id', equipmentId);
+                        btn.setAttribute('data-equipment-type', 'inventory');
+                    }
+                    
+                    const modal = new bootstrap.Modal(document.getElementById('editEquipmentModal'));
+                    
+                    // Configurar event listener del botón de guardar cuando se abre el modal
+                    const saveBtn = document.getElementById('editEquipmentBtn');
+                    if (saveBtn) {
+                        // Remover listeners anteriores si existen
+                        const newSaveBtn = saveBtn.cloneNode(true);
+                        saveBtn.parentNode.replaceChild(newSaveBtn, saveBtn);
+                        
+                        newSaveBtn.addEventListener('click', function(e) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            saveEditEquipment(e);
+                            return false;
+                        });
+                    }
+                    
+                    modal.show();
+                } else {
+                    const nameInput = document.getElementById('editExternalEquipmentName');
+                    const descInput = document.getElementById('editExternalEquipmentDescription');
+                    const startInput = document.getElementById('editExternalEquipmentUsageStart');
+                    const endInput = document.getElementById('editExternalEquipmentUsageEnd');
+                    const checkbox = document.getElementById('editExternalEquipmentCurrentlyInUse');
+                    const hoursInput = document.getElementById('editExternalEquipmentUsageHours');
+                    const hourlyCostInput = document.getElementById('editExternalEquipmentHourlyCost');
+                    const totalCostInput = document.getElementById('editExternalEquipmentTotalCost');
+                    const observationsInput = document.getElementById('editExternalEquipmentObservations');
+                    
+                    if (nameInput) nameInput.value = equipment.equipment_name;
+                    if (descInput) descInput.value = equipment.description || '';
+                    
+                    if (equipment.usage_start && startInput) {
+                        const startDate = new Date(equipment.usage_start);
+                        startDate.setMinutes(startDate.getMinutes() - startDate.getTimezoneOffset());
+                        startInput.value = startDate.toISOString().slice(0, 16);
+                    }
+                    
+                    // Si hay fecha de fin, desmarcar checkbox y habilitar campo
+                    if (equipment.usage_end && endInput) {
+                        const endDate = new Date(equipment.usage_end);
+                        endDate.setMinutes(endDate.getMinutes() - endDate.getTimezoneOffset());
+                        endInput.value = endDate.toISOString().slice(0, 16);
+                        if (checkbox) {
+                            checkbox.checked = false;
+                            endInput.disabled = false;
+                        }
+                    } else {
+                        // Si no hay fecha de fin, marcar checkbox y deshabilitar campo
+                        if (checkbox) {
+                            checkbox.checked = true;
+                            if (endInput) {
+                                endInput.disabled = true;
+                                endInput.value = '';
+                            }
+                        }
+                    }
+                    
+                    if (hoursInput) hoursInput.value = equipment.actual_usage_hours || equipment.usage_hours || 0;
+                    if (hourlyCostInput) hourlyCostInput.value = equipment.hourly_cost || 0;
+                    if (observationsInput) observationsInput.value = equipment.observations || '';
+                    
+                    // Calcular total automáticamente al cargar
+                    if (hourlyCostInput && hoursInput && totalCostInput) {
+                        const hourlyCost = parseFloat(hourlyCostInput.value) || 0;
+                        const usageHours = parseFloat(hoursInput.value) || 0;
+                        totalCostInput.value = (hourlyCost * usageHours).toFixed(2);
+                    }
+                    
+                    const btn = document.getElementById('saveEditExternalEquipmentBtn');
+                    if (btn) {
+                        btn.setAttribute('data-equipment-id', equipmentId);
+                    }
+                    
+                    const modal = new bootstrap.Modal(document.getElementById('editExternalEquipmentModal'));
+                    
+                    // Configurar event listener del botón de guardar cuando se abre el modal
+                    const saveBtn = document.getElementById('saveEditExternalEquipmentBtn');
+                    if (saveBtn) {
+                        // Remover listeners anteriores si existen
+                        const newSaveBtn = saveBtn.cloneNode(true);
+                        saveBtn.parentNode.replaceChild(newSaveBtn, saveBtn);
+                        
+                        newSaveBtn.addEventListener('click', function(e) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            saveEditExternalEquipment(e);
+                            return false;
+                        });
+                    }
+                    
+                    modal.show();
+                }
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error al cargar datos del equipo');
+        });
+}
+
+function saveEditEquipment(e) {
+    if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    
+    const btn = document.getElementById('editEquipmentBtn');
+    if (!btn) {
+        console.error('Botón de editar equipo no encontrado');
+        return;
+    }
+    
+    const equipmentId = btn.getAttribute('data-equipment-id');
+    if (!equipmentId) {
+        alert('Error: No se encontró el ID del equipo');
+        return;
+    }
+    
+    const usageStart = document.getElementById('editEquipmentUsageStart').value;
+    const usageEnd = document.getElementById('editEquipmentUsageEnd').value;
+    const isCurrentlyInUse = document.getElementById('editEquipmentCurrentlyInUse').checked;
+    const observations = document.getElementById('editEquipmentObservations').value.trim();
+    
+    if (!usageStart) {
+        alert('Debe ingresar la fecha/hora de inicio del uso');
+        return;
+    }
+    
+    if (!isCurrentlyInUse && !usageEnd) {
+        alert('Si el equipo no está en uso, debe ingresar la fecha/hora de fin');
+        return;
+    }
+    
+    const requestData = {
+        usage_start: usageStart,
+        is_currently_in_use: isCurrentlyInUse,
+        observations: observations
+    };
+    
+    if (!isCurrentlyInUse && usageEnd) {
+        requestData.usage_end = usageEnd;
+    }
+    
+    fetchNoCache(`/medical/api/edit-equipment/${equipmentId}`, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const modal = bootstrap.Modal.getInstance(document.getElementById('editEquipmentModal'));
+            if (modal) {
+                modal.hide();
+            }
+            loadEquipment();
+            alert('Equipo actualizado exitosamente');
+        } else {
+            alert('Error: ' + (data.message || 'Error desconocido'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al actualizar equipo');
+    });
+}
+
+function saveEditExternalEquipment(e) {
+    if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    
+    const btn = document.getElementById('saveEditExternalEquipmentBtn');
+    if (!btn) {
+        console.error('Botón de editar equipo externo no encontrado');
+        return;
+    }
+    
+    const equipmentId = btn.getAttribute('data-equipment-id');
+    if (!equipmentId) {
+        alert('Error: No se encontró el ID del equipo');
+        return;
+    }
+    
+    const equipmentName = document.getElementById('editExternalEquipmentName').value.trim();
+    const description = document.getElementById('editExternalEquipmentDescription').value.trim();
+    const usageStart = document.getElementById('editExternalEquipmentUsageStart').value;
+    const usageEnd = document.getElementById('editExternalEquipmentUsageEnd').value;
+    const isCurrentlyInUse = document.getElementById('editExternalEquipmentCurrentlyInUse').checked;
+    const usageHours = parseFloat(document.getElementById('editExternalEquipmentUsageHours').value) || 0;
+    const hourlyCost = parseFloat(document.getElementById('editExternalEquipmentHourlyCost').value) || 0;
+    // Calcular total automáticamente
+    const totalCost = hourlyCost * usageHours;
+    const observations = document.getElementById('editExternalEquipmentObservations').value.trim();
+    
+    if (!equipmentName) {
+        alert('Debe ingresar el nombre del equipo');
+        return;
+    }
+    
+    if (!usageStart) {
+        alert('Debe ingresar la fecha/hora de inicio del uso');
+        return;
+    }
+    
+    if (!isCurrentlyInUse && !usageEnd && usageHours === 0) {
+        alert('Debe ingresar la fecha/hora de fin o las horas estimadas');
+        return;
+    }
+    
+    const requestData = {
+        equipment_name: equipmentName,
+        description: description,
+        usage_start: usageStart,
+        usage_hours: usageHours,
+        hourly_cost: hourlyCost,
+        total_cost: totalCost,
+        observations: observations
+    };
+    
+    if (!isCurrentlyInUse && usageEnd) {
+        requestData.usage_end = usageEnd;
+    }
+    
+    fetchNoCache(`/medical/api/edit-external-equipment/${equipmentId}`, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const modal = bootstrap.Modal.getInstance(document.getElementById('editExternalEquipmentModal'));
+            if (modal) {
+                modal.hide();
+            }
+            loadEquipment();
+            alert('Equipo externo actualizado exitosamente');
+        } else {
+            alert('Error: ' + (data.message || 'Error desconocido'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al actualizar equipo externo');
+    });
+}
+
+function deleteEquipment(equipmentId, event) {
+    if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+    
+    if (!confirm('¿Está seguro de que desea eliminar este equipo?')) {
+        return false;
+    }
+    
+    fetchNoCache(`/medical/api/delete-equipment/${equipmentId}`, {
+        method: 'DELETE',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            loadEquipment();
+            alert('Equipo eliminado exitosamente');
+        } else {
+            alert('Error: ' + (data.message || 'Error desconocido'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al eliminar equipo');
+    });
+}
+</script>
+{% endblock %}

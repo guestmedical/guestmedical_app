@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+
+{% block title %}Hospitalización {{ hospitalization.hospitalization_code }} - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="bg-primary text-white p-4 mb-4">
+        <div class="container">
+            <h1 class="mb-0">
+                <i class="fas fa-hospital me-2"></i>
+                Hospitalización {{ hospitalization.hospitalization_code }}
+            </h1>
+            <p class="mb-0 mt-2">
+                {{ hospitalization.patient.first_name }} {{ hospitalization.patient.last_name }} - 
+                {{ hospitalization.patient.identification }}
+            </p>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Información del Paciente -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-user me-2"></i>Información del Paciente</h5>
+                    </div>
+                    <div class="card-body">
+                        <p><strong>Nombre:</strong> {{ hospitalization.patient.first_name }} {{ hospitalization.patient.last_name }}</p>
+                        <p><strong>Identificación:</strong> {{ hospitalization.patient.identification }}</p>
+                        <p><strong>Teléfono:</strong> {{ hospitalization.patient.phone or 'No registrado' }}</p>
+                        <p><strong>Email:</strong> {{ hospitalization.patient.email or 'No registrado' }}</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-calendar me-2"></i>Información de Hospitalización</h5>
+                    </div>
+                    <div class="card-body">
+                        <p><strong>Fecha Admisión:</strong> {{ hospitalization.admission_date.strftime('%d/%m/%Y') }}</p>
+                        <p><strong>Estado:</strong> <span class="badge bg-success">{{ hospitalization.status }}</span></p>
+                        <p><strong>Dirección:</strong> {{ hospitalization.address }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Datos Estáticos de Prueba -->
+        <div class="row">
+            <!-- Servicios -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-concierge-bell me-2"></i>Servicios Médicos</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Servicio</th>
+                                        <th>Solicitado por</th>
+                                        <th>Fecha</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>TOMA DE MUESTRAS SANGRE</td>
+                                        <td>Dr. García</td>
+                                        <td>18/10/2025</td>
+                                    </tr>
+                                    <tr>
+                                        <td>ACOMPAÑAMIENTO ENFERMERIA</td>
+                                        <td>Enf. López</td>
+                                        <td>18/10/2025</td>
+                                    </tr>
+                                    <tr>
+                                        <td>ACOMPAÑAMIENTO MEDICO</td>
+                                        <td>Dr. Martínez</td>
+                                        <td>18/10/2025</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Medicamentos -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-pills me-2"></i>Medicamentos</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Medicamento</th>
+                                        <th>Cantidad</th>
+                                        <th>Administrado por</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>ACEEMUK-L 100 MG SOLIDO ORAL</td>
+                                        <td>2.0</td>
+                                        <td>Dr. García</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Equipos Médicos -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-stethoscope me-2"></i>Equipos Médicos</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Equipo</th>
+                                        <th>Estado</th>
+                                        <th>Horas de uso</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>BOMBAS DE INFUSION</td>
+                                        <td><span class="badge bg-success">En uso</span></td>
+                                        <td>24</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Laboratorio -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-flask me-2"></i>Exámenes de Laboratorio</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Examen</th>
+                                        <th>Precio</th>
+                                        <th>Solicitado por</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>17 BETA ESTRADIOL</td>
+                                        <td>$15.80</td>
+                                        <td>Dr. García</td>
+                                    </tr>
+                                    <tr>
+                                        <td>ANTICUERPO ANTIFOSFATIDIL SERINA IGG-IGM-IGA</td>
+                                        <td>$19.98</td>
+                                        <td>Dr. García</td>
+                                    </tr>
+                                    <tr>
+                                        <td>17-OH-PROGESTERONA</td>
+                                        <td>$45.00</td>
+                                        <td>Dr. García</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Botón para cargar datos dinámicos -->
+        <div class="row">
+            <div class="col-12 text-center">
+                <button class="btn btn-primary" onclick="loadDynamicData()">
+                    <i class="fas fa-sync me-2"></i>Cargar Datos Dinámicos
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function loadDynamicData() {
+    // Cargar datos reales desde el endpoint
+    fetch('/hospitalization/{{ hospitalization.id }}/test-data')
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert(`Datos encontrados:\n- Servicios: ${data.data_counts.services}\n- Medicamentos: ${data.data_counts.medications}\n- Equipos: ${data.data_counts.equipment}\n- Laboratorios: ${data.data_counts.laboratories}`);
+            } else {
+                alert('Error: ' + data.message);
+            }
+        })
+        .catch(error => {
+            alert('Error de conexión: ' + error.message);
+        });
+}
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

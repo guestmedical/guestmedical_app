@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+
+{% block title %}Editar Ítem - {{ item.name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-edit me-2"></i>Editar Ítem
+            </h1>
+        </div>
+        <div class="btn-group" role="group">
+            <a href="{{ url_for('inventory.show_item', item_id=item.id) }}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Formulario de Edición -->
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-pills me-2"></i>Información del Ítem
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST" class="needs-validation" novalidate id="editItemForm">
+                        <!-- Información Básica -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="item_code" class="form-label">Código del Ítem</label>
+                                <input type="text" class="form-control" id="item_code" value="{{ item.item_code }}" readonly disabled>
+                                <small class="form-text text-muted">El código no se puede modificar</small>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="name" class="form-label">Nombre del Ítem *</label>
+                                <input type="text" class="form-control" id="name" name="name" value="{{ item.name }}" required>
+                                <div class="invalid-feedback">Por favor ingresa el nombre del ítem.</div>
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="category" class="form-label">Categoría *</label>
+                                <select class="form-select" id="category" name="category" required>
+                                    <option value="">Seleccionar categoría...</option>
+                                    {% for category in categories %}
+                                    <option value="{{ category.id }}" {% if category.id|int == item.category_id|int %}selected{% endif %}>
+                                        {{ category.name }} ({{ category.code }})
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona una categoría.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="subcategory" class="form-label">Subcategoría</label>
+                                <input type="text" class="form-control" id="subcategory" name="subcategory" value="{{ item.subcategory or '' }}" placeholder="Ej: Antibióticos, Analgésicos...">
+                            </div>
+                        </div>
+
+                        <!-- Descripción -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <label for="description" class="form-label">Descripción</label>
+                                <textarea class="form-control" id="description" name="description" rows="3" placeholder="Descripción detallada del ítem...">{{ item.description or '' }}</textarea>
+                            </div>
+                        </div>
+
+                        <!-- Información de Stock -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="minimum_stock" class="form-label">Stock Mínimo *</label>
+                                <input type="number" class="form-control" id="minimum_stock" name="minimum_stock" value="{{ item.minimum_stock }}" min="0" required>
+                                <div class="invalid-feedback">Por favor ingresa el stock mínimo.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="maximum_stock" class="form-label">Stock Máximo</label>
+                                <input type="number" class="form-control" id="maximum_stock" name="maximum_stock" value="{{ item.maximum_stock or '' }}" min="0" placeholder="Opcional">
+                            </div>
+                        </div>
+
+                        <!-- Unidades y Precio -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="unit_measure" class="form-label">Unidad de Medida *</label>
+                                <select class="form-select" id="unit_measure" name="unit_measure" required>
+                                    <option value="">Seleccionar unidad...</option>
+                                    <option value="unidades" {% if item.unit_measure and item.unit_measure.lower() == 'unidades' %}selected{% endif %}>Unidades</option>
+                                    <option value="cajas" {% if item.unit_measure and item.unit_measure.lower() == 'cajas' %}selected{% endif %}>Cajas</option>
+                                    <option value="frascos" {% if item.unit_measure and item.unit_measure.lower() == 'frascos' %}selected{% endif %}>Frascos</option>
+                                    <option value="ampollas" {% if item.unit_measure and item.unit_measure.lower() == 'ampollas' %}selected{% endif %}>Ampollas</option>
+                                    <option value="comprimidos" {% if item.unit_measure and item.unit_measure.lower() == 'comprimidos' %}selected{% endif %}>Comprimidos</option>
+                                    <option value="ml" {% if item.unit_measure and item.unit_measure.lower() == 'ml' %}selected{% endif %}>Mililitros (ml)</option>
+                                    <option value="mg" {% if item.unit_measure and item.unit_measure.lower() == 'mg' %}selected{% endif %}>Miligramos (mg)</option>
+                                    <option value="g" {% if item.unit_measure and item.unit_measure.lower() == 'g' %}selected{% endif %}>Gramos (g)</option>
+                                    <option value="kg" {% if item.unit_measure and item.unit_measure.lower() == 'kg' %}selected{% endif %}>Kilogramos (kg)</option>
+                                    <option value="l" {% if item.unit_measure and item.unit_measure.lower() == 'l' %}selected{% endif %}>Litros (L)</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona una unidad de medida.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="sale_price" class="form-label">Precio de Venta</label>
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+                                    <input type="number" class="form-control" id="sale_price" name="sale_price" value="{{ "%.2f"|format(item.sale_price) if item.sale_price else '' }}" min="0" step="0.01" placeholder="0.00">
+                                </div>
+                                <small class="form-text text-muted">Precio al que se vende al paciente</small>
+                            </div>
+                        </div>
+
+                        <!-- Información de Ubicación -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="location" class="form-label">Ubicación en Bodega</label>
+                                <input type="text" class="form-control" id="location" name="location" value="{{ item.location or '' }}" placeholder="Ej: Estante A, Nivel 2, Caja 3">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="status" class="form-label">Estado *</label>
+                                <select class="form-select" id="status" name="status" required>
+                                    <option value="">Seleccionar estado...</option>
+                                    <option value="En proceso de compra" {% if item.status and item.status.lower() == 'en proceso de compra' %}selected{% endif %}>En proceso de compra</option>
+                                    <option value="Agotado" {% if item.status and item.status.lower() == 'agotado' %}selected{% endif %}>Agotado</option>
+                                    <option value="En proceso de entrega" {% if item.status and item.status.lower() == 'en proceso de entrega' %}selected{% endif %}>En proceso de entrega</option>
+                                    <option value="descontinuado" {% if item.status and item.status.lower() == 'descontinuado' %}selected{% endif %}>Descontinuado</option>
+                                    <option value="abastecido" {% if item.status and item.status.lower() == 'abastecido' %}selected{% endif %}>Abastecido</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona el estado.</div>
+                            </div>
+                        </div>
+
+                        <!-- Requiere Prescripción -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="requires_prescription" name="requires_prescription" {% if item.requires_prescription %}checked{% endif %}>
+                                    <label class="form-check-label" for="requires_prescription">
+                                        <i class="fas fa-prescription-bottle-alt me-2"></i>Requiere Prescripción Médica
+                                    </label>
+                                </div>
+                                <small class="form-text text-muted">Marcar si este medicamento requiere prescripción médica para su dispensación</small>
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <label for="notes" class="form-label">Notas Adicionales</label>
+                                <textarea class="form-control" id="notes" name="notes" rows="3" placeholder="Notas, observaciones o instrucciones especiales...">{{ item.notes or '' }}</textarea>
+                            </div>
+                        </div>
+
+                        <!-- Botones -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <div class="d-flex justify-content-end gap-2">
+                                    <a href="{{ url_for('inventory.show_item', item_id=item.id) }}" class="btn btn-secondary">
+                                        <i class="fas fa-times me-2"></i>Cancelar
+                                    </a>
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fas fa-save me-2"></i>Guardar Cambios
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Panel de Información -->
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información Importante
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info">
+                        <h6 class="alert-heading">Campos Obligatorios</h6>
+                        <p class="mb-0">Los campos marcados con * son obligatorios para actualizar el ítem.</p>
+                    </div>
+                    
+                    <div class="alert alert-warning">
+                        <h6 class="alert-heading">Stock Mínimo</h6>
+                        <p class="mb-0">Configura el stock mínimo para recibir alertas cuando el inventario esté bajo.</p>
+                    </div>
+                    
+                    <div class="alert alert-success">
+                        <h6 class="alert-heading">Código Único</h6>
+                        <p class="mb-0">El código del ítem no se puede modificar para mantener la trazabilidad.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Validación del formulario
+(function() {
+    'use strict';
+    window.addEventListener('load', function() {
+        var forms = document.getElementsByClassName('needs-validation');
+        var validation = Array.prototype.filter.call(forms, function(form) {
+            form.addEventListener('submit', function(event) {
+                if (form.checkValidity() === false) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                form.classList.add('was-validated');
+            }, false);
+        });
+    }, false);
+})();
+
+// Validar stock mínimo vs máximo
+document.getElementById('minimum_stock').addEventListener('blur', function() {
+    const maxStock = document.getElementById('maximum_stock').value;
+    const minStock = this.value;
+    
+    if (maxStock && minStock && parseInt(minStock) > parseInt(maxStock)) {
+        this.classList.add('is-invalid');
+        this.nextElementSibling.textContent = 'El stock mínimo no puede ser mayor al stock máximo.';
+    } else {
+        this.classList.remove('is-invalid');
+        this.nextElementSibling.textContent = 'Por favor ingresa el stock mínimo.';
+    }
+});
+
+// Validar stock máximo vs mínimo
+document.getElementById('maximum_stock').addEventListener('blur', function() {
+    const minStock = document.getElementById('minimum_stock').value;
+    const maxStock = this.value;
+    
+    if (minStock && maxStock && parseInt(maxStock) < parseInt(minStock)) {
+        this.classList.add('is-invalid');
+        this.nextElementSibling.textContent = 'El stock máximo no puede ser menor al stock mínimo.';
+    } else {
+        this.classList.remove('is-invalid');
+    }
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+

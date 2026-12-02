@@ -1,0 +1,538 @@
+{% extends "base.html" %}
+
+{% block title %}Nueva Cotización de Laboratorio{% endblock %}
+
+{% block styles %}
+<style>
+    /* Cambiar position del modal de fixed a absolute para evitar conflicto con navbar */
+    .modal {
+        position: absolute !important;
+    }
+    
+    /* Modal z-index alto para que esté por encima del navbar (z-index 1030) */
+    #priceModal {
+        z-index: 9999 !important;
+    }
+    
+    .modal-backdrop {
+        z-index: 9998 !important;
+    }
+    
+    /* Spacing desde arriba - modal más abajo para evitar navbar */
+    #priceModal .modal-dialog {
+        margin-top: 100px !important;
+    }
+    
+    /* Para cuando el modal esté visible */
+    .modal.show {
+        display: block !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">
+            <i class="fas fa-plus me-2"></i>Nueva Cotización de Laboratorio
+        </h1>
+        <a href="{{ url_for('laboratory.quotes_index') }}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left"></i> Volver
+        </a>
+    </div>
+
+    <form method="POST" id="quoteForm">
+        <div class="row">
+            <!-- Información del Cliente -->
+            <div class="col-lg-4">
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-white">
+                            <i class="fas fa-user"></i> Información del Cliente
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label for="patient_search" class="form-label">Buscar Paciente <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="patient_search" 
+                                   placeholder="Nombre, documento o teléfono..." required>
+                            <input type="hidden" id="selected_patient_id" name="patient_id">
+                            <div id="patient_search_results" class="mt-2"></div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="medical_attention_id" class="form-label">Atención Médica (Opcional)</label>
+                            <select class="form-select" id="medical_attention_id" name="medical_attention_id">
+                                <option value="">Seleccionar atención médica...</option>
+                                {% for attention in medical_attentions %}
+                                <option value="{{ attention.id }}">
+                                    {{ attention.patient.first_name }} {{ attention.patient.last_name }} - 
+                                    {{ attention.created_at.strftime('%d/%m/%Y') }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Selección de Exámenes -->
+            <div class="col-lg-8">
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-white">
+                            <i class="fas fa-microscope"></i> Selección de Exámenes
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label for="exam_search" class="form-label">Buscar Exámenes</label>
+                            <input type="text" class="form-control" id="exam_search" 
+                                   placeholder="Nombre del examen...">
+                            <div id="exam_search_results" class="mt-2"></div>
+                        </div>
+
+                        <!-- Lista de Exámenes Seleccionados -->
+                        <div id="selected_exams" class="mt-4">
+                            <h6>Exámenes Seleccionados</h6>
+                            <div id="exams_list" class="list-group">
+                                <!-- Los exámenes seleccionados aparecerán aquí -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Resumen de la Cotización -->
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-white">
+                            <i class="fas fa-calculator"></i> Resumen de la Cotización
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">Tiempo Total Estimado</label>
+                                    <div class="input-group">
+                                        <input type="text" class="form-control" id="total_delivery_time" readonly>
+                                        <span class="input-group-text">horas</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">Total de la Cotización</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text">$</span>
+                                        <input type="text" class="form-control" id="total_amount" readonly>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-primary btn-lg">
+                                <i class="fas fa-save"></i> Crear Cotización
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Modal para seleccionar tarifa -->
+<div class="modal fade" id="priceModal" tabindex="-1" style="position: absolute !important;">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-microscope me-2"></i>Seleccionar Examen de Laboratorio
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Información del examen -->
+                <div class="card mb-4">
+                    <div class="card-header bg-light">
+                        <h6 class="mb-0 text-dark">
+                            <i class="fas fa-info-circle me-2"></i>Información del Examen
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div id="exam_details"></div>
+                    </div>
+                </div>
+                
+                <!-- Selección de tarifa -->
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Tipo de Tarifa</label>
+                            <select class="form-select" id="price_type">
+                                <option value="base">Tarifa Base</option>
+                                <option value="urgent">Tarifa Emergencia</option>
+                                <option value="insurance">Tarifa con Seguro</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Tiempo de Entrega</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="delivery_time" readonly>
+                                <span class="input-group-text">horas</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Precio destacado -->
+                <div class="card border-success">
+                    <div class="card-body text-center">
+                        <h6 class="text-muted mb-2">Precio Total</h6>
+                        <h3 class="text-success fw-bold mb-0" id="selected_price_display">$0.00</h3>
+                        <input type="hidden" id="selected_price">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i>Cancelar
+                </button>
+                <button type="button" class="btn btn-success btn-lg" onclick="addExamToQuote()">
+                    <i class="fas fa-plus me-1"></i>Agregar Examen
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let selectedExams = [];
+let currentExam = null;
+
+function searchPatients() {
+    const query = $('#patient_search').val();
+    if (query.length < 2) {
+        $('#patient_search_results').html('');
+        return;
+    }
+    $.get(`/patients/api/search?q=${query}`, function(data) {
+        if (data.success) {
+            displayPatientResults(data.patients);
+        } else {
+            $('#patient_search_results').html(`<div class="alert alert-warning">${data.message}</div>`);
+        }
+    }).fail(function(xhr, status, error) {
+
+        $('#patient_search_results').html(`<div class="alert alert-danger">Error en la búsqueda: ${error}</div>`);
+    });
+}
+
+function displayPatientResults(patients) {
+    if (patients.length === 0) {
+        $('#patient_search_results').html('<div class="alert alert-info">No se encontraron pacientes</div>');
+        return;
+    }
+    
+    let html = '<div class="list-group">';
+    patients.forEach(function(patient) {
+        html += `
+            <div class="list-group-item list-group-item-action" onclick="selectPatient(${patient.id}, '${patient.first_name} ${patient.last_name}')">
+                <div class="d-flex w-100 justify-content-between">
+                    <h6 class="mb-1">${patient.first_name} ${patient.last_name}</h6>
+                    <small>${patient.document_number}</small>
+                </div>
+                <p class="mb-1">${patient.phone || 'Sin teléfono'}</p>
+            </div>
+        `;
+    });
+    html += '</div>';
+    $('#patient_search_results').html(html);
+}
+
+function selectPatient(patientId, patientName) {
+    $('#patient_search').val(patientName);
+    $('#selected_patient_id').val(patientId);
+    $('#patient_search_results').html('');
+    
+    // Cargar las atenciones médicas del paciente seleccionado
+    loadMedicalAttentions(patientId);
+}
+
+function loadMedicalAttentions(patientId) {
+    // Limpiar el select de atenciones médicas
+    $('#medical_attention_id').html('<option value="">Seleccionar atención médica...</option>');
+    
+    if (!patientId) {
+        return;
+    }
+    // Cargar atenciones médicas del paciente
+    $.get(`/patients/api/${patientId}/medical-attentions`, function(data) {
+        if (data.success && data.attentions) {
+            data.attentions.forEach(function(attention) {
+                const option = `<option value="${attention.id}">${attention.attention_code} - ${attention.created_at}</option>`;
+                $('#medical_attention_id').append(option);
+            });
+        } else {
+        }
+    }).fail(function(xhr, status, error) {
+
+    });
+}
+
+let searchTimeout;
+function searchExams() {
+    const query = $('#exam_search').val().trim();
+    
+    // Limpiar timeout anterior
+    if (searchTimeout) {
+        clearTimeout(searchTimeout);
+    }
+    
+    if (query.length < 2) {
+        $('#exam_search_results').html('');
+        return;
+    }
+    
+    // Mostrar indicador de carga
+    $('#exam_search_results').html('<div class="text-center py-2"><i class="fas fa-spinner fa-spin"></i> Buscando...</div>');
+    
+    // Debounce: esperar 300ms antes de hacer la búsqueda
+    searchTimeout = setTimeout(function() {
+        $.get(`/laboratory/api/exams/search?q=${encodeURIComponent(query)}`, function(data) {
+            if (data.success) {
+                displayExamResults(data.exams);
+            } else {
+                $('#exam_search_results').html(`<div class="alert alert-warning">${data.message}</div>`);
+            }
+        }).fail(function(xhr, status, error) {
+            $('#exam_search_results').html(`<div class="alert alert-danger">Error en la búsqueda: ${error}</div>`);
+        });
+    }, 300);
+}
+
+function displayExamResults(exams) {
+    if (exams.length === 0) {
+        $('#exam_search_results').html('<div class="alert alert-info">No se encontraron exámenes</div>');
+        return;
+    }
+    
+    let html = '<div class="list-group">';
+    exams.forEach(function(exam) {
+        html += `
+            <div class="list-group-item list-group-item-action" onclick="selectExam(${exam.id})">
+                <div class="d-flex w-100 justify-content-between align-items-center">
+                    <div>
+                        <h6 class="mb-1">${exam.name_es || 'Sin nombre'}</h6>
+                        <small class="text-muted">Código: ${exam.exam_code || 'Sin código'}</small>
+                    </div>
+                    <span class="badge bg-primary fs-6">$${exam.base_price || 0}</span>
+                </div>
+            </div>
+        `;
+    });
+    html += '</div>';
+    $('#exam_search_results').html(html);
+}
+
+function selectExam(examId) {
+    // Obtener detalles del examen
+    $.get(`/laboratory/api/exams/${examId}`, function(data) {
+        if (data.success) {
+            currentExam = data.exam;
+            showPriceModal();
+        }
+    });
+}
+
+function showPriceModal() {
+    if (!currentExam) return;
+    
+    $('#exam_details').html(`
+        <div class="row">
+            <div class="col-md-8">
+                <h5 class="mb-2">${currentExam.name_es}</h5>
+                <p class="text-muted mb-2">${currentExam.description_es || 'Sin descripción'}</p>
+                <div class="d-flex gap-3">
+                    <span class="badge bg-info">
+                        <i class="fas fa-barcode me-1"></i>Código: ${currentExam.exam_code || 'N/A'}
+                    </span>
+                    <span class="badge bg-secondary">
+                        <i class="fas fa-tag me-1"></i>Categoría: ${currentExam.category || 'N/A'}
+                    </span>
+                </div>
+            </div>
+            <div class="col-md-4 text-end">
+                <div class="text-muted small">Precios Disponibles:</div>
+                <div class="fw-bold text-primary">Base: $${currentExam.base_price || 0}</div>
+                ${currentExam.urgent_price ? `<div class="fw-bold text-warning">Emergencia: $${currentExam.urgent_price}</div>` : ''}
+                ${currentExam.insurance_price ? `<div class="fw-bold text-success">Seguro: $${currentExam.insurance_price}</div>` : ''}
+            </div>
+        </div>
+    `);
+    
+    updatePriceDisplay();
+    $('#priceModal').modal('show');
+}
+
+function updatePriceDisplay() {
+    const priceType = $('#price_type').val();
+    let price = 0;
+    let deliveryTime = 24; // Tiempo por defecto
+    
+    switch(priceType) {
+        case 'base':
+            price = currentExam.base_price;
+            deliveryTime = currentExam.delivery_time_hours || 24;
+            break;
+        case 'urgent':
+            price = currentExam.urgent_price || currentExam.base_price;
+            deliveryTime = currentExam.urgent_delivery_hours || 4;
+            break;
+        case 'insurance':
+            price = currentExam.insurance_price || currentExam.base_price;
+            deliveryTime = currentExam.delivery_time_hours || 24;
+            break;
+    }
+    
+    $('#selected_price').val(price);
+    $('#selected_price_display').text(`$${price.toFixed(2)}`);
+    $('#delivery_time').val(deliveryTime);
+}
+
+function addExamToQuote() {
+    if (!currentExam) return;
+    
+    const priceType = $('#price_type').val();
+    const price = parseFloat($('#selected_price').val());
+    const deliveryTime = parseInt($('#delivery_time').val());
+    
+    const examData = {
+        id: currentExam.id,
+        name: currentExam.name_es,
+        code: currentExam.exam_code,
+        price: price,
+        priceType: priceType,
+        deliveryTime: deliveryTime
+    };
+    
+    selectedExams.push(examData);
+    updateExamsList();
+    updateTotals();
+    
+    $('#priceModal').modal('hide');
+    $('#exam_search_results').html('');
+    $('#exam_search').val('');
+}
+
+function updateExamsList() {
+    let html = '';
+    
+    if (selectedExams.length === 0) {
+        html = '<div class="text-muted text-center py-3">No hay exámenes seleccionados</div>';
+    } else {
+        selectedExams.forEach(function(exam, index) {
+            html += `
+                <div class="list-group-item d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="mb-1">${exam.name}</h6>
+                        <small class="text-muted">${exam.code} - ${exam.priceType}</small>
+                    </div>
+                    <div class="text-end">
+                        <div class="fw-bold">$${exam.price}</div>
+                        <small class="text-muted">${exam.deliveryTime}h</small>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger ms-2" onclick="removeExam(${index})">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            `;
+        });
+        
+        // Agregar suma total
+        const totalAmount = selectedExams.reduce((sum, exam) => sum + exam.price, 0);
+        html += `
+            <div class="list-group-item bg-light">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold">Total de Exámenes:</h6>
+                    <h5 class="mb-0 text-primary fw-bold">$${totalAmount.toFixed(2)}</h5>
+                </div>
+            </div>
+        `;
+    }
+    
+    $('#exams_list').html(html);
+}
+
+function removeExam(index) {
+    selectedExams.splice(index, 1);
+    updateExamsList();
+    updateTotals();
+}
+
+function updateTotals() {
+    const totalAmount = selectedExams.reduce((sum, exam) => sum + exam.price, 0);
+    const maxDeliveryTime = Math.max(...selectedExams.map(exam => exam.deliveryTime), 0);
+    
+    $('#total_amount').val(totalAmount.toFixed(2));
+    $('#total_delivery_time').val(maxDeliveryTime);
+}
+
+// Event listeners
+$('#price_type').change(updatePriceDisplay);
+
+// Búsqueda en tiempo real para exámenes
+$('#exam_search').on('input', function() {
+    searchExams();
+});
+
+// Limpiar búsqueda cuando se cierra el modal
+$('#priceModal').on('hidden.bs.modal', function () {
+    $('#exam_search').val('');
+    $('#exam_search_results').html('');
+});
+
+// Búsqueda en tiempo real para pacientes
+$('#patient_search').on('input', function() {
+    searchPatients();
+});
+
+// Form submission
+$('#quoteForm').submit(function(e) {
+    e.preventDefault();
+    
+    // Validar que se haya seleccionado un paciente
+    const patientId = $('#selected_patient_id').val();
+    if (!patientId) {
+        alert('Debe seleccionar un paciente');
+        $('#patient_search').focus();
+        return;
+    }
+    
+    if (selectedExams.length === 0) {
+        alert('Debe seleccionar al menos un examen');
+        return;
+    }
+    
+    // Crear inputs hidden para los exámenes seleccionados
+    selectedExams.forEach(function(exam) {
+        $('<input>').attr({
+            type: 'hidden',
+            name: 'exam_ids[]',
+            value: exam.id
+        }).appendTo('#quoteForm');
+    });
+    
+    this.submit();
+});
+</script>
+{% endblock %}

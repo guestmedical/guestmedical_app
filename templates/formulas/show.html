@@ -1,0 +1,356 @@
+{% extends "base.html" %}
+
+{% block title %}{{ formula.name }} - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-pills me-2"></i>{{ formula.name }}
+            </h1>
+            <p class="text-muted mb-0">
+                <span class="badge bg-primary">{{ formula.formula_code }}</span>
+                <span class="badge bg-info ms-2">{{ formula.category|title }}</span>
+                {% if formula.is_active %}
+                    <span class="badge bg-success ms-2">Activo</span>
+                {% else %}
+                    <span class="badge bg-secondary ms-2">Inactivo</span>
+                {% endif %}
+            </p>
+        </div>
+        <div>
+            <a href="{{ url_for('formulas.edit', formula_id=formula.id) }}" class="btn btn-primary">
+                <i class="fas fa-edit me-2"></i>Editar
+            </a>
+            <a href="{{ url_for('formulas.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Información Principal -->
+        <div class="col-lg-8">
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información General
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-muted">Nombre:</label>
+                            <p class="mb-0">{{ formula.name }}</p>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-muted">Código:</label>
+                            <p class="mb-0">
+                                <span class="badge bg-primary">{{ formula.formula_code }}</span>
+                            </p>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-muted">Categoría:</label>
+                            <p class="mb-0">
+                                <span class="badge bg-info">{{ formula.category|title }}</span>
+                            </p>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-muted">Estado:</label>
+                            <p class="mb-0">
+                                {% if formula.is_active %}
+                                    <span class="badge bg-success">Activo</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Inactivo</span>
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div class="col-12 mb-3">
+                            <label class="form-label fw-bold text-muted">Descripción:</label>
+                            <p class="mb-0">
+                                {% if formula.description %}
+                                    {{ formula.description }}
+                                {% else %}
+                                    <span class="text-muted">Sin descripción</span>
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lista de Insumos -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-list-ul me-2"></i>Insumos del Kit
+                        <span class="badge bg-secondary ms-2">{{ formula.items|count }} items</span>
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if formula.items %}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Item</th>
+                                    <th>Código</th>
+                                    <th>Cantidad</th>
+                                    <th>Precio de Venta</th>
+                                    <th>Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in formula.items %}
+                                {% set item_total = (item.inventory_item.sale_price or 0) * item.quantity %}
+                                <tr>
+                                    <td>
+                                        <strong>{{ item.inventory_item.name }}</strong>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-primary">{{ item.inventory_item.item_code }}</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-success">{{ item.quantity }}</span>
+                                    </td>
+                                    <td>
+                                        {% if item.inventory_item.sale_price %}
+                                            <span class="badge bg-info">${{ "%.2f"|format(item.inventory_item.sale_price) }}</span>
+                                        {% else %}
+                                            <span class="badge bg-warning">N/A</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if item.inventory_item.sale_price %}
+                                            <span class="badge bg-success">${{ "%.2f"|format(item_total) }}</span>
+                                        {% else %}
+                                            <span class="badge bg-warning">N/A</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot class="table-dark">
+                                <tr>
+                                    <td colspan="4" class="text-end fw-bold">
+                                        <strong>TOTAL DEL KIT:</strong>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-primary fs-6" id="total-formula">$0.00</span>
+                                    </td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="text-center py-4">
+                        <i class="fas fa-exclamation-triangle fa-2x text-warning mb-3"></i>
+                        <p class="text-muted">Este kit no tiene insumos asignados.</p>
+                        <a href="{{ url_for('formulas.edit', formula_id=formula.id) }}" class="btn btn-primary">
+                            <i class="fas fa-plus me-2"></i>Agregar Insumos
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Panel Lateral -->
+        <div class="col-lg-4">
+            <!-- Información de Auditoría -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h6 class="card-title mb-0">
+                        <i class="fas fa-history me-2"></i>Información de Auditoría
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted small">Creada:</label>
+                        <p class="mb-0 small">
+                            {% if formula.created_at %}
+                                {{ formula.created_at.strftime('%d/%m/%Y %H:%M') }}
+                            {% else %}
+                                <span class="text-muted">No disponible</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted small">Última Actualización:</label>
+                        <p class="mb-0 small">
+                            {% if formula.updated_at %}
+                                {{ formula.updated_at.strftime('%d/%m/%Y %H:%M') }}
+                            {% else %}
+                                <span class="text-muted">No disponible</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted small">Creada por:</label>
+                        <p class="mb-0 small">
+                            {% if formula.created_by %}
+                                Usuario ID: {{ formula.created_by }}
+                            {% else %}
+                                <span class="text-muted">No disponible</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+
+            <!-- Estadísticas -->
+            <div class="card">
+                <div class="card-header">
+                    <h6 class="card-title mb-0">
+                        <i class="fas fa-chart-bar me-2"></i>Estadísticas
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row text-center">
+                        <div class="col-6">
+                            <div class="border-end">
+                                <h4 class="text-primary mb-0">{{ formula.items|count }}</h4>
+                                <small class="text-muted">Insumos</small>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <h4 class="text-success mb-0">{{ formula.category|title }}</h4>
+                            <small class="text-muted">Categoría</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Resumen de Costos -->
+            <div class="card">
+                <div class="card-header">
+                    <h6 class="card-title mb-0">
+                        <i class="fas fa-dollar-sign me-2"></i>Resumen de Costos
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="text-center">
+                        <h3 class="text-primary mb-2" id="total-formula-sidebar">$0.00</h3>
+                        <p class="text-muted mb-0">Costo Total del Kit</p>
+                    </div>
+                    
+                    <hr class="my-3">
+                    
+                    <div class="row text-center">
+                        <div class="col-6">
+                            <h6 class="text-muted">Items con Precio</h6>
+                            <p class="mb-0 text-success">
+                                {{ formula.items|selectattr('item.sale_price')|list|length }}
+                            </p>
+                        </div>
+                        <div class="col-6">
+                            <h6 class="text-muted">Items sin Precio</h6>
+                            <p class="mb-0 text-warning">
+                                {{ formula.items|rejectattr('item.sale_price')|list|length }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Calcular el total de la fórmula al cargar la página
+document.addEventListener('DOMContentLoaded', function() {
+    calculateFormulaTotal();
+});
+
+function calculateFormulaTotal() {
+    let total = 0;
+    let itemsWithPrice = 0;
+    let itemsWithoutPrice = 0;
+    
+    // Obtener todas las filas de la tabla (excluyendo header y footer)
+    const tableRows = document.querySelectorAll('table tbody tr');
+    
+    tableRows.forEach(function(row) {
+        const cells = row.querySelectorAll('td');
+        if (cells.length >= 5) {
+            const quantity = parseInt(cells[2].textContent.trim());
+            const priceCell = cells[3];
+            const totalCell = cells[4];
+            
+            // Verificar si hay precio de venta
+            if (priceCell.textContent.includes('$') && !priceCell.textContent.includes('N/A')) {
+                const price = parseFloat(priceCell.textContent.replace('$', ''));
+                const itemTotal = price * quantity;
+                total += itemTotal;
+                itemsWithPrice++;
+                
+                // Actualizar el total del ítem si no está calculado
+                if (totalCell.textContent.includes('N/A')) {
+                    totalCell.innerHTML = `<span class="badge bg-success">$${itemTotal.toFixed(2)}</span>`;
+                }
+            } else {
+                itemsWithoutPrice++;
+            }
+        }
+    });
+    
+    // Actualizar el total en el pie de tabla
+    const totalElement = document.getElementById('total-formula');
+    if (totalElement) {
+        totalElement.textContent = `$${total.toFixed(2)}`;
+    }
+    
+    // Actualizar el total en el sidebar
+    const totalSidebar = document.getElementById('total-formula-sidebar');
+    if (totalSidebar) {
+        totalSidebar.textContent = `$${total.toFixed(2)}`;
+    }
+    
+    // Actualizar las estadísticas
+    updatePriceStatistics(itemsWithPrice, itemsWithoutPrice);
+}
+
+function updatePriceStatistics(itemsWithPrice, itemsWithoutPrice) {
+    // Buscar y actualizar las estadísticas de precios
+    const statsContainer = document.querySelector('.card-body .row.text-center');
+    if (statsContainer) {
+        const priceStats = statsContainer.querySelectorAll('p');
+        if (priceStats.length >= 2) {
+            priceStats[0].textContent = itemsWithPrice;
+            priceStats[1].textContent = itemsWithoutPrice;
+        }
+    }
+}
+
+function duplicateFormula() {
+    if (confirm('¿Deseas duplicar esta fórmula? Se creará una copia con el mismo contenido.')) {
+        // Aquí se implementaría la lógica de duplicación
+        alert('Funcionalidad de duplicación en desarrollo');
+    }
+}
+
+function exportFormula() {
+    if (confirm('¿Deseas exportar esta fórmula en formato PDF?')) {
+        // Aquí se implementaría la lógica de exportación
+        alert('Funcionalidad de exportación en desarrollo');
+    }
+}
+
+function printFormula() {
+    if (confirm('¿Deseas imprimir esta fórmula?')) {
+        // Aquí se implementaría la lógica de impresión
+        alert('Funcionalidad de impresión en desarrollo');
+    }
+}
+</script>
+{% endblock %}
+
+
+
+
+
+
+

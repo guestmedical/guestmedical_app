@@ -1,0 +1,367 @@
+{% extends "base.html" %}
+
+{% block title %}Historia Médica - {{ patient.first_name }} {{ patient.last_name }} - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h1 class="h3 mb-0">
+                    <i class="fas fa-book-medical me-2 text-dark"></i>Historia Médica
+                </h1>
+                <p class="text-muted mb-0">
+                    <strong>{{ patient.first_name }} {{ patient.last_name }}</strong> - 
+                    <span class="badge bg-primary">{{ patient.patient_code }}</span>
+                </p>
+            </div>
+            <div>
+                <a href="{{ url_for('patients.show', patient_id=patient.id) }}" class="btn btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-2"></i>Volver al Paciente
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Información del Paciente -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="fas fa-user me-2"></i>Información del Paciente
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <p><strong>Nombre:</strong> {{ patient.first_name }} {{ patient.last_name }}</p>
+                        </div>
+                        <div class="col-md-3">
+                            <p><strong>Cédula:</strong> {{ patient.identification or 'No especificada' }}</p>
+                        </div>
+                        <div class="col-md-3">
+                            <p><strong>Edad:</strong> {{ patient.age if patient.date_of_birth else 'No especificada' }}</p>
+                        </div>
+                        <div class="col-md-3">
+                            <p><strong>Tipo de Sangre:</strong> 
+                                {% if patient.blood_type %}
+                                    <span class="badge bg-danger">{{ patient.blood_type }}</span>
+                                {% else %}
+                                    <span class="text-muted">No especificado</span>
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vista tipo Libro -->
+    {% if total_attentions > 0 %}
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0">
+                            <i class="fas fa-stethoscope me-2"></i>Atención Médica
+                        </h6>
+                        <div class="d-flex align-items-center">
+                            <span class="badge bg-info me-2">
+                                {{ attention_index + 1 }} de {{ total_attentions }}
+                            </span>
+                            <small class="text-muted">
+                                <i class="fas fa-calendar-alt me-1"></i>
+                                {{ current_attention.start_datetime.strftime('%d/%m/%Y %H:%M') if current_attention.start_datetime else 'Sin fecha' }}
+                            </small>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <!-- Contenido de la Atención Médica -->
+                    <div class="attention-content">
+                        <!-- Header de la Atención -->
+                        <div class="d-flex justify-content-between align-items-start mb-4">
+                            <div>
+                                <h4 class="card-title mb-2 text-primary">
+                                    <i class="fas fa-calendar-alt me-2"></i>
+                                    Atención #{{ current_attention.attention_code }}
+                                </h4>
+                                <p class="text-muted mb-0">
+                                    <i class="fas fa-clock me-1"></i>
+                                    {{ current_attention.start_datetime.strftime('%d/%m/%Y %H:%M') if current_attention.start_datetime else 'Sin fecha' }}
+                                </p>
+                            </div>
+                            <div class="text-end">
+                                <span class="badge bg-{% if current_attention.status == 'completed' %}success{% elif current_attention.status == 'in_progress' %}warning{% else %}secondary{% endif %} fs-6">
+                                    {{ current_attention.status|title }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Información del Médico -->
+                        <div class="row mb-4">
+                            <div class="col-md-6">
+                                <div class="card border-primary">
+                                    <div class="card-body">
+                                        <h6 class="text-primary mb-3">
+                                            <i class="fas fa-user-md me-2"></i>Médico Responsable
+                                        </h6>
+                                        <p class="mb-0">
+                                            {% if current_attention.creator %}
+                                                <strong>{{ current_attention.creator.first_name }} {{ current_attention.creator.last_name }}</strong>
+                                                <br>
+                                                <small class="text-muted">{{ current_attention.creator.employee_type|title }}</small>
+                                            {% else %}
+                                                <span class="text-muted">No especificado</span>
+                                            {% endif %}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="card border-info">
+                                    <div class="card-body">
+                                        <h6 class="text-info mb-3">
+                                            <i class="fas fa-users me-2"></i>Equipo Médico
+                                        </h6>
+                                        <p class="mb-0">
+                                            {% if current_attention.doctor %}
+                                                <strong>Dr. {{ current_attention.doctor.first_name }} {{ current_attention.doctor.last_name }}</strong>
+                                                <br>
+                                                <small class="text-muted">{{ current_attention.doctor.employee_type|title }}</small>
+                                            {% else %}
+                                                <span class="text-muted">No especificado</span>
+                                            {% endif %}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Servicios Brindados -->
+                        {% if current_attention.attention_services %}
+                        <div class="mb-4">
+                            <h5 class="text-success mb-3">
+                                <i class="fas fa-procedures me-2"></i>Servicios Brindados
+                            </h5>
+                            <div class="row">
+                                {% for service in current_attention.attention_services %}
+                                <div class="col-12 mb-3">
+                                    <div class="card border-success">
+                                        <div class="card-body">
+                                            <h6 class="card-title text-success mb-3">
+                                                <i class="fas fa-medical-kit me-2"></i>
+                                                {{ service.service.name_es if service.service else 'Servicio no disponible' }}
+                                            </h6>
+                                            
+                                            <!-- Médico que atendió este servicio -->
+                                            {% if service.session_user %}
+                                            <div class="alert alert-light mb-3">
+                                                <h6 class="alert-heading mb-1">
+                                                    <i class="fas fa-user-md me-1"></i>Médico que atendió
+                                                </h6>
+                                                <p class="mb-0">
+                                                    <strong>{{ service.session_user.first_name }} {{ service.session_user.last_name }}</strong>
+                                                </p>
+                                            </div>
+                                            {% endif %}
+                                            
+                                            <!-- Diagnóstico del servicio -->
+                                            {% if service.diagnosis %}
+                                            <div class="alert alert-warning mb-3">
+                                                <h6 class="alert-heading mb-2">
+                                                    <i class="fas fa-clipboard-list me-1"></i>Diagnóstico
+                                                </h6>
+                                                <p class="mb-0">{{ service.diagnosis }}</p>
+                                            </div>
+                                            {% endif %}
+                                            
+                                            <!-- Observaciones del servicio -->
+                                            {% if service.observations %}
+                                            <div class="alert alert-info mb-3">
+                                                <h6 class="alert-heading mb-2">
+                                                    <i class="fas fa-sticky-note me-1"></i>Observaciones
+                                                </h6>
+                                                <p class="mb-0">{{ service.observations }}</p>
+                                            </div>
+                                            {% endif %}
+                                            
+                                            <!-- Estado del servicio -->
+                                            <div class="d-flex justify-content-between align-items-center">
+                                                <small class="text-muted">
+                                                    <i class="fas fa-info-circle me-1"></i>
+                                                    Estado: {{ service.get_status_display() }}
+                                                </small>
+                                                <small class="text-muted">
+                                                    <i class="fas fa-hashtag me-1"></i>
+                                                    Cantidad: {{ service.quantity }}
+                                                </small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <!-- Información de la Atención -->
+                        <div class="card border-secondary mb-4">
+                            <div class="card-body">
+                                <h5 class="text-secondary mb-3">
+                                    <i class="fas fa-info-circle me-2"></i>Información de la Atención
+                                </h5>
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <p><strong>Tipo de Atención:</strong> {{ current_attention.attention_type or 'No especificado' }}</p>
+                                        <p><strong>Ubicación:</strong> {{ current_attention.location_name or 'No especificada' }}</p>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <p><strong>Duración:</strong> {{ current_attention.duration_minutes or 'No especificada' }} minutos</p>
+                                        <p><strong>Estado:</strong> {{ current_attention.status|title }}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navegación tipo Libro -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <!-- Botón Anterior -->
+                        <div>
+                            {% if has_prev %}
+                            <a href="{{ url_for('patients.medical_history', patient_id=patient.id, attention_index=attention_index-1) }}" 
+                               class="btn btn-outline-primary btn-lg">
+                                <i class="fas fa-chevron-left me-2"></i>Anterior
+                            </a>
+                            {% else %}
+                            <button class="btn btn-outline-secondary btn-lg" disabled>
+                                <i class="fas fa-chevron-left me-2"></i>Anterior
+                            </button>
+                            {% endif %}
+                        </div>
+
+                        <!-- Información de navegación -->
+                        <div class="text-center">
+                            <h6 class="mb-1">Navegación</h6>
+                            <p class="text-muted mb-0">
+                                Atención {{ attention_index + 1 }} de {{ total_attentions }}
+                            </p>
+                            {% if current_attention.start_datetime %}
+                            <small class="text-muted">
+                                {{ current_attention.start_datetime.strftime('%d/%m/%Y') }}
+                            </small>
+                            {% endif %}
+                        </div>
+
+                        <!-- Botón Siguiente -->
+                        <div>
+                            {% if has_next %}
+                            <a href="{{ url_for('patients.medical_history', patient_id=patient.id, attention_index=attention_index+1) }}" 
+                               class="btn btn-outline-primary btn-lg">
+                                Siguiente<i class="fas fa-chevron-right ms-2"></i>
+                            </a>
+                            {% else %}
+                            <button class="btn btn-outline-secondary btn-lg" disabled>
+                                Siguiente<i class="fas fa-chevron-right ms-2"></i>
+                            </button>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Barra de progreso -->
+                    <div class="mt-3">
+                        <div class="progress" style="height: 8px;">
+                            <div class="progress-bar bg-primary" 
+                                 role="progressbar" 
+                                 style="width: {{ ((attention_index + 1) / total_attentions * 100)|round(1) }}%"
+                                 aria-valuenow="{{ attention_index + 1 }}" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="{{ total_attentions }}">
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between mt-1">
+                            <small class="text-muted">Atención más reciente</small>
+                            <small class="text-muted">Atenciones anteriores</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% else %}
+    <!-- Sin atenciones médicas -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <div class="text-center py-5">
+                        <i class="fas fa-book-medical fa-3x text-muted mb-3"></i>
+                        <h5 class="text-muted">No hay atenciones médicas registradas</h5>
+                        <p class="text-muted">Este paciente aún no tiene atenciones médicas en el sistema</p>
+                        <a href="{{ url_for('medical_attention.new', patient_id=patient.id) }}" class="btn btn-primary">
+                            <i class="fas fa-plus me-2"></i>Crear Primera Atención
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<style>
+.attention-content {
+    min-height: 500px;
+}
+
+.card-title {
+    color: #007bff;
+}
+
+.alert {
+    border-radius: 8px;
+}
+
+.bg-light {
+    background-color: #f8f9fa !important;
+}
+
+.progress {
+    border-radius: 10px;
+}
+
+.progress-bar {
+    border-radius: 10px;
+}
+
+.btn-lg {
+    padding: 0.75rem 1.5rem;
+    font-size: 1.1rem;
+}
+
+.card {
+    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+    border-radius: 0.5rem;
+}
+
+.card:hover {
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+    transition: box-shadow 0.15s ease-in-out;
+}
+</style>
+{% endblock %}

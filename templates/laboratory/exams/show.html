@@ -1,0 +1,319 @@
+{% extends "base.html" %}
+
+{% block title %}{{ exam.name_es }} - GUESTMEDICAL{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Estilos para las acciones rápidas responsivas */
+    .quick-actions .btn {
+        font-size: 0.875rem;
+        padding: 0.5rem 0.75rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    
+    /* En pantallas muy pequeñas, hacer los botones más compactos */
+    @media (max-width: 576px) {
+        .quick-actions .btn {
+            font-size: 0.75rem;
+            padding: 0.375rem 0.5rem;
+        }
+        
+        .quick-actions .btn i {
+            display: none;
+        }
+    }
+    
+    /* En pantallas medianas, mostrar iconos pero texto más pequeño */
+    @media (max-width: 768px) {
+        .quick-actions .btn {
+            font-size: 0.8rem;
+        }
+    }
+    
+    /* Asegurar que el header se vea bien en móviles */
+    @media (max-width: 576px) {
+        .exam-header h1 {
+            font-size: 1.25rem;
+        }
+        
+        .exam-header .badge {
+            font-size: 0.7rem;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3 exam-header">
+            <div>
+                <h1 class="h3 mb-0">
+                    <i class="fas fa-microscope me-2 text-dark"></i>{{ exam.name_es }}
+                </h1>
+                <p class="text-muted mb-0">
+                    <span class="badge bg-primary">{{ exam.exam_code }}</span>
+                    {% if exam.is_active %}
+                    <span class="badge bg-success ms-2">Activo</span>
+                    {% else %}
+                    <span class="badge bg-secondary ms-2">Inactivo</span>
+                    {% endif %}
+                </p>
+            </div>
+            <div>
+                <a href="{{ url_for('laboratory.exams_index') }}" class="btn btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-2"></i>Volver
+                </a>
+            </div>
+        </div>
+        
+        <!-- Acciones Rápidas -->
+        <div class="row g-2 quick-actions">
+            <div class="col-6 col-md-6">
+                <a href="{{ url_for('laboratory.edit_exam', id=exam.id) }}" class="btn btn-warning w-100">
+                    <i class="fas fa-edit me-2"></i>Editar
+                </a>
+            </div>
+            <div class="col-6 col-md-6">
+                <button type="button" class="btn btn-primary w-100" onclick="showProviderPrices({{ exam.id }})">
+                    <i class="fas fa-list me-2"></i>Ver Precios
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Información Principal -->
+        <div class="col-lg-8">
+            <!-- Información Básica -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información Básica
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>Código del Examen:</strong> {{ exam.exam_code }}</p>
+                            <p><strong>Nombre en Español:</strong> {{ exam.name_es or 'No especificado' }}</p>
+                            <p><strong>Nombre en Inglés:</strong> {{ exam.name_en or 'No especificado' }}</p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Categoría:</strong> {{ exam.category or 'No especificada' }}</p>
+                            <p><strong>Subcategoría:</strong> {{ exam.subcategory or 'No especificada' }}</p>
+                            <p><strong>Estado:</strong> 
+                                {% if exam.is_active %}
+                                    <span class="badge bg-success">Activo</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Inactivo</span>
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Descripción -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-align-left me-2"></i>Descripción
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>Descripción en Español:</strong></p>
+                            <p class="text-muted">{{ exam.description_es or 'No hay descripción disponible' }}</p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Descripción en Inglés:</strong></p>
+                            <p class="text-muted">{{ exam.description_en or 'No hay descripción disponible' }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+
+            <!-- Instrucciones Especiales -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-clipboard-list me-2"></i>Instrucciones y Preparación
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>¿Requiere Ayuno?</strong> 
+                                {% if exam.fasting_required %}
+                                    <span class="badge bg-warning">Sí</span>
+                                {% else %}
+                                    <span class="badge bg-success">No</span>
+                                {% endif %}
+                            </p>
+                            <p><strong>Código Metropolylab:</strong> {{ exam.metropolylab_code or 'No especificado' }}</p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Instrucciones Especiales:</strong></p>
+                            <p class="text-muted">{{ exam.special_instructions or 'No hay instrucciones especiales' }}</p>
+                        </div>
+                        <div class="col-12">
+                            <p><strong>Notas de Preparación:</strong></p>
+                            <p class="text-muted">{{ exam.preparation_notes or 'No hay notas de preparación' }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Panel Lateral -->
+        <div class="col-lg-4">
+            <!-- Información del Sistema -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="fas fa-info me-2"></i>Información del Sistema
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <p><strong>ID del Examen:</strong> {{ exam.id }}</p>
+                    <p><strong>Fecha de Creación:</strong> {{ exam.created_at.strftime('%d/%m/%Y %H:%M') if exam.created_at else 'No disponible' }}</p>
+                    <p><strong>Última Actualización:</strong> {{ exam.updated_at.strftime('%d/%m/%Y %H:%M') if exam.updated_at else 'No disponible' }}</p>
+                </div>
+            </div>
+
+            <!-- Precios -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="fas fa-dollar-sign me-2"></i>Precios
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <p><strong>Precio Base:</strong> ${{ "%.2f"|format(exam.base_price) if exam.base_price else 'No especificado' }}</p>
+                    <p><strong>Precio Urgente:</strong> ${{ "%.2f"|format(exam.urgent_price) if exam.urgent_price else 'No especificado' }}</p>
+                    <p><strong>Precio Seguro:</strong> ${{ "%.2f"|format(exam.insurance_price) if exam.insurance_price else 'No especificado' }}</p>
+                </div>
+            </div>
+
+            <!-- Tiempos de Entrega -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="fas fa-clock me-2"></i>Tiempos de Entrega
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <p><strong>Tiempo Normal:</strong> {{ exam.delivery_time_hours or 'No especificado' }} horas</p>
+                    <p><strong>Tiempo Urgente:</strong> {{ exam.urgent_delivery_hours or 'No especificado' }} horas</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Precios de Proveedores -->
+<div class="modal fade" id="providerPricesModal" tabindex="-1" aria-labelledby="providerPricesModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="providerPricesModalLabel">
+                    <i class="fas fa-list"></i> Precios de Proveedores
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="providerPricesContent">
+                <!-- Contenido cargado dinámicamente -->
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function showProviderPrices(examId) {
+    $('#providerPricesModal').modal('show');
+    $('#providerPricesContent').html(`
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="sr-only">Cargando...</span>
+            </div>
+            <p class="mt-2">Cargando precios de proveedores...</p>
+        </div>
+    `);
+    
+    $.get(`/laboratory/api/exams/${examId}/providers`, function(data) {
+        if (data.success) {
+            let html = `
+                <h6 class="mb-3">${data.exam.name_es}</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Proveedor</th>
+                                <th>Precio Costo</th>
+                                <th>Precio Urgente</th>
+                                <th>Precio Seguro</th>
+                                <th>Tiempo Entrega</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+            
+            if (data.providers && data.providers.length > 0) {
+                data.providers.forEach(function(provider) {
+                    html += `
+                        <tr>
+                            <td>${provider.name_es}</td>
+                            <td>$${provider.cost_price || 'N/A'}</td>
+                            <td>$${provider.urgent_cost_price || 'N/A'}</td>
+                            <td>N/A</td>
+                            <td>${provider.delivery_time_hours || 'N/A'} hrs</td>
+                        </tr>
+                    `;
+                });
+            } else {
+                html += `
+                    <tr>
+                        <td colspan="5" class="text-center text-muted">
+                            No hay precios de proveedores configurados para este examen
+                        </td>
+                    </tr>
+                `;
+            }
+            
+            html += `
+                        </tbody>
+                    </table>
+                </div>
+            `;
+            
+            $('#providerPricesContent').html(html);
+        } else {
+            $('#providerPricesContent').html(`
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    No se pudieron cargar los precios de proveedores
+                </div>
+            `);
+        }
+    }).fail(function() {
+        $('#providerPricesContent').html(`
+            <div class="alert alert-danger">
+                <i class="fas fa-exclamation-triangle"></i>
+                Error al cargar los precios de proveedores
+            </div>
+        `);
+    });
+}
+</script>
+{% endblock %}

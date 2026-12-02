@@ -1,0 +1,415 @@
+{% extends "base.html" %}
+
+{% block title %}Editar {{ patient.first_name }} {{ patient.last_name }} - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-edit me-2"></i>Editar Paciente
+            </h1>
+            <p class="text-muted mb-0">{{ patient.first_name }} {{ patient.last_name }} - {{ patient.patient_code }}</p>
+        </div>
+        <div>
+            <a href="{{ url_for('patients.show', patient_id=patient.id) }}" class="btn btn-outline-secondary me-2">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+            <button type="submit" form="editForm" class="btn btn-primary">
+                <i class="fas fa-save me-2"></i>Guardar Cambios
+            </button>
+        </div>
+    </div>
+
+    <!-- Formulario -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <form id="editForm" method="POST" class="needs-validation" novalidate>
+                        <!-- Información Personal -->
+                        <h5 class="card-title mb-3">
+                            <i class="fas fa-user me-2"></i>Información Personal
+                        </h5>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="identification" class="form-label">Cédula/Pasaporte *</label>
+                                <input type="text" class="form-control" id="identification" name="identification" value="{{ patient.identification or '' }}" required>
+                                <div class="invalid-feedback">Por favor ingresa la cédula o pasaporte.</div>
+                                <div id="identification-feedback" class="mt-1"></div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="first_name" class="form-label">Nombre *</label>
+                                <input type="text" class="form-control" id="first_name" name="first_name" value="{{ patient.first_name }}" required>
+                                <div class="invalid-feedback">Por favor ingresa el nombre.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="last_name" class="form-label">Apellido *</label>
+                                <input type="text" class="form-control" id="last_name" name="last_name" value="{{ patient.last_name }}" required>
+                                <div class="invalid-feedback">Por favor ingresa el apellido.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="gender" class="form-label">Género *</label>
+                                <select class="form-select" id="gender" name="gender" required>
+                                    <option value="">Seleccionar...</option>
+                                    <option value="M" {% if patient.gender == 'M' %}selected{% endif %}>Masculino</option>
+                                    <option value="F" {% if patient.gender == 'F' %}selected{% endif %}>Femenino</option>
+                                    <option value="O" {% if patient.gender == 'O' %}selected{% endif %}>Otro</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona el género.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="date_of_birth" class="form-label">Fecha de Nacimiento *</label>
+                                <input type="date" class="form-control" id="date_of_birth" name="date_of_birth" value="{{ patient.date_of_birth|date('%Y-%m-%d') if patient.date_of_birth else '' }}" required>
+                                <div class="invalid-feedback">Por favor ingresa la fecha de nacimiento.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="age_display" class="form-label">Edad</label>
+                                <input type="text" class="form-control" id="age_display" readonly value="{{ patient.age if patient.date_of_birth else '' }}">
+                            </div>
+                        </div>
+
+                        <!-- Información de Contacto -->
+                        <h5 class="card-title mb-3">
+                            <i class="fas fa-phone me-2"></i>Información de Contacto
+                        </h5>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="email" class="form-label">Email *</label>
+                                <input type="email" class="form-control" id="email" name="email" value="{{ patient.email or '' }}" required>
+                                <div class="invalid-feedback">Por favor ingresa un email válido.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="phone" class="form-label">Teléfono *</label>
+                                <input type="tel" class="form-control" id="phone" name="phone" value="{{ patient.phone }}" required>
+                                <div class="invalid-feedback">Por favor ingresa el teléfono.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="marital_status" class="form-label">Estado Civil</label>
+                                <select class="form-select" id="marital_status" name="marital_status">
+                                    <option value="">Seleccionar...</option>
+                                    <option value="single" {% if patient.marital_status and patient.marital_status.lower() == 'single' %}selected{% endif %}>Soltero/a</option>
+                                    <option value="married" {% if patient.marital_status and patient.marital_status.lower() == 'married' %}selected{% endif %}>Casado/a</option>
+                                    <option value="divorced" {% if patient.marital_status and patient.marital_status.lower() == 'divorced' %}selected{% endif %}>Divorciado/a</option>
+                                    <option value="widowed" {% if patient.marital_status and patient.marital_status.lower() == 'widowed' %}selected{% endif %}>Viudo/a</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Información de Contacto de Emergencia -->
+                        <h5 class="card-title mb-3">
+                            <i class="fas fa-exclamation-triangle me-2"></i>Información de Contacto de Emergencia
+                        </h5>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="emergency_contact_name" class="form-label">Nombre del Contacto *</label>
+                                <input type="text" class="form-control" id="emergency_contact_name" name="emergency_contact_name" value="{{ patient.emergency_contact_name or '' }}" required>
+                                <div class="invalid-feedback">Por favor ingresa el nombre del contacto de emergencia.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="emergency_contact_lastname" class="form-label">Apellido del Contacto *</label>
+                                <input type="text" class="form-control" id="emergency_contact_lastname" name="emergency_contact_lastname" value="{{ patient.emergency_contact_lastname or '' }}" required>
+                                <div class="invalid-feedback">Por favor ingresa el apellido del contacto de emergencia.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="emergency_contact_phone" class="form-label">Teléfono del Contacto *</label>
+                                <input type="tel" class="form-control" id="emergency_contact_phone" name="emergency_contact_phone" value="{{ patient.emergency_contact_phone or '' }}" required>
+                                <div class="invalid-feedback">Por favor ingresa el teléfono del contacto de emergencia.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="emergency_contact_relationship" class="form-label">Parentesco *</label>
+                                <select class="form-select" id="emergency_contact_relationship" name="emergency_contact_relationship" required>
+                                    <option value="">Seleccionar...</option>
+                                    <option value="hijo" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'hijo' %}selected{% endif %}>Hijo</option>
+                                    <option value="hija" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'hija' %}selected{% endif %}>Hija</option>
+                                    <option value="padre" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'padre' %}selected{% endif %}>Padre</option>
+                                    <option value="madre" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'madre' %}selected{% endif %}>Madre</option>
+                                    <option value="hermano" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'hermano' %}selected{% endif %}>Hermano</option>
+                                    <option value="hermana" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'hermana' %}selected{% endif %}>Hermana</option>
+                                    <option value="esposo" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'esposo' %}selected{% endif %}>Esposo</option>
+                                    <option value="esposa" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'esposa' %}selected{% endif %}>Esposa</option>
+                                    <option value="abuelo" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'abuelo' %}selected{% endif %}>Abuelo</option>
+                                    <option value="abuela" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'abuela' %}selected{% endif %}>Abuela</option>
+                                    <option value="tio" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'tio' %}selected{% endif %}>Tío</option>
+                                    <option value="tia" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'tia' %}selected{% endif %}>Tía</option>
+                                    <option value="primo" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'primo' %}selected{% endif %}>Primo</option>
+                                    <option value="prima" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'prima' %}selected{% endif %}>Prima</option>
+                                    <option value="amigo" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'amigo' %}selected{% endif %}>Amigo</option>
+                                    <option value="amiga" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'amiga' %}selected{% endif %}>Amiga</option>
+                                    <option value="otro" {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'otro' %}selected{% endif %}>Otro</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona el parentesco.</div>
+                            </div>
+                            <div class="col-md-6" id="other_relationship_div" style="display: {% if patient.emergency_contact_relationship and patient.emergency_contact_relationship.lower() == 'otro' %}block{% else %}none{% endif %};">
+                                <label for="other_relationship" class="form-label">Especificar Parentesco</label>
+                                <input type="text" class="form-control" id="other_relationship" name="other_relationship" value="{{ patient.other_relationship or '' }}" placeholder="Especifica el tipo de parentesco">
+                            </div>
+                        </div>
+
+                        <!-- Dirección -->
+                        <h5 class="card-title mb-3">
+                            <i class="fas fa-map-marker-alt me-2"></i>Dirección
+                        </h5>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <label for="address" class="form-label">Dirección</label>
+                                <input type="text" class="form-control" id="address" name="address" value="{{ patient.address or '' }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="city" class="form-label">Ciudad</label>
+                                <input type="text" class="form-control" id="city" name="city" value="{{ patient.city or '' }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="state" class="form-label">Estado/Provincia</label>
+                                <input type="text" class="form-control" id="state" name="state" value="{{ patient.state or '' }}">
+                            </div>
+                        </div>
+
+                        <!-- Información Médica -->
+                        <h5 class="card-title mb-3">
+                            <i class="fas fa-heartbeat me-2"></i>Información Médica
+                        </h5>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="blood_type" class="form-label">Tipo de Sangre</label>
+                                <select class="form-select" id="blood_type" name="blood_type">
+                                    <option value="">Seleccionar...</option>
+                                    <option value="A+" {% if patient.blood_type == 'A+' %}selected{% endif %}>A+</option>
+                                    <option value="A-" {% if patient.blood_type == 'A-' %}selected{% endif %}>A-</option>
+                                    <option value="B+" {% if patient.blood_type == 'B+' %}selected{% endif %}>B+</option>
+                                    <option value="B-" {% if patient.blood_type == 'B-' %}selected{% endif %}>B-</option>
+                                    <option value="AB+" {% if patient.blood_type == 'AB+' %}selected{% endif %}>AB+</option>
+                                    <option value="AB-" {% if patient.blood_type == 'AB-' %}selected{% endif %}>AB-</option>
+                                    <option value="O+" {% if patient.blood_type == 'O+' %}selected{% endif %}>O+</option>
+                                    <option value="O-" {% if patient.blood_type == 'O-' %}selected{% endif %}>O-</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="occupation" class="form-label">Ocupación</label>
+                                <input type="text" class="form-control" id="occupation" name="occupation" value="{{ patient.occupation or '' }}">
+                            </div>
+                            <div class="col-12">
+                                <label for="allergies" class="form-label">Alergias</label>
+                                <textarea class="form-control" id="allergies" name="allergies" rows="2" placeholder="Lista de alergias conocidas...">{{ patient.allergies or '' }}</textarea>
+                            </div>
+                            <div class="col-12">
+                                <label for="chronic_conditions" class="form-label">Condiciones Crónicas</label>
+                                <textarea class="form-control" id="chronic_conditions" name="chronic_conditions" rows="2" placeholder="Condiciones médicas crónicas...">{{ patient.chronic_conditions or '' }}</textarea>
+                            </div>
+                            <div class="col-12">
+                                <label for="current_medications" class="form-label">Medicamentos Actuales</label>
+                                <textarea class="form-control" id="current_medications" name="current_medications" rows="2" placeholder="Medicamentos que está tomando actualmente...">{{ patient.current_medications or '' }}</textarea>
+                            </div>
+                        </div>
+
+                        <!-- Información de Seguro -->
+                        <h5 class="card-title mb-3">
+                            <i class="fas fa-shield-alt me-2"></i>Información de Seguro
+                        </h5>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="insurance_provider" class="form-label">Proveedor de Seguro</label>
+                                <input type="text" class="form-control" id="insurance_provider" name="insurance_provider" value="{{ patient.insurance_provider or '' }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="insurance_number" class="form-label">Número de Seguro</label>
+                                <input type="text" class="form-control" id="insurance_number" name="insurance_number" value="{{ patient.insurance_number or '' }}">
+                            </div>
+                        </div>
+
+                        <!-- Información de Facturación -->
+                        <h5 class="card-title mb-3">
+                            <i class="fas fa-file-invoice-dollar me-2"></i>Información de Facturación
+                        </h5>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="same_as_patient" name="same_as_patient" {% if not patient.billing_name %}checked{% endif %}>
+                                    <label class="form-check-label" for="same_as_patient">
+                                        <strong>Facturar a los mismos datos del paciente</strong>
+                                    </label>
+                                </div>
+                                <small class="text-muted">Si está marcado, se usarán los datos del paciente para la facturación</small>
+                            </div>
+                        </div>
+                        
+                        <div id="billing_fields" style="display: {% if patient.billing_name %}block{% else %}none{% endif %};">
+                            <div class="row g-3 mb-4">
+                                <div class="col-md-6">
+                                    <label for="billing_name" class="form-label">Nombre de Facturación</label>
+                                    <input type="text" class="form-control" id="billing_name" name="billing_name" value="{{ patient.billing_name or '' }}" placeholder="Nombre para facturación">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="billing_lastname" class="form-label">Apellido de Facturación</label>
+                                    <input type="text" class="form-control" id="billing_lastname" name="billing_lastname" value="{{ patient.billing_lastname or '' }}" placeholder="Apellido para facturación">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="billing_identification" class="form-label">Cédula/RUC</label>
+                                    <input type="text" class="form-control" id="billing_identification" name="billing_identification" value="{{ patient.billing_identification or '' }}" placeholder="Cédula o RUC para facturación">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="billing_phone" class="form-label">Teléfono de Facturación</label>
+                                    <input type="tel" class="form-control" id="billing_phone" name="billing_phone" value="{{ patient.billing_phone or '' }}" placeholder="Teléfono para facturación">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="billing_email" class="form-label">Correo Electrónico</label>
+                                    <input type="email" class="form-control" id="billing_email" name="billing_email" value="{{ patient.billing_email or '' }}" placeholder="Email para facturación">
+                                </div>
+                                <div class="col-12">
+                                    <label for="billing_address" class="form-label">Dirección de Facturación</label>
+                                    <input type="text" class="form-control" id="billing_address" name="billing_address" value="{{ patient.billing_address or '' }}" placeholder="Dirección completa para facturación">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Estado del Paciente -->
+                        <h5 class="card-title mb-3">
+                            <i class="fas fa-toggle-on me-2"></i>Estado del Paciente
+                        </h5>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="is_active" name="is_active" {% if patient.is_active %}checked{% endif %}>
+                                    <label class="form-check-label" for="is_active">
+                                        Paciente Activo
+                                    </label>
+                                </div>
+                                <small class="text-muted">Los pacientes inactivos no pueden recibir atención médica</small>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="status" class="form-label">Estado</label>
+                                <select class="form-select" id="status" name="status">
+                                    <option value="active" {% if patient.status == 'active' %}selected{% endif %}>Activo</option>
+                                    <option value="inactive" {% if patient.status == 'inactive' %}selected{% endif %}>Inactivo</option>
+                                    <option value="deceased" {% if patient.status == 'deceased' %}selected{% endif %}>Fallecido</option>
+                                    <option value="transferred" {% if patient.status == 'transferred' %}selected{% endif %}>Transferido</option>
+                                </select>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Validación del formulario
+(function() {
+    'use strict';
+    window.addEventListener('load', function() {
+        var forms = document.getElementsByClassName('needs-validation');
+        var validation = Array.prototype.filter.call(forms, function(form) {
+            form.addEventListener('submit', function(event) {
+                if (form.checkValidity() === false) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                form.classList.add('was-validated');
+            }, false);
+        });
+    }, false);
+})();
+
+// Cálculo automático de edad
+document.getElementById('date_of_birth').addEventListener('change', function() {
+    calculateAge(this.value);
+});
+
+function calculateAge(birthDate) {
+    if (!birthDate) {
+        document.getElementById('age_display').value = '';
+        return;
+    }
+    
+    const today = new Date();
+    const birth = new Date(birthDate);
+    
+    let years = today.getFullYear() - birth.getFullYear();
+    let months = today.getMonth() - birth.getMonth();
+    
+    if (months < 0 || (months === 0 && today.getDate() < birth.getDate())) {
+        years--;
+        months += 12;
+    }
+    
+    let ageText = '';
+    if (years > 0) {
+        ageText += years + ' año' + (years !== 1 ? 's' : '');
+    }
+    if (months > 0) {
+        if (ageText) ageText += ' y ';
+        ageText += months + ' mes' + (months !== 1 ? 'es' : '');
+    }
+    
+    document.getElementById('age_display').value = ageText || 'Menos de 1 mes';
+}
+
+// Inicialización cuando el DOM esté listo
+document.addEventListener('DOMContentLoaded', function() {
+    // Manejo del campo "otro" parentesco
+    const emergencyContactRelationship = document.getElementById('emergency_contact_relationship');
+    if (emergencyContactRelationship) {
+        emergencyContactRelationship.addEventListener('change', function() {
+            const otherDiv = document.getElementById('other_relationship_div');
+            const otherInput = document.getElementById('other_relationship');
+            
+            if (this.value === 'otro') {
+                otherDiv.style.display = 'block';
+                otherInput.required = true;
+            } else {
+                otherDiv.style.display = 'none';
+                otherInput.required = false;
+                otherInput.value = '';
+            }
+        });
+    }
+
+    // Manejo del checkbox de facturación
+    const sameAsPatient = document.getElementById('same_as_patient');
+    if (sameAsPatient) {
+        sameAsPatient.addEventListener('change', function() {
+            const billingFields = document.getElementById('billing_fields');
+            const billingInputs = billingFields.querySelectorAll('input');
+            
+            if (this.checked) {
+                billingFields.style.display = 'none';
+                billingInputs.forEach(input => {
+                    input.required = false;
+                });
+            } else {
+                billingFields.style.display = 'block';
+                billingInputs.forEach(input => {
+                    if (input.name !== 'billing_address') { // Solo hacer requeridos los campos principales
+                        input.required = true;
+                    }
+                });
+            }
+        });
+    }
+
+    // Cálculo automático de edad al cambiar la fecha
+    const dateInput = document.getElementById('date_of_birth');
+    
+    // Calcular edad al cargar la página si ya existe fecha de nacimiento
+    if (dateInput && dateInput.value) {
+        calculateAge(dateInput.value);
+    }
+    
+    if (dateInput) {
+        dateInput.addEventListener('change', function() {
+            calculateAge(this.value);
+        });
+    }
+});
+</script>
+{% endblock %}

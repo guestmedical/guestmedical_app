@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+
+{% block title %}Nuevo Ítem Médico - Inventario{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-plus me-2"></i>Nuevo Ítem Médico
+            </h1>
+            <p class="text-muted">Registrar nuevo medicamento, equipo o suministro médico</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('inventory.items') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-8">
+            <!-- Formulario Principal -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información del Ítem
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST" class="needs-validation" novalidate id="itemForm">
+                        <!-- Información Básica -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="category" class="form-label">Categoría *</label>
+                                <select class="form-select" id="category" name="category" required>
+                                    <option value="">Seleccionar categoría...</option>
+                                    {% for category in categories %}
+                                    <option value="{{ category.id }}" data-acronym="{{ category.code }}">
+                                        {{ category.name }} ({{ category.code }})
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona una categoría.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="item_code" class="form-label">Código del Ítem *</label>
+                                <input type="text" class="form-control" id="item_code" name="item_code" required readonly>
+                                <div class="invalid-feedback">El código se genera automáticamente al guardar.</div>
+                                <small class="form-text text-muted">Se genera automáticamente al enviar el formulario</small>
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="name" class="form-label">Nombre del Ítem *</label>
+                                <input type="text" class="form-control" id="name" name="name" required>
+                                <div class="invalid-feedback">Por favor ingresa el nombre del ítem.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="subcategory" class="form-label">Subcategoría</label>
+                                <input type="text" class="form-control" id="subcategory" name="subcategory" placeholder="Ej: Antibióticos, Analgésicos...">
+                            </div>
+                        </div>
+
+                        <!-- Descripción -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <label for="description" class="form-label">Descripción</label>
+                                <textarea class="form-control" id="description" name="description" rows="3" placeholder="Descripción detallada del ítem..."></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Información de Stock -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="minimum_stock" class="form-label">Stock Mínimo *</label>
+                                <input type="number" class="form-control" id="minimum_stock" name="minimum_stock" min="0" required>
+                                <div class="invalid-feedback">Por favor ingresa el stock mínimo.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="maximum_stock" class="form-label">Stock Máximo</label>
+                                <input type="number" class="form-control" id="maximum_stock" name="maximum_stock" min="0" placeholder="Opcional">
+                            </div>
+                        </div>
+
+                        <!-- Unidades y Precio -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="unit_measure" class="form-label">Unidad de Medida *</label>
+                                <select class="form-select" id="unit_measure" name="unit_measure" required>
+                                    <option value="">Seleccionar unidad...</option>
+                                    <option value="unidades">Unidades</option>
+                                    <option value="cajas">Cajas</option>
+                                    <option value="frascos">Frascos</option>
+                                    <option value="ampollas">Ampollas</option>
+                                    <option value="comprimidos">Comprimidos</option>
+                                    <option value="ml">Mililitros (ml)</option>
+                                    <option value="mg">Miligramos (mg)</option>
+                                    <option value="g">Gramos (g)</option>
+                                    <option value="kg">Kilogramos (kg)</option>
+                                    <option value="l">Litros (L)</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona una unidad de medida.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="sale_price" class="form-label">Precio de Venta</label>
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+                                    <input type="number" class="form-control" id="sale_price" name="sale_price" min="0" step="0.01" placeholder="0.00">
+                                </div>
+                                <small class="form-text text-muted">Precio al que se vende al paciente</small>
+                            </div>
+                        </div>
+                        <!-- Alejandro Duque 16-11-2026 para que pueda calcularse desde el sistema  -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="purchase_price" class="form-label">Precio de Compra</label>
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+                                    <input type="number" class="form-control" id="purchase_price" name="purchase_price" min="0" step="0.01" placeholder="0.00">
+                                </div>
+                                <small class="form-text text-muted">Precio al que se adquiere del proveedor</small>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="profit_margin" class="form-label">Margen de Ganancia (%)</label>
+                                <input type="number" class="form-control" id="profit_margin" name="profit_margin" min="0" max="100" step="0.01" placeholder="0.00">
+                                <small class="form-text text-muted">Porcentaje de ganancia sobre el precio de compra</small>
+                            </div>
+                        </div>
+                        <!-- Alejandro Duque 16-11-2026 para que pueda calcularse desde el sistema  -->
+
+                        <!-- Información de Ubicación -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="location" class="form-label">Ubicación en Bodega</label>
+                                <input type="text" class="form-control" id="location" name="location" placeholder="Ej: Estante A, Nivel 2, Caja 3">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="status" class="form-label">Estado *</label>
+                                <select class="form-select" id="status" name="status" required>
+                                    <option value="">Seleccionar estado...</option>
+                                    <option value="En proceso de compra">En proceso de compra</option>
+                                    <option value="Agotado">Agotado</option>
+                                    <option value="En proceso de entrega">En proceso de entrega</option>
+                                    <option value="descontinuado">Descontinuado</option>
+                                    <option value="abastecido">Abastecido</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona el estado.</div>
+                            </div>
+                        </div>
+
+                        <!-- Requiere Prescripción -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="requires_prescription" name="requires_prescription">
+                                    <label class="form-check-label" for="requires_prescription">
+                                        <i class="fas fa-prescription-bottle-alt me-2"></i>Requiere Prescripción Médica
+                                    </label>
+                                </div>
+                                <small class="form-text text-muted">Marcar si este medicamento requiere prescripción médica para su dispensación</small>
+                            </div>
+                        </div>
+
+                        <!-- Notas Adicionales -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <label for="notes" class="form-label">Notas Adicionales</label>
+                                <textarea class="form-control" id="notes" name="notes" rows="3" placeholder="Notas, observaciones o instrucciones especiales..."></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Botones -->
+                        <div class="d-flex justify-content-end gap-2">
+                            <a href="{{ url_for('inventory.items') }}" class="btn btn-secondary">Cancelar</a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save me-2"></i>Guardar Ítem
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sidebar con Información -->
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información Importante
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info">
+                        <h6 class="alert-heading">Campos Obligatorios</h6>
+                        <p class="mb-0">Los campos marcados con * son obligatorios para el registro del ítem.</p>
+                    </div>
+                    
+                    <div class="alert alert-warning">
+                        <h6 class="alert-heading">Stock Mínimo y Máximo</h6>
+                        <p class="mb-0">Configura los límites de stock para recibir alertas cuando el inventario esté bajo o alto.</p>
+                    </div>
+                    
+                    <div class="alert alert-success">
+                        <h6 class="alert-heading">Código Único</h6>
+                        <p class="mb-0">El código del ítem se genera automáticamente basado en la categoría seleccionada.</p>
+                    </div>
+                    
+                    <div class="alert alert-info">
+                        <h6 class="alert-heading">Estados del Ítem</h6>
+                        <p class="mb-0">Los estados permiten controlar el ciclo de vida del producto desde la compra hasta el abastecimiento.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Validación del formulario y generación automática de código
+(function() {
+    'use strict';
+    window.addEventListener('load', function() {
+        var forms = document.getElementsByClassName('needs-validation');
+        var validation = Array.prototype.filter.call(forms, function(form) {
+            form.addEventListener('submit', function(event) {
+                // Generar código automático antes de enviar
+                if (generateCodeBeforeSubmit()) {
+                    if (form.checkValidity() === false) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }
+                    form.classList.add('was-validated');
+                } else {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+            }, false);
+        });
+    }, false);
+})();
+
+// Función para generar código antes de enviar el formulario
+function generateCodeBeforeSubmit() {
+    const categorySelect = document.getElementById('category');
+    const itemCodeInput = document.getElementById('item_code');
+    
+    // Verificar que se haya seleccionado una categoría
+    if (!categorySelect.value) {
+        alert('Por favor selecciona una categoría antes de continuar.');
+        categorySelect.focus();
+        return false;
+    }
+    
+    const selectedOption = categorySelect.options[categorySelect.selectedIndex];
+    const acronym = selectedOption.getAttribute('data-acronym');
+    
+    if (!acronym) {
+        alert('Error: No se pudo obtener la sigla de la categoría.');
+        return false;
+    }
+    
+    // Generar código automático
+    return generateNextCodeSync(acronym);
+}
+
+// Función síncrona para generar código (más simple)
+function generateNextCodeSync(acronym) {
+    const itemCodeInput = document.getElementById('item_code');
+    
+    // Generar código básico basado en la sigla
+    // Esto se puede mejorar después, pero por ahora es funcional
+    const timestamp = new Date().getTime().toString().slice(-4);
+    const randomNum = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
+    const generatedCode = `${acronym}_${timestamp}${randomNum}`;
+    
+    itemCodeInput.value = generatedCode;
+    return true;
+}
+
+// Validar stock mínimo vs máximo
+document.getElementById('minimum_stock').addEventListener('blur', function() {
+    const maxStock = document.getElementById('maximum_stock').value;
+    const minStock = this.value;
+    
+    if (maxStock && minStock && parseInt(minStock) > parseInt(maxStock)) {
+        this.classList.add('is-invalid');
+        this.nextElementSibling.textContent = 'El stock mínimo no puede ser mayor al stock máximo.';
+    } else {
+        this.classList.remove('is-invalid');
+        this.nextElementSibling.textContent = 'Por favor ingresa el stock mínimo.';
+    }
+});
+
+// Validar stock máximo vs mínimo
+document.getElementById('maximum_stock').addEventListener('blur', function() {
+    const minStock = document.getElementById('minimum_stock').value;
+    const maxStock = this.value;
+    
+    if (minStock && maxStock && parseInt(maxStock) < parseInt(minStock)) {
+        this.classList.add('is-invalid');
+        this.nextElementSibling.textContent = 'El stock máximo no puede ser menor al stock mínimo.';
+    } else {
+        this.classList.remove('is-invalid');
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,371 @@
+{% extends "base.html" %}
+
+{% block title %}Nueva Hospitalización - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h1 class="h3 mb-1 text-dark">
+                        <i class="fas fa-plus text-primary me-2"></i>
+                        Nueva Hospitalización
+                    </h1>
+                    <p class="text-muted mb-0">Crear una nueva hospitalización para un paciente</p>
+                </div>
+                <div>
+                    <a href="{{ url_for('hospitalization.index') }}" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-2"></i>Volver
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Formulario -->
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header" style="background-color: #1e3a8a;">
+                    <h6 class="mb-0 text-white">
+                        <i class="fas fa-bed me-2"></i>Información de la Hospitalización
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST" id="hospitalizationForm">
+                        <!-- Selección de Paciente -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <label class="form-label fw-bold">Paciente <span class="text-danger">*</span></label>
+                                <div class="position-relative">
+                                    <input type="text" 
+                                           class="form-control" 
+                                           id="patientSearch" 
+                                           placeholder="Buscar paciente por nombre, cédula o teléfono..."
+                                           autocomplete="off">
+                                    <input type="hidden" name="patient_id" id="patientId">
+                                    <div id="patientDropdown" class="dropdown-menu w-100" style="display: none; max-height: 200px; overflow-y: auto;">
+                                        <!-- Resultados de búsqueda -->
+                                    </div>
+                                </div>
+                                <div id="selectedPatient" class="mt-2" style="display: none;">
+                                    <div class="alert alert-success d-flex align-items-center">
+                                        <i class="fas fa-check-circle me-2"></i>
+                                        <div>
+                                            <strong id="selectedPatientName"></strong><br>
+                                            <small id="selectedPatientInfo"></small>
+                                        </div>
+                                        <button type="button" class="btn btn-sm btn-outline-danger ms-auto" id="clearPatient">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Dirección de Hospitalización Domiciliaria -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h6 class="text-primary mb-3">
+                                    <i class="fas fa-home me-2"></i>Dirección de Hospitalización Domiciliaria
+                                </h6>
+                                <label class="form-label fw-bold">Dirección Completa <span class="text-danger">*</span></label>
+                                <textarea class="form-control" 
+                                          name="address" 
+                                          rows="3" 
+                                          placeholder="Ingrese la dirección completa donde se realizará la hospitalización domiciliaria...&#10;Ejemplo: Calle 123 #45-67, Barrio Centro, Ciudad, Departamento&#10;Incluya referencias, piso, apartamento, etc."
+                                          required></textarea>
+                                <small class="text-muted">
+                                    <i class="fas fa-info-circle me-1"></i>
+                                    Incluya todos los detalles necesarios: dirección, barrio, ciudad, referencias, piso/apartamento, etc.
+                                </small>
+                            </div>
+                        </div>
+
+                        <!-- Selección de Maleta Médica -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h6 class="text-primary mb-3">
+                                    <i class="fas fa-briefcase-medical me-2"></i>Maleta Médica
+                                </h6>
+                                <label class="form-label fw-bold">Maleta Médica Asignada <span class="text-danger">*</span></label>
+                                <select class="form-select" name="medical_kit_id" id="medicalKitSelect" required>
+                                    <option value="">Seleccione una maleta médica...</option>
+                                </select>
+                                <small class="text-muted">
+                                    <i class="fas fa-info-circle me-1"></i>
+                                    Seleccione la maleta médica que se utilizará para esta hospitalización. Solo se muestran maletas activas y disponibles.
+                                </small>
+                                <div id="kitInfo" class="mt-2" style="display: none;">
+                                    <div class="alert alert-info d-flex align-items-center">
+                                        <i class="fas fa-briefcase-medical me-2"></i>
+                                        <div>
+                                            <strong id="kitName"></strong><br>
+                                            <small id="kitDetails"></small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Observaciones -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <label class="form-label fw-bold">Observaciones</label>
+                                <textarea class="form-control" 
+                                          name="observations" 
+                                          rows="4" 
+                                          placeholder="Observaciones adicionales sobre la hospitalización..."></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Botones -->
+                        <div class="row">
+                            <div class="col-12">
+                                <div class="d-flex justify-content-end gap-2">
+                                    <a href="{{ url_for('hospitalization.index') }}" class="btn btn-outline-secondary">
+                                        <i class="fas fa-times me-2"></i>Cancelar
+                                    </a>
+                                    <button type="submit" class="btn btn-primary" id="submitBtn" disabled>
+                                        <i class="fas fa-save me-2"></i>Crear Hospitalización
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_css %}
+<style>
+    .dropdown-menu {
+        border: 1px solid #dee2e6;
+        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+    }
+    
+    .dropdown-item:hover {
+        background-color: #f8f9fa;
+    }
+    
+    .form-control:focus {
+        border-color: #1e3a8a;
+        box-shadow: 0 0 0 0.2rem rgba(30, 58, 138, 0.25);
+    }
+    
+    .btn-primary {
+        background-color: #1e3a8a;
+        border-color: #1e3a8a;
+    }
+    
+    .btn-primary:hover {
+        background-color: #0ea5e9;
+        border-color: #0ea5e9;
+    }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const patientSearch = document.getElementById('patientSearch');
+    const patientDropdown = document.getElementById('patientDropdown');
+    const patientId = document.getElementById('patientId');
+    const selectedPatient = document.getElementById('selectedPatient');
+    const selectedPatientName = document.getElementById('selectedPatientName');
+    const selectedPatientInfo = document.getElementById('selectedPatientInfo');
+    const clearPatient = document.getElementById('clearPatient');
+    const submitBtn = document.getElementById('submitBtn');
+    
+    // Elementos de maleta médica
+    const medicalKitSelect = document.getElementById('medicalKitSelect');
+    const kitInfo = document.getElementById('kitInfo');
+    const kitName = document.getElementById('kitName');
+    const kitDetails = document.getElementById('kitDetails');
+    
+    let searchTimeout;
+    
+    // Cargar maletas médicas disponibles
+    loadAvailableMedicalKits();
+    
+    // Event listener para selección de maleta médica
+    medicalKitSelect.addEventListener('change', function() {
+        const selectedOption = this.options[this.selectedIndex];
+        if (this.value) {
+            kitName.textContent = selectedOption.textContent;
+            kitDetails.textContent = `Código: ${selectedOption.dataset.code || 'N/A'} | Tipo: ${selectedOption.dataset.type || 'N/A'}`;
+            kitInfo.style.display = 'block';
+        } else {
+            kitInfo.style.display = 'none';
+        }
+        validateForm();
+    });
+    
+    // Búsqueda de pacientes
+    patientSearch.addEventListener('input', function() {
+        const query = this.value.trim();
+        
+        clearTimeout(searchTimeout);
+        
+        if (query.length < 2) {
+            patientDropdown.style.display = 'none';
+            return;
+        }
+        
+        searchTimeout = setTimeout(() => {
+            searchPatients(query);
+        }, 300);
+    });
+    
+    function searchPatients(query) {
+        // Función deshabilitada - endpoint no implementado
+        console.log('Búsqueda de pacientes no implementada');
+        return;
+        
+        // Comentado hasta implementar el endpoint
+        /*
+        fetch(`/hospitalization/api/search-patients?q=${encodeURIComponent(query)}`)
+            .then(response => response.json())
+            .then(data => {
+                displayPatientResults(data.patients);
+            })
+            .catch(error => {
+            });
+        */
+    }
+    
+    function displayPatientResults(patients) {
+        if (patients.length === 0) {
+            patientDropdown.innerHTML = '<div class="dropdown-item text-muted">No se encontraron pacientes</div>';
+        } else {
+            patientDropdown.innerHTML = patients.map(patient => `
+                <div class="dropdown-item patient-option" data-id="${patient.id}" data-name="${patient.name}" data-info="${patient.identification} - ${patient.phone || 'Sin teléfono'}">
+                    <div>
+                        <strong>${patient.name}</strong><br>
+                        <small class="text-muted">${patient.identification} - ${patient.phone || 'Sin teléfono'}</small>
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        patientDropdown.style.display = 'block';
+    }
+    
+    // Seleccionar paciente
+    patientDropdown.addEventListener('click', function(e) {
+        const option = e.target.closest('.patient-option');
+        if (option) {
+            const id = option.dataset.id;
+            const name = option.dataset.name;
+            const info = option.dataset.info;
+            
+            patientId.value = id;
+            selectedPatientName.textContent = name;
+            selectedPatientInfo.textContent = info;
+            
+            selectedPatient.style.display = 'block';
+            patientSearch.value = '';
+            patientDropdown.style.display = 'none';
+            
+            updateSubmitButton();
+        }
+    });
+    
+    // Limpiar selección
+    clearPatient.addEventListener('click', function() {
+        patientId.value = '';
+        selectedPatient.style.display = 'none';
+        updateSubmitButton();
+    });
+    
+    // Ocultar dropdown al hacer clic fuera
+    document.addEventListener('click', function(e) {
+        if (!patientSearch.contains(e.target) && !patientDropdown.contains(e.target)) {
+            patientDropdown.style.display = 'none';
+        }
+    });
+    
+    function updateSubmitButton() {
+        const addressField = document.querySelector('textarea[name="address"]');
+        const hasPatient = patientId.value;
+        const hasAddress = addressField && addressField.value.trim().length > 0;
+        const hasMedicalKit = medicalKitSelect.value;
+        
+        submitBtn.disabled = !(hasPatient && hasAddress && hasMedicalKit);
+    }
+    
+    // Verificar dirección cuando se escriba
+    document.querySelector('textarea[name="address"]').addEventListener('input', function() {
+        updateSubmitButton();
+    });
+    
+    // Función para cargar maletas médicas disponibles
+    function loadAvailableMedicalKits() {
+        fetch('/hospitalization/api/available-medical-kits')
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.success) {
+                    populateMedicalKits(data.kits);
+                } else {
+                    throw new Error(data.message || 'Error al cargar maletas médicas');
+                }
+            })
+            .catch(error => {
+                medicalKitSelect.innerHTML = '<option value="">Error al cargar maletas médicas</option>';
+            });
+    }
+    
+    function populateMedicalKits(kits) {
+        // Limpiar opciones existentes excepto la primera
+        medicalKitSelect.innerHTML = '<option value="">Seleccione una maleta médica...</option>';
+        
+        if (kits.length === 0) {
+            medicalKitSelect.innerHTML += '<option value="" disabled>No hay maletas médicas disponibles</option>';
+            return;
+        }
+        
+        kits.forEach(kit => {
+            const option = document.createElement('option');
+            option.value = kit.id;
+            option.textContent = `${kit.name} (${kit.bag_code})`;
+            option.dataset.code = kit.bag_code;
+            option.dataset.type = kit.bag_type || 'General';
+            medicalKitSelect.appendChild(option);
+        });
+    }
+    
+    // Función de validación del formulario
+    function validateForm() {
+        updateSubmitButton();
+    }
+    
+    // Validación del formulario
+    document.getElementById('hospitalizationForm').addEventListener('submit', function(e) {
+        const addressField = document.querySelector('textarea[name="address"]');
+        
+        if (!patientId.value) {
+            e.preventDefault();
+            alert('Debes seleccionar un paciente');
+            return false;
+        }
+        
+        if (!addressField.value.trim()) {
+            e.preventDefault();
+            alert('Debes ingresar la dirección de hospitalización domiciliaria');
+            addressField.focus();
+            return false;
+        }
+    });
+});
+</script>
+{% endblock %}
+{% endblock %}

@@ -1,0 +1,419 @@
+{% extends "base.html" %}
+
+{% block title %}Pacientes - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<style>
+/* Asegurar que los modales estén por encima del header */
+#deleteModal, #activateModal {
+    z-index: 9999 !important;
+}
+
+#deleteModal .modal-backdrop, #activateModal .modal-backdrop {
+    z-index: 9998 !important;
+}
+
+.modal.show {
+    z-index: 9999 !important;
+}
+
+.modal-backdrop.show {
+    z-index: 9998 !important;
+}
+</style>
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="mb-4">
+        <!-- Título y descripción -->
+        <div class="mb-3">
+            <h1 class="h3 mb-0">
+                <i class="fas fa-users me-2"></i>Gestión de Pacientes
+            </h1>
+            <p class="text-muted mb-0">Administra la información de todos los pacientes del sistema</p>
+        </div>
+        
+        <!-- Botones de acción -->
+        <div class="row g-2">
+            <div class="col-6 col-sm-auto">
+                <button type="button" class="btn btn-outline-primary w-100" onclick="exportToExcel()">
+                    <i class="fas fa-file-excel me-2"></i>Exportar
+                </button>
+            </div>
+            <div class="col-6 col-sm-auto">
+                <a href="{{ url_for('patients.new') }}" class="btn btn-primary w-100">
+                    <i class="fas fa-plus me-2"></i>Nuevo Paciente
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filtros y Búsqueda -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0"><i class="fas fa-filter me-2"></i>Filtros de Búsqueda</h6>
+                <small class="text-muted"><i class="fas fa-info-circle me-1"></i>Los filtros se aplican automáticamente</small>
+            </div>
+            <form method="GET" class="row g-3">
+                <div class="col-md-3">
+                    <input type="text" class="form-control" name="search" placeholder="Buscar por nombre o cédula..." value="{{ request.args.get('search', '') }}">
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" name="status">
+                        <option value="">Todos los estados</option>
+                        <option value="active" {% if request.args.get('status') == 'active' %}selected{% endif %}>Activo</option>
+                        <option value="inactive" {% if request.args.get('status') == 'inactive' %}selected{% endif %}>Inactivo</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" name="blood_type">
+                        <option value="">Todos los tipos de sangre</option>
+                        <option value="A+" {% if request.args.get('blood_type') == 'A+' %}selected{% endif %}>A+</option>
+                        <option value="A-" {% if request.args.get('blood_type') == 'A-' %}selected{% endif %}>A-</option>
+                        <option value="B+" {% if request.args.get('blood_type') == 'B+' %}selected{% endif %}>B+</option>
+                        <option value="B-" {% if request.args.get('blood_type') == 'B-' %}selected{% endif %}>B-</option>
+                        <option value="AB+" {% if request.args.get('blood_type') == 'AB+' %}selected{% endif %}>AB+</option>
+                        <option value="AB-" {% if request.args.get('blood_type') == 'AB-' %}selected{% endif %}>AB-</option>
+                        <option value="O+" {% if request.args.get('blood_type') == 'O+' %}selected{% endif %}>O+</option>
+                        <option value="O-" {% if request.args.get('blood_type') == 'O-' %}selected{% endif %}>O-</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" name="per_page" id="perPageSelect">
+                        <option value="10" {% if request.args.get('per_page', '10') == '10' %}selected{% endif %}>10 por página</option>
+                        <option value="25" {% if request.args.get('per_page', '10') == '25' %}selected{% endif %}>25 por página</option>
+                        <option value="50" {% if request.args.get('per_page', '10') == '50' %}selected{% endif %}>50 por página</option>
+                        <option value="100" {% if request.args.get('per_page', '10') == '100' %}selected{% endif %}>100 por página</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button type="button" class="btn btn-outline-secondary w-100" id="clearButton">
+                        <i class="fas fa-times me-2"></i>Limpiar Filtros
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Lista de Pacientes -->
+    <div class="card">
+        <div class="card-body">
+            {% if patients %}
+            <!-- Vista de escritorio (oculta en móviles) -->
+            <div class="table-responsive d-none d-md-block">
+                <table class="table table-hover">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Cédula</th>
+                            <th>Teléfono</th>
+                            <th>Tipo de Sangre</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for patient in patients %}
+                        <tr>
+                            <td>
+                                <div>
+                                    <strong>{{ patient.first_name }} {{ patient.last_name }}</strong>
+                                    <br>
+                                    <small class="text-muted">{{ patient.date_of_birth|date if patient.date_of_birth }}</small>
+                                </div>
+                            </td>
+                            <td>{{ patient.identification or 'No especificado' }}</td>
+                            <td>{{ patient.phone or 'No especificado' }}</td>
+                            <td>
+                                {% if patient.blood_type %}
+                                <span class="badge bg-danger">{{ patient.blood_type }}</span>
+                                {% else %}
+                                <span class="text-muted">No especificado</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if patient.is_active %}
+                                <span class="badge bg-success">Activo</span>
+                                {% else %}
+                                <span class="badge bg-secondary">Inactivo</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="btn-group" role="group">
+                                    <a href="{{ url_for('patients.show', patient_id=patient.id) }}" class="btn btn-sm btn-outline-primary" title="Ver">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <a href="{{ url_for('patients.edit', patient_id=patient.id) }}" class="btn btn-sm btn-outline-warning" title="Editar">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    {% if patient.is_active %}
+                                    <button type="button" class="btn btn-sm btn-outline-danger" title="Inactivar" onclick="confirmDeactivate({{ patient.id }})">
+                                        <i class="fas fa-user-slash"></i>
+                                    </button>
+                                    {% else %}
+                                    <button type="button" class="btn btn-sm btn-outline-success" title="Activar" onclick="confirmActivate({{ patient.id }})">
+                                        <i class="fas fa-user-check"></i>
+                                    </button>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Vista móvil (solo visible en móviles) -->
+            <div class="d-md-none">
+                {% for patient in patients %}
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div class="flex-grow-1">
+                                <h6 class="card-title mb-1">
+                                    <strong>{{ patient.first_name }} {{ patient.last_name }}</strong>
+                                </h6>
+                                <p class="card-text mb-2">
+                                    <small class="text-muted">
+                                        <i class="fas fa-id-card me-1"></i>
+                                        {{ patient.identification or 'Sin identificación' }}
+                                    </small>
+                                </p>
+                                <div class="mb-2">
+                                    {% if patient.is_active %}
+                                    <span class="badge bg-success">Activo</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">Inactivo</span>
+                                    {% endif %}
+                                    {% if patient.blood_type %}
+                                    <span class="badge bg-danger ms-1">{{ patient.blood_type }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="flex-shrink-0">
+                                <div class="btn-group-vertical" role="group">
+                                    <a href="{{ url_for('patients.show', patient_id=patient.id) }}" class="btn btn-sm btn-outline-primary mb-1" title="Ver">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <a href="{{ url_for('patients.edit', patient_id=patient.id) }}" class="btn btn-sm btn-outline-warning mb-1" title="Editar">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    {% if patient.is_active %}
+                                    <button type="button" class="btn btn-sm btn-outline-danger" title="Inactivar" onclick="confirmDeactivate({{ patient.id }})">
+                                        <i class="fas fa-user-slash"></i>
+                                    </button>
+                                    {% else %}
+                                    <button type="button" class="btn btn-sm btn-outline-success" title="Activar" onclick="confirmActivate({{ patient.id }})">
+                                        <i class="fas fa-user-check"></i>
+                                    </button>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-users fa-3x text-muted mb-3"></i>
+                <h4 class="text-muted">No hay pacientes registrados</h4>
+                <p class="text-muted">Comienza agregando el primer paciente al sistema.</p>
+                <a href="{{ url_for('patients.new') }}" class="btn btn-primary">
+                    <i class="fas fa-plus me-2"></i>Agregar Paciente
+                </a>
+            </div>
+            {% endif %}
+            
+            <!-- Paginación -->
+            {% if patients and pagination %}
+            <div class="d-flex justify-content-between align-items-center mt-4">
+                <div class="text-muted">
+                    Mostrando {{ pagination.start }} - {{ pagination.end }} de {{ pagination.total }} pacientes
+                </div>
+                <nav aria-label="Paginación de pacientes">
+                    <ul class="pagination pagination-sm mb-0">
+                        <!-- Botón Anterior -->
+                        {% if pagination.has_prev %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ url_for('patients.index', **dict(request.args, page=pagination.prev_num)) }}" aria-label="Anterior">
+                                <span aria-hidden="true">&laquo;</span>
+                            </a>
+                        </li>
+                        {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link" aria-label="Anterior">
+                                <span aria-hidden="true">&laquo;</span>
+                            </span>
+                        </li>
+                        {% endif %}
+                        
+                        <!-- Números de página -->
+                        {% for page_num in pagination.iter_pages() %}
+                            {% if page_num %}
+                                {% if page_num != pagination.page %}
+                                <li class="page-item">
+                                    <a class="page-link" href="{{ url_for('patients.index', **dict(request.args, page=page_num)) }}">{{ page_num }}</a>
+                                </li>
+                                {% else %}
+                                <li class="page-item active">
+                                    <span class="page-link">{{ page_num }}</span>
+                                </li>
+                                {% endif %}
+                            {% else %}
+                            <li class="page-item disabled">
+                                <span class="page-link">…</span>
+                            </li>
+                            {% endif %}
+                        {% endfor %}
+                        
+                        <!-- Botón Siguiente -->
+                        {% if pagination.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ url_for('patients.index', **dict(request.args, page=pagination.next_num)) }}" aria-label="Siguiente">
+                                <span aria-hidden="true">&raquo;</span>
+                            </a>
+                        </li>
+                        {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link" aria-label="Siguiente">
+                                <span aria-hidden="true">&raquo;</span>
+                            </span>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación de Inactivación -->
+<div class="modal fade" id="deleteModal" tabindex="-1" style="z-index: 9999;">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirmar Inactivación</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Estás seguro de que deseas inactivar este paciente?</p>
+                <p class="text-warning"><strong>El paciente quedará inactivo pero se conservará su información.</strong></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form id="deleteForm" method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-warning">Inactivar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación de Activación -->
+<div class="modal fade" id="activateModal" tabindex="-1" style="z-index: 9999;">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirmar Activación</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Estás seguro de que deseas activar este paciente?</p>
+                <p class="text-success"><strong>El paciente volverá a estar disponible en el sistema.</strong></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form id="activateForm" method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-success">Activar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Filtros en tiempo real
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.querySelector('form[method="GET"]');
+    const searchInput = document.querySelector('input[name="search"]');
+    const statusSelect = document.querySelector('select[name="status"]');
+    const bloodTypeSelect = document.querySelector('select[name="blood_type"]');
+    const perPageSelect = document.getElementById('perPageSelect');
+    const clearButton = document.getElementById('clearButton');
+    
+    // Función para enviar el formulario automáticamente
+    function submitForm() {
+        form.submit();
+    }
+    
+    // Función para limpiar todos los filtros
+    function clearFilters() {
+        if (searchInput) searchInput.value = '';
+        if (statusSelect) statusSelect.value = '';
+        if (bloodTypeSelect) bloodTypeSelect.value = '';
+        if (perPageSelect) perPageSelect.value = '10';
+        
+        // Redirigir a la página sin filtros
+        const url = new URL(window.location);
+        url.search = '?per_page=10'; // Mantener solo el per_page por defecto
+        window.location.href = url.toString();
+    }
+    
+    // Event listener para el campo de búsqueda con debounce
+    let searchTimeout;
+    if (searchInput) {
+        searchInput.addEventListener('input', function() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(submitForm, 500); // Esperar 500ms después del último cambio
+        });
+    }
+    
+    // Event listeners para los selects (inmediato)
+    if (statusSelect) {
+        statusSelect.addEventListener('change', submitForm);
+    }
+    
+    if (bloodTypeSelect) {
+        bloodTypeSelect.addEventListener('change', submitForm);
+    }
+    
+    if (perPageSelect) {
+        perPageSelect.addEventListener('change', submitForm);
+    }
+    
+    // Event listener para el botón limpiar
+    if (clearButton) {
+        clearButton.addEventListener('click', clearFilters);
+    }
+});
+
+function confirmDeactivate(patientId) {
+    const modal = new bootstrap.Modal(document.getElementById('deleteModal'));
+    const form = document.getElementById('deleteForm');
+    form.action = `/patients/${patientId}/delete`;
+    modal.show();
+}
+
+function confirmActivate(patientId) {
+    const modal = new bootstrap.Modal(document.getElementById('activateModal'));
+    const form = document.getElementById('activateForm');
+    form.action = `/patients/${patientId}/activate`;
+    modal.show();
+}
+
+function exportToExcel() {
+    // Crear una nueva ventana para la exportación
+    const currentUrl = new URL(window.location.href);
+    currentUrl.pathname = '/patients/export/excel';
+    
+    // Mantener los filtros actuales en la exportación
+    const searchParams = new URLSearchParams(window.location.search);
+    currentUrl.search = searchParams.toString();
+    
+    // Abrir la URL de exportación en una nueva pestaña
+    window.open(currentUrl.toString(), '_blank');
+}
+</script>
+{% endblock %}

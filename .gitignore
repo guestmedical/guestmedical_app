@@ -1,0 +1,70 @@
+# Secrets and local env
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Logs and runtime
+logs/
+*.log
+deployment/windows/runtime/
+deployment/windows/backups/
+*.pid
+
+# Uploads / temp
+uploads/
+static/uploads/
+static/temp/
+tmp/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+Desktop.ini
+
+# Cloudflare (never commit tokens)
+*.token
+cloudflared-credentials.json
+.credentials/
+deployment/windows/tools/
+
+# macOS
+.DS_Store
+.venv_mac/
+.venv*/
+
+# Environment variables
+.env.*
+!.env.example
+
+# Databases and backups
+*.sql
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+backups/
+backup/
+*.bak
+
+# Certificates and private keys
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Flask local instance
+instance/

@@ -1,0 +1,572 @@
+{% extends "base.html" %}
+
+{% block title %}Movimientos de Inventario{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h1 class="h3 mb-0">
+                    <i class="fas fa-exchange-alt me-2"></i>Movimientos de Inventario
+                </h1>
+                <p class="text-muted mb-0">Control de entradas, salidas y transferencias de inventario</p>
+            </div>
+            <div>
+                <a href="{{ url_for('inventory.index') }}" class="btn btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-2"></i>Volver
+                </a>
+            </div>
+        </div>
+        
+        <!-- Acciones Rápidas -->
+        <div class="row g-2 quick-actions">
+            <div class="col-6 col-md-4">
+                <a href="{{ url_for('inventory_movements.new_movement', type='ingreso') }}" class="btn btn-primary w-100">
+                    <i class="fas fa-plus me-2"></i>Nuevo Ingreso
+                </a>
+            </div>
+            <div class="col-6 col-md-4">
+                <a href="{{ url_for('inventory_movements.egress_by_batch') }}" class="btn btn-warning w-100">
+                    <i class="fas fa-minus me-2"></i>Nuevo Egreso
+                </a>
+            </div>
+            <div class="col-12 col-md-4">
+                <a href="{{ url_for('inventory_movements.descargos') }}" class="btn btn-success w-100">
+                    <i class="fas fa-file-export me-2"></i>Descargos
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3" style="background-color: #1e3a8a;">
+            <h6 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-filter"></i> Filtros
+            </h6>
+        </div>
+        <div class="card-body">
+            <form method="GET" class="row g-3" id="filtersForm">
+                <div class="col-md-2">
+                    <label for="type" class="form-label">Tipo de Movimiento</label>
+                    <select name="type" id="type" class="form-select">
+                        <option value="">Todos</option>
+                        <option value="ingreso" {% if request.args.get('type') == 'ingreso' %}selected{% endif %}>Ingreso</option>
+                        <option value="egreso" {% if request.args.get('type') == 'egreso' %}selected{% endif %}>Egreso</option>
+                        <option value="transferencia" {% if request.args.get('type') == 'transferencia' %}selected{% endif %}>Transferencia</option>
+                        <option value="ajuste" {% if request.args.get('type') == 'ajuste' %}selected{% endif %}>Ajuste</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="item" class="form-label">Buscar por Item</label>
+                    <input type="text" name="item" id="item" class="form-control" 
+                           placeholder="Buscar por nombre o código del ítem..." 
+                           value="{{ request.args.get('item', '') }}">
+                </div>
+                <div class="col-md-2">
+                    <label for="date_from" class="form-label">Desde</label>
+                    <input type="date" name="date_from" id="date_from" class="form-control" 
+                           value="{{ request.args.get('date_from', '') }}">
+                </div>
+                <div class="col-md-2">
+                    <label for="date_to" class="form-label">Hasta</label>
+                    <input type="date" name="date_to" id="date_to" class="form-control" 
+                           value="{{ request.args.get('date_to', '') }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">&nbsp;</label>
+                    <button type="button" class="btn btn-outline-secondary w-100" id="clearFiltersBtn">
+                        <i class="fas fa-times"></i> Limpiar
+                    </button>
+                </div>
+                <!-- Filtros Origen / Destino (cascada) -->
+                <div class="col-12 mt-2"><hr class="my-2"><small class="text-muted">Filtrar por Origen y Destino</small></div>
+                <div class="col-md-3">
+                    <label for="origin_type" class="form-label">Origen (desde)</label>
+                    <select name="origin_type" id="origin_type" class="form-select">
+                        <option value="">— Todos —</option>
+                        <option value="bodega" {% if current_filters.origin_type == 'bodega' %}selected{% endif %}>Bodega</option>
+                        <option value="maleta" {% if current_filters.origin_type == 'maleta' %}selected{% endif %}>Maleta</option>
+                        <option value="atencion" {% if current_filters.origin_type == 'atencion' %}selected{% endif %}>Atención médica</option>
+                        <option value="hospitalizacion" {% if current_filters.origin_type == 'hospitalizacion' %}selected{% endif %}>Hospitalización</option>
+                        <option value="ninguno" {% if current_filters.origin_type == 'ninguno' %}selected{% endif %}>Ninguno (ingreso)</option>
+                    </select>
+                </div>
+                <div class="col-md-3" id="originDetailWrap" style="display: none;">
+                    <label for="origin_id" class="form-label">Detalle origen</label>
+                    <select name="origin_id" id="origin_id" class="form-select">
+                        <option value="">— Todos —</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="destination_type" class="form-label">Destino (hacia)</label>
+                    <select name="destination_type" id="destination_type" class="form-select">
+                        <option value="">— Todos —</option>
+                        <option value="bodega" {% if current_filters.destination_type == 'bodega' %}selected{% endif %}>Bodega</option>
+                        <option value="maleta" {% if current_filters.destination_type == 'maleta' %}selected{% endif %}>Maleta</option>
+                        <option value="atencion" {% if current_filters.destination_type == 'atencion' %}selected{% endif %}>Atención médica</option>
+                        <option value="hospitalizacion" {% if current_filters.destination_type == 'hospitalizacion' %}selected{% endif %}>Hospitalización</option>
+                        <option value="egreso" {% if current_filters.destination_type == 'egreso' %}selected{% endif %}>Egreso (consumo)</option>
+                    </select>
+                </div>
+                <div class="col-md-3" id="destinationDetailWrap" style="display: none;">
+                    <label for="destination_id" class="form-label">Detalle destino</label>
+                    <select name="destination_id" id="destination_id" class="form-select">
+                        <option value="">— Todos —</option>
+                    </select>
+                </div>
+            </form>
+            
+            <!-- Selector de Items por Página -->
+            <div class="row mt-3">
+                <div class="col-md-6">
+                    <div class="d-flex align-items-center">
+                        <label for="per_page" class="form-label me-2 mb-0">Mostrar:</label>
+                        <select name="per_page" id="per_page" class="form-select" style="width: auto;">
+                            <option value="5" {% if request.args.get('per_page', '10')|int == 5 %}selected{% endif %}>5</option>
+                            <option value="10" {% if request.args.get('per_page', '10')|int == 10 %}selected{% endif %}>10</option>
+                            <option value="25" {% if request.args.get('per_page', '10')|int == 25 %}selected{% endif %}>25</option>
+                            <option value="50" {% if request.args.get('per_page', '10')|int == 50 %}selected{% endif %}>50</option>
+                            <option value="100" {% if request.args.get('per_page', '10')|int == 100 %}selected{% endif %}>100</option>
+                        </select>
+                        <span class="ms-2 text-muted">por página</span>
+                    </div>
+                </div>
+                <div class="col-md-6 text-end">
+                    <span class="text-muted">
+                        Mostrando {{ movements.items|length }} de {{ pagination.total_movements }} movimientos
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lista de Movimientos -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3" style="background-color: #1e3a8a;">
+            <div class="d-flex justify-content-between align-items-center">
+                <h6 class="m-0 font-weight-bold text-white">
+                    <i class="fas fa-list"></i> Lista de Movimientos
+                </h6>
+                <button class="btn btn-sm btn-light" id="exportBtn" style="color: #1e3a8a; font-weight: 600;">
+                    <i class="fas fa-download me-2"></i>Exportar a Excel
+                </button>
+            </div>
+        </div>
+        <div class="card-body">
+            {% if movements.items %}
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Tipo</th>
+                                <th>Item</th>
+                                <th>Cantidad</th>
+                                <th>Precio Unit.</th>
+                                <th>Total</th>
+                                <th>Lote</th>
+                                <th>Origen</th>
+                                <th>Destino</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for movement in movements.items %}
+                            <tr>
+                                <td>{{ movement.movement_date.strftime('%d/%m/%Y') }}</td>
+                                <td>
+                                    {% if movement.movement_type == 'ingreso' %}
+                                        <span class="badge bg-success">
+                                            <i class="fas fa-arrow-up"></i> Ingreso
+                                        </span>
+                                    {% elif movement.movement_type == 'egreso' %}
+                                        <span class="badge bg-warning">
+                                            <i class="fas fa-arrow-down"></i> Egreso
+                                        </span>
+                                    {% elif movement.movement_type == 'transferencia' %}
+                                        <span class="badge bg-info">
+                                            <i class="fas fa-arrows-alt"></i> Transferencia
+                                        </span>
+                                    {% elif movement.movement_type == 'ajuste' %}
+                                        <span class="badge bg-secondary">
+                                            <i class="fas fa-cog"></i> Ajuste
+                                        </span>
+                                    {% else %}
+                                        <span class="badge bg-light text-dark">
+                                            {{ movement.movement_type|title }}
+                                        </span>
+                                    {% endif %}
+                                    {% if movement.creator %}
+                                        <small class="text-muted d-block mt-1" title="Registrado por">
+                                            <i class="fas fa-user fa-xs me-1"></i>{{ movement.creator.first_name }} {{ movement.creator.last_name }}
+                                            <span class="opacity-75">({{ movement.creator.username }})</span>
+                                        </small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <strong>{{ movement.inventory_item.name }}</strong><br>
+                                    <small class="text-muted">{{ movement.inventory_item.item_code }}</small>
+                                </td>
+                                <td>
+                                    {{ movement.quantity }} {{ movement.inventory_item.unit_measure }}
+                                </td>
+                                <td>
+                                    {% if movement.unit_price %}
+                                        ${{ "%.2f"|format(movement.unit_price) }}
+                                    {% else %}
+                                        <span class="text-muted">-</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if movement.unit_price %}
+                                        ${{ "%.2f"|format(movement.calculate_total_cost()) }}
+                                    {% else %}
+                                        <span class="text-muted">-</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if movement.batch_number %}
+                                        <span class="badge bg-info">{{ movement.batch_number }}</span>
+                                    {% else %}
+                                        <span class="text-muted">-</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-nowrap">
+                                    {% if movement.from_emergency_bag_id and movement.from_emergency_bag %}
+                                        <span class="badge bg-info" title="Maleta">{{ movement.from_emergency_bag.name }}</span>
+                                    {% elif movement.from_location_id and movement.from_location %}
+                                        <span class="badge bg-secondary" title="Ubicación">{{ movement.from_location.name }}</span>
+                                    {% elif movement.medical_attention_id and movement.medical_attention %}
+                                        <span class="badge bg-secondary">Atención {{ movement.medical_attention.attention_code }}</span>
+                                    {% elif movement.hospitalization_id and movement.hospitalization %}
+                                        <span class="badge bg-secondary">Hosp. {{ movement.hospitalization.hospitalization_code }}</span>
+                                    {% elif movement.movement_type in ['egreso', 'consumo', 'vencimiento', 'perdida'] %}
+                                        <span class="badge bg-secondary">Bodega</span>
+                                    {% else %}
+                                        <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-nowrap">
+                                    {% if movement.to_emergency_bag_id and movement.to_emergency_bag %}
+                                        <span class="badge bg-info" title="Maleta">{{ movement.to_emergency_bag.name }}</span>
+                                    {% elif movement.to_location_id and movement.to_location %}
+                                        <span class="badge bg-secondary" title="Ubicación">{{ movement.to_location.name }}</span>
+                                    {% elif movement.movement_type in ['ingreso', 'entrada'] %}
+                                        <span class="badge bg-secondary">Bodega</span>
+                                    {% elif movement.medical_attention_id and movement.medical_attention %}
+                                        <span class="badge bg-secondary">Atención {{ movement.medical_attention.attention_code }}</span>
+                                    {% elif movement.hospitalization_id and movement.hospitalization %}
+                                        <span class="badge bg-secondary">Hosp. {{ movement.hospitalization.hospitalization_code }}</span>
+                                    {% elif movement.movement_type in ['egreso', 'consumo', 'vencimiento', 'perdida'] %}
+                                        <span class="text-muted">Consumo</span>
+                                    {% else %}
+                                        <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <a href="{{ url_for('inventory_movements.show_movement', id=movement.id) }}" 
+                                       class="btn btn-sm btn-outline-primary">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Paginación -->
+                {% if movements.pages > 1 %}
+                <nav aria-label="Paginación de movimientos">
+                    <ul class="pagination justify-content-center">
+                        {% if movements.has_prev %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('inventory_movements.index', **dict(request.args, page=movements.prev_num)) }}">
+                                    <i class="fas fa-chevron-left"></i> Anterior
+                                </a>
+                            </li>
+                        {% endif %}
+                        
+                        {% for page_num in movements.iter_pages() %}
+                            {% if page_num %}
+                                {% if page_num != movements.page %}
+                                    <li class="page-item">
+                                        <a class="page-link" href="{{ url_for('inventory_movements.index', **dict(request.args, page=page_num)) }}">
+                                            {{ page_num }}
+                                        </a>
+                                    </li>
+                                {% else %}
+                                    <li class="page-item active">
+                                        <span class="page-link">{{ page_num }}</span>
+                                    </li>
+                                {% endif %}
+                            {% else %}
+                                <li class="page-item disabled">
+                                    <span class="page-link">...</span>
+                                </li>
+                            {% endif %}
+                        {% endfor %}
+                        
+                        {% if movements.has_next %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('inventory_movements.index', **dict(request.args, page=movements.next_num)) }}">
+                                    Siguiente <i class="fas fa-chevron-right"></i>
+                                </a>
+                            </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+                {% endif %}
+            {% else %}
+                <div class="text-center py-5">
+                    <i class="fas fa-inbox fa-3x text-gray-300 mb-3"></i>
+                    <h5 class="text-muted">No hay movimientos registrados</h5>
+                    <p class="text-muted">Comienza creando tu primer movimiento de inventario</p>
+                    <a href="{{ url_for('inventory_movements.new_movement', type='ingreso') }}" class="btn btn-primary">
+                        <i class="fas fa-plus"></i> Crear Primer Movimiento
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Datos para filtros Origen/Destino (cascada)
+    const filterData = {
+        bodegas: {{ filter_bodegas_json|safe }},
+        maletas: {{ filter_maletas_json|safe }},
+        atenciones: {{ filter_atenciones_json|safe }},
+        hospitalizaciones: {{ filter_hospitalizaciones_json|safe }}
+    };
+
+    // Elementos del formulario
+    const form = document.getElementById('filtersForm');
+    const typeSelect = document.getElementById('type');
+    const itemSelect = document.getElementById('item');
+    const dateFromInput = document.getElementById('date_from');
+    const dateToInput = document.getElementById('date_to');
+    const perPageSelect = document.getElementById('per_page');
+    const originTypeSelect = document.getElementById('origin_type');
+    const originIdSelect = document.getElementById('origin_id');
+    const destinationTypeSelect = document.getElementById('destination_type');
+    const destinationIdSelect = document.getElementById('destination_id');
+    const originDetailWrap = document.getElementById('originDetailWrap');
+    const destinationDetailWrap = document.getElementById('destinationDetailWrap');
+
+    function fillOriginDetail() {
+        const type = originTypeSelect.value;
+        originIdSelect.innerHTML = '<option value="">— Todos —</option>';
+        originDetailWrap.style.display = (type && type !== 'ninguno') ? 'block' : 'none';
+        if (!type || type === 'ninguno') return;
+        let list = [];
+        if (type === 'bodega') list = filterData.bodegas;
+        else if (type === 'maleta') list = filterData.maletas;
+        else if (type === 'atencion') list = filterData.atenciones;
+        else if (type === 'hospitalizacion') list = filterData.hospitalizaciones;
+        list.forEach(function(item) {
+            const opt = document.createElement('option');
+            opt.value = item.id;
+            opt.textContent = (item.name || item.code || item.id) + '';
+            originIdSelect.appendChild(opt);
+        });
+        const currentId = String('{{ current_filters.origin_id or "" }}');
+        if (currentId) originIdSelect.value = currentId;
+    }
+
+    function fillDestinationDetail() {
+        const type = destinationTypeSelect.value;
+        destinationIdSelect.innerHTML = '<option value="">— Todos —</option>';
+        destinationDetailWrap.style.display = (type && type !== 'egreso') ? 'block' : 'none';
+        if (!type || type === 'egreso') return;
+        let list = [];
+        if (type === 'bodega') list = filterData.bodegas;
+        else if (type === 'maleta') list = filterData.maletas;
+        else if (type === 'atencion') list = filterData.atenciones;
+        else if (type === 'hospitalizacion') list = filterData.hospitalizaciones;
+        list.forEach(function(item) {
+            const opt = document.createElement('option');
+            opt.value = item.id;
+            opt.textContent = (item.name || item.code || item.id) + '';
+            destinationIdSelect.appendChild(opt);
+        });
+        const currentId = String('{{ current_filters.destination_id or "" }}');
+        if (currentId) destinationIdSelect.value = currentId;
+    }
+
+    originTypeSelect.addEventListener('change', function() { fillOriginDetail(); applyFilters(); });
+    originIdSelect.addEventListener('change', applyFilters);
+    destinationTypeSelect.addEventListener('change', function() { fillDestinationDetail(); applyFilters(); });
+    destinationIdSelect.addEventListener('change', applyFilters);
+
+    fillOriginDetail();
+    fillDestinationDetail();
+
+    // Función para aplicar filtros automáticamente
+    function applyFilters() {
+        const formData = new FormData(form);
+        const params = new URLSearchParams();
+        
+        // Agregar todos los parámetros del formulario
+        for (let [key, value] of formData.entries()) {
+            if (value.trim() !== '') {
+                params.append(key, value);
+            }
+        }
+        
+        // Construir URL con parámetros
+        const url = new URL(window.location);
+        url.search = params.toString();
+        
+        // Redirigir a la nueva URL
+        window.location.href = url.toString();
+    }
+    
+    // Event listeners para filtros automáticos
+    typeSelect.addEventListener('change', applyFilters);
+    itemSelect.addEventListener('input', function() {
+        // Debounce para evitar muchas redirecciones al escribir
+        clearTimeout(this.searchTimeout);
+        this.searchTimeout = setTimeout(applyFilters, 500);
+    });
+    dateFromInput.addEventListener('change', applyFilters);
+    dateToInput.addEventListener('change', applyFilters);
+    perPageSelect.addEventListener('change', applyFilters);
+    
+    // Limpiar filtros
+    function clearFilters() {
+        typeSelect.value = '';
+        itemSelect.value = '';
+        dateFromInput.value = '';
+        dateToInput.value = '';
+        perPageSelect.value = '10';
+        originTypeSelect.value = '';
+        originIdSelect.innerHTML = '<option value="">— Todos —</option>';
+        originDetailWrap.style.display = 'none';
+        destinationTypeSelect.value = '';
+        destinationIdSelect.innerHTML = '<option value="">— Todos —</option>';
+        destinationDetailWrap.style.display = 'none';
+        applyFilters();
+    }
+    
+    // Configurar botón de limpiar filtros
+    const clearButton = document.getElementById('clearFiltersBtn');
+    clearButton.onclick = clearFilters;
+    
+    // Prevenir envío del formulario por defecto para filtros automáticos
+    form.addEventListener('submit', function(e) {
+        e.preventDefault();
+        applyFilters();
+    });
+    
+    // Mostrar indicador de carga durante la búsqueda
+    function showLoading() {
+        const loadingDiv = document.createElement('div');
+        loadingDiv.id = 'loading-indicator';
+        loadingDiv.className = 'text-center py-3';
+        loadingDiv.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Cargando...';
+        
+        const tableContainer = document.querySelector('.table-responsive');
+        if (tableContainer) {
+            tableContainer.appendChild(loadingDiv);
+        }
+    }
+    
+    // Interceptar clicks en enlaces de paginación para mostrar loading
+    document.querySelectorAll('.pagination a').forEach(link => {
+        link.addEventListener('click', showLoading);
+    });
+    
+    // Función para exportar movimientos
+    function exportMovements() {
+        // Obtener filtros actuales de la URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const params = new URLSearchParams();
+        
+        // Copiar todos los parámetros de filtro
+        if (urlParams.get('type')) params.set('type', urlParams.get('type'));
+        if (urlParams.get('item')) params.set('item', urlParams.get('item'));
+        if (urlParams.get('date_from')) params.set('date_from', urlParams.get('date_from'));
+        if (urlParams.get('date_to')) params.set('date_to', urlParams.get('date_to'));
+        if (urlParams.get('provider')) params.set('provider', urlParams.get('provider'));
+        if (urlParams.get('origin_type')) params.set('origin_type', urlParams.get('origin_type'));
+        if (urlParams.get('origin_id')) params.set('origin_id', urlParams.get('origin_id'));
+        if (urlParams.get('destination_type')) params.set('destination_type', urlParams.get('destination_type'));
+        if (urlParams.get('destination_id')) params.set('destination_id', urlParams.get('destination_id'));
+        
+        // También obtener valores del formulario por si acaso
+        if (typeSelect.value) params.set('type', typeSelect.value);
+        if (itemSelect.value.trim()) params.set('item', itemSelect.value.trim());
+        if (dateFromInput.value) params.set('date_from', dateFromInput.value);
+        if (dateToInput.value) params.set('date_to', dateToInput.value);
+        if (originTypeSelect.value) params.set('origin_type', originTypeSelect.value);
+        if (originIdSelect.value) params.set('origin_id', originIdSelect.value);
+        if (destinationTypeSelect.value) params.set('destination_type', destinationTypeSelect.value);
+        if (destinationIdSelect.value) params.set('destination_id', destinationIdSelect.value);
+        
+        // Obtener el botón de exportar
+        const exportBtn = document.getElementById('exportBtn');
+        const activeBtn = exportBtn;
+        
+        if (!activeBtn) {
+            alert('Error: No se encontró el botón de exportar');
+            return;
+        }
+        
+        // Primero contar registros
+        activeBtn.disabled = true;
+        const originalHTML = activeBtn.innerHTML;
+        activeBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Verificando...';
+        
+        fetch(`/inventory/api/movements/count?${params.toString()}`)
+            .then(response => response.json())
+            .then(data => {
+                activeBtn.disabled = false;
+                activeBtn.innerHTML = originalHTML;
+                
+                if (!data.success) {
+                    alert('Error al verificar movimientos: ' + (data.message || 'Error desconocido'));
+                    return;
+                }
+                
+                const count = data.count || 0;
+                const LIMITE_ADVERTENCIA = 5000;
+                
+                if (count > LIMITE_ADVERTENCIA) {
+                    // Mostrar advertencia y pedir confirmación
+                    const mensaje = `Se encontraron ${count.toLocaleString()} movimientos con los filtros aplicados.\n\n` +
+                                   `Este es un volumen grande de datos y la descarga puede tardar varios segundos.\n\n` +
+                                   `¿Desea continuar con la descarga?\n\n` +
+                                   `💡 Sugerencia: Use filtros adicionales (fecha, tipo, item) para reducir el número de registros.`;
+                    
+                    if (confirm(mensaje)) {
+                        // Descargar Excel
+                        window.location.href = `/inventory/movements/export/excel?${params.toString()}`;
+                    }
+                } else if (count === 0) {
+                    alert('No hay movimientos para exportar con los filtros aplicados.');
+                } else {
+                    // Descargar directamente si es un volumen manejable
+                    window.location.href = `/inventory/movements/export/excel?${params.toString()}`;
+                }
+            })
+            .catch(error => {
+                activeBtn.disabled = false;
+                activeBtn.innerHTML = originalHTML;
+                console.error('Error:', error);
+                alert('Error al verificar movimientos. Intente nuevamente.');
+            });
+    }
+    
+    // Exportar - botón en el header de la tabla
+    const exportBtn = document.getElementById('exportBtn');
+    if (exportBtn) {
+        exportBtn.addEventListener('click', exportMovements);
+    }
+});
+</script>
+{% endblock %}

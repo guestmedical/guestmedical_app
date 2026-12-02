@@ -1,0 +1,4216 @@
+{% extends "base.html" %}
+
+{% block title %}Hospitalización {{ hospitalization.hospitalization_code }} - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Botones de navegación -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex justify-content-end">
+                <div class="btn-group" role="group">
+                    <a href="{{ url_for('hospitalization.index') }}" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-2"></i>Volver
+                    </a>
+                    <button class="btn btn-outline-primary" onclick="loadShifts()">
+                        <i class="fas fa-sync-alt me-2"></i>Actualizar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Información de Hospitalización y Paciente Reorganizada -->
+    <div class="row mb-4">
+        <!-- Información de la Hospitalización -->
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-success text-white">
+                    <h6 class="mb-0">
+                        <i class="fas fa-hospital me-2"></i>Información de Hospitalización
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-sm-6 mb-3">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-barcode text-success me-2"></i>
+                                <div>
+                                    <small class="text-muted">Código</small><br>
+                                    <strong>{{ hospitalization.hospitalization_code }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-calendar-alt text-success me-2"></i>
+                                <div>
+                                    <small class="text-muted">Fecha de Ingreso</small><br>
+                                    <strong>{{ hospitalization.admission_date.strftime('%d/%m/%Y') if hospitalization.admission_date else 'No registrada' }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-info-circle text-success me-2"></i>
+                                <div>
+                                    <small class="text-muted">Estado</small><br>
+                                    <span class="badge bg-success">{{ hospitalization.status }}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-medkit text-success me-2"></i>
+                                <div>
+                                    <small class="text-muted">Maleta Asignada</small><br>
+                                    <strong>{{ hospitalization.medical_kit.name if hospitalization.medical_kit else 'Sin asignar' }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-home text-success me-2"></i>
+                                <div>
+                                    <small class="text-muted">Dirección</small><br>
+                                    <strong>{{ hospitalization.address }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Información del Paciente -->
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-info text-white">
+                    <h6 class="mb-0">
+                        <i class="fas fa-user me-2"></i>Información del Paciente
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-sm-6 mb-3">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-user-circle text-primary me-2"></i>
+                                <div>
+                                    <small class="text-muted">Nombre Completo</small><br>
+                                    <strong>{{ hospitalization.patient.first_name }} {{ hospitalization.patient.last_name }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-id-card text-primary me-2"></i>
+                                <div>
+                                    <small class="text-muted">Identificación</small><br>
+                                    <strong>{{ hospitalization.patient.identification }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-phone text-primary me-2"></i>
+                                <div>
+                                    <small class="text-muted">Teléfono</small><br>
+                                    <strong>{{ hospitalization.patient.phone or 'No registrado' }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-map-marker-alt text-primary me-2"></i>
+                                <div>
+                                    <small class="text-muted">Dirección</small><br>
+                                    <strong>{{ hospitalization.patient.address or 'No registrada' }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Control de Jornada y Turnos Integrado -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-lg">
+                <div class="card-header bg-warning text-dark">
+                    <h6 class="mb-0">
+                        <i class="fas fa-clock me-2"></i>Control de Jornada y Turnos Médicos
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <!-- Control de Jornada -->
+                        <div class="col-md-6">
+                            <div class="row align-items-center">
+                                <div class="col-md-8">
+                                    <div id="journeyStatus">
+                                        <div class="text-center text-muted py-3">
+                                            <i class="fas fa-spinner fa-spin me-2"></i>Verificando estado de jornada...
+                                        </div>
+                                    </div>
+                                </div>
+                                        <div class="col-md-4 text-end">
+                                            <button id="journeyEndBtn" class="btn btn-danger btn-sm" onclick="showEndJourneyModal()" style="display: none;">
+                                                <i class="fas fa-stop me-1"></i>Finalizar Jornada
+                                            </button>
+                                        </div>
+                            </div>
+                        </div>
+
+                        <!-- Control de Turnos -->
+                        <div class="col-md-6">
+                            <h6 class="mb-3">
+                                <i class="fas fa-user-md me-2"></i>Mis Turnos
+                            </h6>
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="text-muted">Mis turnos activos</span>
+                                <button class="btn btn-outline-primary btn-sm" onclick="loadMyShifts()">
+                                    <i class="fas fa-sync-alt me-1"></i>Actualizar
+                                </button>
+                            </div>
+                            <!-- Turno Activo en Tiempo Real -->
+                            <div id="activeShiftCard" class="card border-success mb-3" style="display: none;">
+                                <div class="card-body p-2">
+                                    <div class="row align-items-center">
+                                        <div class="col-8">
+                                            <div class="d-flex align-items-center mb-1">
+                                                <i class="fas fa-play-circle text-success me-1" style="font-size: 0.8rem;"></i>
+                                                <strong style="font-size: 0.9rem;">Turno Activo</strong>
+                                                <span class="badge bg-success ms-2">En Ejecución</span>
+                                            </div>
+                                            <div class="row" style="font-size: 0.8rem;">
+                                                <div class="col-6">
+                                                    <small class="text-muted">Inicio:</small><br>
+                                                    <strong id="activeShiftStart">--:--</strong>
+                                                </div>
+                                                <div class="col-6">
+                                                    <small class="text-muted">Tiempo Transcurrido:</small><br>
+                                                    <strong id="activeShiftDuration" class="text-success">--:--</strong>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div id="myShiftsContainer">
+                                <div class="text-center text-muted py-3">
+                                    <i class="fas fa-spinner fa-spin"></i> Cargando mis turnos...
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Contenido principal con cards -->
+    <div class="row">
+        <!-- Card de Servicios -->
+        <div class="col-lg-6 col-xl-4 mb-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-primary text-white">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0">
+                            <i class="fas fa-stethoscope me-2"></i>Servicios
+                        </h6>
+                        <button class="btn btn-light btn-sm" onclick="showAddServiceModal()">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="servicesContainer">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando servicios...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card de Medicamentos -->
+        <div class="col-lg-6 col-xl-4 mb-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-success text-white">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0">
+                            <i class="fas fa-pills me-2"></i>Medicamentos
+                        </h6>
+                        <div class="btn-group" role="group">
+                            <button class="btn btn-light btn-sm" onclick="showAddMedicationModal()" title="Medicamento del Inventario">
+                                <i class="fas fa-plus"></i>
+                            </button>
+                            <button class="btn btn-warning btn-sm" onclick="showAddExternalMedicationModal()" title="Medicamento Externo">
+                                <i class="fas fa-external-link-alt"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="medicationsContainer">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando medicamentos...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card de Equipo Médico -->
+        <div class="col-lg-6 col-xl-4 mb-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-info text-white">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0">
+                            <i class="fas fa-stethoscope me-2"></i>Equipo Médico
+                        </h6>
+                        <div class="btn-group" role="group">
+                            <button class="btn btn-light btn-sm" onclick="showAddEquipmentModal()" title="Equipo del Inventario">
+                                <i class="fas fa-plus"></i>
+                            </button>
+                            <button class="btn btn-warning btn-sm" onclick="showAddExternalEquipmentModal()" title="Equipo Externo">
+                                <i class="fas fa-external-link-alt"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="equipmentContainer">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando equipos...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card de Laboratorio -->
+        <div class="col-lg-6 col-xl-4 mb-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-warning text-dark">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0">
+                            <i class="fas fa-flask me-2"></i>Laboratorio
+                        </h6>
+                        <button class="btn btn-light btn-sm" onclick="showAddLaboratoryModal()">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="laboratoryContainer">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando laboratorio...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card de Transportes -->
+        <div class="col-lg-6 col-xl-4 mb-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-primary text-white">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0">
+                            <i class="fas fa-ambulance me-2"></i>Transportes
+                        </h6>
+                        <button class="btn btn-light btn-sm" onclick="showAddTransportModal()">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="transportsContainer">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando transportes...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- Panel de Administrador -->
+{% if current_user.role == 'admin' %}
+<div class="container-fluid mt-4">
+    <div class="row">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-dark text-white">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">
+                            <i class="fas fa-user-shield me-2"></i>Panel de Administrador
+                        </h5>
+                        <small class="text-muted">Vista detallada por usuario y fecha</small>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <!-- Filtros de Administrador -->
+                    <div class="row mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">
+                                <i class="fas fa-user me-1"></i>Usuario
+                            </label>
+                            <select class="form-select" id="adminUserFilter">
+                                <option value="">Seleccionar usuario...</option>
+                                <!-- Los usuarios se cargarán dinámicamente -->
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">
+                                <i class="fas fa-calendar me-1"></i>Fecha Desde
+                            </label>
+                            <input type="date" class="form-control" id="adminDateFrom">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">
+                                <i class="fas fa-calendar me-1"></i>Fecha Hasta
+                            </label>
+                            <input type="date" class="form-control" id="adminDateTo">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label fw-bold">&nbsp;</label>
+                            <button class="btn btn-primary w-100" onclick="applyAdminFilters()">
+                                <i class="fas fa-search me-1"></i>Filtrar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Pestañas de Administrador -->
+                    <ul class="nav nav-tabs" id="adminTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="medications-tab" data-bs-toggle="tab" data-bs-target="#medications" type="button" role="tab">
+                                <i class="fas fa-pills me-1"></i>Medicamentos
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="services-tab" data-bs-toggle="tab" data-bs-target="#services" type="button" role="tab">
+                                <i class="fas fa-concierge-bell me-1"></i>Servicios
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="equipment-tab" data-bs-toggle="tab" data-bs-target="#equipment" type="button" role="tab">
+                                <i class="fas fa-tools me-1"></i>Equipos
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="laboratory-tab" data-bs-toggle="tab" data-bs-target="#laboratory" type="button" role="tab">
+                                <i class="fas fa-flask me-1"></i>Laboratorios
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="transports-tab" data-bs-toggle="tab" data-bs-target="#transports" type="button" role="tab">
+                                <i class="fas fa-ambulance me-1"></i>Transportes
+                            </button>
+                        </li>
+                    </ul>
+
+                    <!-- Contenido de las Pestañas -->
+                    <div class="tab-content mt-3" id="adminTabContent">
+                        <!-- Pestaña de Medicamentos -->
+                        <div class="tab-pane fade show active" id="medications" role="tabpanel">
+                            <div class="card">
+                                <div class="card-header bg-light">
+                                    <h6 class="mb-0">
+                                        <i class="fas fa-pills me-2"></i>Medicamentos por Usuario
+                                    </h6>
+                                </div>
+                                <div class="card-body">
+                                    <div id="adminMedicationsContainer">
+                                        <div class="text-center text-muted py-3">
+                                            <i class="fas fa-info-circle me-2"></i>Seleccione un usuario y fecha para ver los medicamentos
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Pestaña de Servicios -->
+                        <div class="tab-pane fade" id="services" role="tabpanel">
+                            <div class="card">
+                                <div class="card-header bg-light">
+                                    <h6 class="mb-0">
+                                        <i class="fas fa-concierge-bell me-2"></i>Servicios por Usuario
+                                    </h6>
+                                </div>
+                                <div class="card-body">
+                                    <div id="adminServicesContainer">
+                                        <div class="text-center text-muted py-3">
+                                            <i class="fas fa-info-circle me-2"></i>Seleccione un usuario y fecha para ver los servicios
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Pestaña de Equipos -->
+                        <div class="tab-pane fade" id="equipment" role="tabpanel">
+                            <div class="card">
+                                <div class="card-header bg-light">
+                                    <h6 class="mb-0">
+                                        <i class="fas fa-tools me-2"></i>Equipos por Usuario
+                                    </h6>
+                                </div>
+                                <div class="card-body">
+                                    <div id="adminEquipmentContainer">
+                                        <div class="text-center text-muted py-3">
+                                            <i class="fas fa-info-circle me-2"></i>Seleccione un usuario y fecha para ver los equipos
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Pestaña de Laboratorios -->
+                        <div class="tab-pane fade" id="laboratory" role="tabpanel">
+                            <div class="card">
+                                <div class="card-header bg-light">
+                                    <h6 class="mb-0">
+                                        <i class="fas fa-flask me-2"></i>Laboratorios por Usuario
+                                    </h6>
+                                </div>
+                                <div class="card-body">
+                                    <div id="adminLaboratoryContainer">
+                                        <div class="text-center text-muted py-3">
+                                            <i class="fas fa-info-circle me-2"></i>Seleccione un usuario y fecha para ver los laboratorios
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Pestaña de Transportes -->
+                        <div class="tab-pane fade" id="transports" role="tabpanel">
+                            <div class="card">
+                                <div class="card-header bg-light">
+                                    <h6 class="mb-0">
+                                        <i class="fas fa-ambulance me-2"></i>Transportes por Usuario
+                                    </h6>
+                                </div>
+                                <div class="card-body">
+                                    <div id="adminTransportsContainer">
+                                        <div class="text-center text-muted py-3">
+                                            <i class="fas fa-info-circle me-2"></i>Seleccione un usuario y fecha para ver los transportes
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Modales para agregar elementos -->
+<!-- Modal para agregar servicio -->
+<div class="modal fade" id="addServiceModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-concierge-bell me-2"></i>Agregar Servicio Médico
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="serviceForm">
+                    <!-- Búsqueda de Servicio -->
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-search me-1"></i>Buscar Servicio
+                        </label>
+                        <div class="position-relative">
+                            <input type="text" class="form-control" id="serviceSearch" 
+                                   placeholder="Buscar por nombre o código del servicio..." 
+                                   autocomplete="off">
+                            <div class="position-absolute top-50 end-0 translate-middle-y pe-3">
+                                <i class="fas fa-search text-muted"></i>
+                            </div>
+                        </div>
+                        <div id="serviceResults" class="mt-2" style="display: none;">
+                            <!-- Los resultados de búsqueda aparecerán aquí -->
+                        </div>
+                    </div>
+
+                    <!-- Información del Servicio Seleccionado -->
+                    <div id="selectedServiceInfo" class="mb-4" style="display: none;">
+                        <div class="card border-primary">
+                            <div class="card-header bg-light">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-info-circle me-2"></i>Servicio Seleccionado
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <strong>Nombre:</strong> <span id="selectedServiceName"></span>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <strong>Precio:</strong> <span id="selectedServicePrice"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="saveService()" id="saveServiceBtn" disabled>
+                    <i class="fas fa-plus me-1"></i>Agregar Servicio
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para agregar medicamento -->
+<div class="modal fade" id="addMedicationModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-pills me-2"></i>Registrar Suministro de Medicamento
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="medicationForm">
+                    <!-- Búsqueda de Medicamento -->
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-search me-1"></i>Buscar Medicamento
+                        </label>
+                        <div class="position-relative">
+                            <input type="text" class="form-control form-control-lg" id="medicationSearch" 
+                                   placeholder="Escriba el nombre del medicamento..." autocomplete="off">
+                            <input type="hidden" id="medicationId">
+                        </div>
+                        <div id="medicationResults" class="mt-2" style="display: none;">
+                            <!-- Los resultados de búsqueda aparecerán aquí -->
+                        </div>
+                    </div>
+
+                    <!-- Información del Medicamento Seleccionado -->
+                    <div id="selectedMedicationInfo" class="mb-4" style="display: none;">
+                        <div class="card border-success">
+                            <div class="card-header bg-light">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-info-circle me-2"></i>Medicamento Seleccionado
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <strong>Nombre:</strong> <span id="selectedMedicationName"></span>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <strong>Presentación:</strong> <span id="selectedMedicationPresentation"></span>
+                                    </div>
+                                </div>
+                                <div class="row mt-2">
+                                    <div class="col-md-6">
+                                        <strong>Total Disponible:</strong> <span id="selectedMedicationStock"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Selección de Lotes -->
+                    <div id="batchSelection" class="mb-4" style="display: none;">
+                        <div class="card border-warning">
+                            <div class="card-header bg-warning text-dark">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-layer-group me-2"></i>Seleccionar Lotes
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="alert alert-info">
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    Selecciona la cantidad que deseas tomar de cada lote disponible.
+                                </div>
+                                <div id="batchesContainer" class="table-responsive">
+                                    <!-- Los lotes se cargarán aquí dinámicamente -->
+                                </div>
+                                <div class="mt-3">
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold">Total Seleccionado:</label>
+                                            <div class="alert alert-info mb-0 py-2">
+                                                <div class="d-flex justify-content-between align-items-center">
+                                                    <span class="fw-bold">Cantidad Total:</span>
+                                                    <span class="badge bg-primary fs-6" id="totalSelectedQuantity">0</span>
+                                                </div>
+                                                <div class="d-flex justify-content-between align-items-center mt-1">
+                                                    <span class="text-muted">Unidad:</span>
+                                                    <span class="text-muted" id="totalUnit">UNIDADES</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold">Observaciones:</label>
+                                            <textarea class="form-control" id="medicationObservations" rows="2" placeholder="Observaciones del suministro..."></textarea>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i>Cancelar
+                </button>
+                <button type="button" class="btn btn-success" id="saveMedicationBtn" onclick="saveMedication()" disabled>
+                    <i class="fas fa-plus me-1"></i>Registrar Suministro
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para agregar medicamento externo -->
+<div class="modal fade" id="addExternalMedicationModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title">
+                    <i class="fas fa-pills me-2"></i>Agregar Medicamento Externo
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="externalMedicationForm">
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Medicamento Externo:</strong> Este medicamento no está en el inventario del sistema. 
+                        El administrador asignará el precio posteriormente.
+                    </div>
+                    
+                    <!-- Nombre del Medicamento -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-pills me-1"></i>Nombre del Medicamento *
+                        </label>
+                        <input type="text" class="form-control" id="externalMedicationName" 
+                               placeholder="Ej: Paracetamol, Ibuprofeno, etc." required>
+                    </div>
+                    
+                    <!-- Descripción -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-align-left me-1"></i>Descripción
+                        </label>
+                        <textarea class="form-control" id="externalMedicationDescription" rows="3" 
+                                  placeholder="Descripción del medicamento, dosificación, indicaciones..."></textarea>
+                    </div>
+                    
+                    <!-- Cantidad -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-hashtag me-1"></i>Cantidad *
+                        </label>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <input type="number" class="form-control" id="externalMedicationQuantity" 
+                                       min="1" value="1" required>
+                            </div>
+                            <div class="col-md-6">
+                                <select class="form-control" id="externalMedicationUnit">
+                                    <option value="unidades">Unidades</option>
+                                    <option value="ml">Mililitros (ml)</option>
+                                    <option value="mg">Miligramos (mg)</option>
+                                    <option value="g">Gramos (g)</option>
+                                    <option value="comprimidos">Comprimidos</option>
+                                    <option value="cápsulas">Cápsulas</option>
+                                    <option value="ampollas">Ampollas</option>
+                                    <option value="viales">Viales</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i>Cancelar
+                </button>
+                <button type="button" class="btn btn-warning" onclick="saveExternalMedication()">
+                    <i class="fas fa-plus me-1"></i>Agregar Medicamento
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para agregar equipo del inventario -->
+<div class="modal fade" id="addEquipmentModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-stethoscope me-2"></i>Agregar Equipo del Inventario
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="equipmentForm">
+                    <!-- Búsqueda de Equipo -->
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-search me-1"></i>Buscar Equipo en la Maleta
+                        </label>
+                        <div class="position-relative">
+                            <input type="text" class="form-control" id="equipmentSearch" 
+                                   placeholder="Buscar por nombre del equipo..." autocomplete="off">
+                        </div>
+                        <div id="equipmentResults" class="mt-2" style="display: none;">
+                            <!-- Los resultados de búsqueda aparecerán aquí -->
+                        </div>
+                    </div>
+
+                    <!-- Información del Equipo Seleccionado -->
+                    <div id="selectedEquipmentInfo" class="mb-4" style="display: none;">
+                        <div class="card border-info">
+                            <div class="card-header bg-light">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-info-circle me-2"></i>Equipo Seleccionado
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <strong>Nombre:</strong> <span id="selectedEquipmentName"></span>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <strong>Código:</strong> <span id="selectedEquipmentCode"></span>
+                                    </div>
+                                </div>
+                                <div class="row mt-2">
+                                    <div class="col-md-12">
+                                        <strong>Descripción:</strong> <span id="selectedEquipmentDescription"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Control de Tiempo de Uso -->
+                    <div class="mb-4">
+                        <div class="card border-warning">
+                            <div class="card-header bg-warning text-dark">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-clock me-2"></i>Control de Tiempo de Uso
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <!-- Fecha y hora de inicio (obligatoria) -->
+                                <div class="row mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">Fecha de Inicio *</label>
+                                        <input type="date" class="form-control" id="equipmentStartDate" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">Hora de Inicio *</label>
+                                        <input type="time" class="form-control" id="equipmentStartTime" required>
+                                    </div>
+                                </div>
+
+                                <!-- Checkbox para equipo en uso -->
+                                <div class="mb-3">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="equipmentInUse" checked>
+                                        <label class="form-check-label fw-bold" for="equipmentInUse">
+                                            ¿Equipo en uso?
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <!-- Fecha y hora de finalización (condicional) -->
+                                <div id="equipmentEndSection" style="display: none;">
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold">Fecha de Finalización</label>
+                                            <input type="date" class="form-control" id="equipmentEndDate">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold">Hora de Finalización</label>
+                                            <input type="time" class="form-control" id="equipmentEndTime">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Información sobre estados -->
+                                <div class="alert alert-info mt-3">
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    <strong>Estados:</strong>
+                                    <ul class="mb-0 mt-2">
+                                        <li><strong>En uso:</strong> El equipo está siendo utilizado actualmente</li>
+                                        <li><strong>Completado:</strong> El equipo ya terminó su uso (con fecha de finalización)</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Observaciones -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-sticky-note me-1"></i>Observaciones
+                        </label>
+                        <textarea class="form-control" id="equipmentObservations" rows="3" 
+                                  placeholder="Observaciones sobre el uso del equipo..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-info" onclick="saveEquipment()" id="saveEquipmentBtn" disabled>
+                    <i class="fas fa-plus me-1"></i>Agregar Equipo
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para agregar equipo externo -->
+<div class="modal fade" id="addExternalEquipmentModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title">
+                    <i class="fas fa-stethoscope me-2"></i>Agregar Equipo Externo
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="externalEquipmentForm">
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Equipo Externo:</strong> Este equipo no está en el inventario del sistema. 
+                        El administrador asignará el costo por hora posteriormente.
+                    </div>
+                    
+                    <!-- Nombre del Equipo -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-stethoscope me-1"></i>Nombre del Equipo *
+                        </label>
+                        <input type="text" class="form-control" id="externalEquipmentName" 
+                               placeholder="Ej: Monitor de signos vitales, Ventilador, etc." required>
+                    </div>
+                    
+                    <!-- Descripción -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-align-left me-1"></i>Descripción
+                        </label>
+                        <textarea class="form-control" id="externalEquipmentDescription" rows="3" 
+                                  placeholder="Descripción del equipo, modelo, características..."></textarea>
+                    </div>
+                    
+                    <!-- Control de Tiempo de Uso -->
+                    <div class="mb-4">
+                        <div class="card border-warning">
+                            <div class="card-header bg-warning text-dark">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-clock me-2"></i>Control de Tiempo de Uso
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <!-- Fecha y hora de inicio (obligatoria) -->
+                                <div class="row mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">Fecha de Inicio *</label>
+                                        <input type="date" class="form-control" id="externalEquipmentStartDate" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">Hora de Inicio *</label>
+                                        <input type="time" class="form-control" id="externalEquipmentStartTime" required>
+                                    </div>
+                                </div>
+
+                                <!-- Checkbox para equipo en uso -->
+                                <div class="mb-3">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="externalEquipmentInUse" checked>
+                                        <label class="form-check-label fw-bold" for="externalEquipmentInUse">
+                                            ¿Equipo en uso?
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <!-- Fecha y hora de finalización (condicional) -->
+                                <div id="externalEquipmentEndSection" style="display: none;">
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold">Fecha de Finalización</label>
+                                            <input type="date" class="form-control" id="externalEquipmentEndDate">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-bold">Hora de Finalización</label>
+                                            <input type="time" class="form-control" id="externalEquipmentEndTime">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Información sobre estados -->
+                                <div class="alert alert-info mt-3">
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    <strong>Estados:</strong>
+                                    <ul class="mb-0 mt-2">
+                                        <li><strong>En uso:</strong> El equipo está siendo utilizado actualmente</li>
+                                        <li><strong>Completado:</strong> El equipo ya terminó su uso (con fecha de finalización)</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i>Cancelar
+                </button>
+                <button type="button" class="btn btn-warning" onclick="saveExternalEquipment()">
+                    <i class="fas fa-plus me-1"></i>Agregar Equipo
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para finalizar equipo -->
+<div class="modal fade" id="finishEquipmentModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-stop-circle me-2"></i>Finalizar Uso de Equipo
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="finishEquipmentForm">
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Finalizar Equipo:</strong> Selecciona la fecha y hora exacta en que terminó el uso del equipo.
+                    </div>
+                    
+                    <!-- Información del Equipo -->
+                    <div class="mb-3">
+                        <div class="card border-success">
+                            <div class="card-header bg-light">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-info-circle me-2"></i>Equipo a Finalizar
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <strong>Nombre:</strong> <span id="finishEquipmentName"></span>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <strong>Tipo:</strong> <span id="finishEquipmentType"></span>
+                                    </div>
+                                </div>
+                                <div class="row mt-2">
+                                    <div class="col-md-12">
+                                        <strong>Inicio de Uso:</strong> <span id="finishEquipmentStart"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Fecha y hora de finalización -->
+                    <div class="mb-4">
+                        <div class="card border-success">
+                            <div class="card-header bg-success text-white">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-clock me-2"></i>Fecha y Hora de Finalización
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">Fecha de Finalización *</label>
+                                        <input type="date" class="form-control" id="finishEquipmentDate" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-bold">Hora de Finalización *</label>
+                                        <input type="time" class="form-control" id="finishEquipmentTime" required>
+                                    </div>
+                                </div>
+                                
+                                <!-- Información sobre el cálculo de tiempo -->
+                                <div class="alert alert-success mt-3">
+                                    <i class="fas fa-calculator me-2"></i>
+                                    <strong>Tiempo de Uso:</strong> Se calculará automáticamente desde el inicio hasta la finalización seleccionada.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i>Cancelar
+                </button>
+                <button type="button" class="btn btn-success" onclick="confirmFinishEquipment()">
+                    <i class="fas fa-stop-circle me-1"></i>Finalizar Equipo
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para agregar examen de laboratorio -->
+<div class="modal fade" id="addLaboratoryModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title">
+                    <i class="fas fa-flask me-2"></i>Agregar Examen de Laboratorio
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="laboratoryForm">
+                    <!-- Búsqueda de Examen -->
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-search me-1"></i>Buscar Examen
+                        </label>
+                        <div class="position-relative">
+                            <input type="text" class="form-control" id="laboratorySearch" 
+                                   placeholder="Buscar por nombre del examen..." autocomplete="off">
+                            <div class="position-absolute top-50 end-0 translate-middle-y me-3">
+                                <i class="fas fa-search text-muted"></i>
+                            </div>
+                        </div>
+                        <div id="laboratoryResults" class="mt-2" style="display: none;">
+                            <!-- Los resultados de búsqueda aparecerán aquí -->
+                        </div>
+                    </div>
+
+                    <!-- Información del Examen Seleccionado -->
+                    <div id="selectedLaboratoryInfo" class="mb-4" style="display: none;">
+                        <div class="card border-warning">
+                            <div class="card-header bg-light">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-info-circle me-2"></i>Examen Seleccionado
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-8">
+                                        <h6 class="mb-2" id="selectedLaboratoryName"></h6>
+                                        <p class="text-muted mb-2" id="selectedLaboratoryDescription"></p>
+                                        <div class="d-flex gap-2">
+                                            <span class="badge bg-info" id="selectedLaboratoryCode"></span>
+                                            <span class="badge bg-secondary" id="selectedLaboratoryCategory"></span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4 text-end">
+                                        <div class="text-muted small">Precio:</div>
+                                        <h5 class="text-primary fw-bold mb-0" id="selectedLaboratoryPrice"></h5>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i>Cancelar
+                </button>
+                <button type="button" class="btn btn-warning" onclick="saveLaboratory()" id="saveLaboratoryBtn" disabled>
+                    <i class="fas fa-plus me-1"></i>Agregar Examen
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para agregar transporte -->
+<div class="modal fade" id="addTransportModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-ambulance me-2"></i>Agregar Transporte
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="transportForm">
+                    <!-- Origen y Destino -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">
+                                <i class="fas fa-map-marker-alt me-1"></i>Origen
+                            </label>
+                            <input type="text" class="form-control" id="transportOrigin" 
+                                   placeholder="Lugar de origen" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">
+                                <i class="fas fa-flag me-1"></i>Destino
+                            </label>
+                            <input type="text" class="form-control" id="transportDestination" 
+                                   placeholder="Lugar de destino" required>
+                        </div>
+                    </div>
+
+                    <!-- Motivo -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">
+                            <i class="fas fa-info-circle me-1"></i>Motivo
+                        </label>
+                        <input type="text" class="form-control" id="transportReason" 
+                               placeholder="Motivo del transporte" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="saveTransport()" id="saveTransportBtn">
+                    <i class="fas fa-plus me-1"></i>Agregar Transporte
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para observaciones de finalización de jornada -->
+<div class="modal fade" id="endJourneyModal" tabindex="-1" aria-labelledby="endJourneyModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="endJourneyModalLabel">
+                    <i class="fas fa-stop-circle me-2"></i>Finalizar Jornada
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="journeyObservations" class="form-label">
+                        <i class="fas fa-comment me-1"></i>Observaciones del Turno
+                    </label>
+                    <textarea class="form-control" id="journeyObservations" rows="4" 
+                              placeholder="Describe las actividades realizadas, pacientes atendidos, medicamentos administrados, etc."></textarea>
+                    <div class="form-text">Las observaciones ayudan a mantener un registro detallado del turno.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i>Cancelar
+                </button>
+                <button type="button" class="btn btn-danger" onclick="confirmEndJourney()">
+                    <i class="fas fa-stop me-1"></i>Finalizar Jornada
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- JavaScript inline para evitar problemas de carga -->
+
+{% block extra_css %}
+<style>
+/* Estilos personalizados para la vista de hospitalización */
+.bg-gradient-primary {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+
+.card {
+    transition: all 0.3s ease;
+}
+
+.card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(0,0,0,0.15) !important;
+}
+
+.nav-tabs .nav-link {
+    border: none;
+    border-radius: 0;
+    transition: all 0.3s ease;
+}
+
+.nav-tabs .nav-link:hover {
+    background-color: rgba(255,255,255,0.1);
+    border-color: transparent;
+}
+
+.nav-tabs .nav-link.active {
+    background-color: rgba(255,255,255,0.2);
+    border-color: transparent;
+    color: white !important;
+}
+
+.btn {
+    transition: all 0.3s ease;
+}
+
+.btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.badge {
+    font-size: 0.8em;
+}
+
+/* Animaciones suaves */
+.fade-in {
+    animation: fadeIn 0.5s ease-in;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Mejoras para las tablas */
+.table-hover tbody tr:hover {
+    background-color: rgba(0,123,255,0.1);
+}
+
+/* Estilos para los iconos */
+.fas {
+    transition: all 0.3s ease;
+}
+
+.btn:hover .fas {
+    transform: scale(1.1);
+}
+
+/* Mejoras para el estado de carga */
+.text-muted {
+    color: #6c757d !important;
+}
+
+/* Estilos para los botones de acción */
+.btn-group .btn {
+    margin-right: 5px;
+}
+
+.btn-group .btn:last-child {
+    margin-right: 0;
+}
+
+/* Estilos para modales en dispositivos móviles */
+@media (max-width: 768px) {
+    .modal {
+        z-index: 9999 !important;
+    }
+    
+    .modal-backdrop {
+        z-index: 9998 !important;
+    }
+    
+    .modal-dialog {
+        margin: 10px !important;
+        max-width: calc(100% - 20px) !important;
+    }
+    
+    .modal-content {
+        border-radius: 10px !important;
+        max-height: calc(100vh - 20px) !important;
+        overflow-y: auto !important;
+    }
+    
+    .modal-header {
+        padding: 15px !important;
+        border-bottom: 1px solid #dee2e6 !important;
+    }
+    
+    .modal-body {
+        padding: 15px !important;
+        max-height: calc(100vh - 200px) !important;
+        overflow-y: auto !important;
+    }
+    
+    .modal-footer {
+        padding: 15px !important;
+        border-top: 1px solid #dee2e6 !important;
+    }
+    
+    /* Asegurar que el modal esté por encima de cualquier navbar */
+    .modal.show {
+        z-index: 9999 !important;
+    }
+}
+
+/* Estilos adicionales para pantallas muy pequeñas */
+@media (max-width: 480px) {
+    .modal-dialog {
+        margin: 5px !important;
+        max-width: calc(100% - 10px) !important;
+    }
+    
+    .modal-content {
+        max-height: calc(100vh - 10px) !important;
+    }
+    
+    .modal-body {
+        max-height: calc(100vh - 150px) !important;
+    }
+}
+</style>
+{% endblock %}
+
+<script>
+console.log('=== INICIANDO JAVASCRIPT INLINE ===');
+
+// Variables globales
+const hospitalizationId = '{{ hospitalization.id }}';
+const currentUserId = '{{ current_user.id }}';
+const isAdmin = {% if current_user.role_id in [1, 5] %}true{% else %}false{% endif %};
+
+// Variables para el turno activo
+let activeShiftStartTime = null;
+let activeShiftTimer = null;
+
+console.log('Variables cargadas:', {
+    hospitalizationId: hospitalizationId,
+    currentUserId: currentUserId,
+    isAdmin: isAdmin
+});
+
+// Función para cargar turnos
+function loadShifts() {
+    console.log('=== EJECUTANDO loadShifts ===');
+    const container = document.getElementById('shiftsContainer');
+    if (!container) {
+        console.log('No se encontró el contenedor de turnos');
+        return;
+    }
+    
+    container.innerHTML = '<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i> Cargando turnos...</div>';
+    
+    fetch(`/hospitalization/api/shifts?hospitalization_id=${hospitalizationId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayShifts(data.shifts);
+            } else {
+                container.innerHTML = '<div class="text-center text-muted py-3">No se pudieron cargar los turnos</div>';
+            }
+        })
+        .catch(error => {
+            console.log('Error al cargar turnos:', error);
+            container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar turnos</div>';
+        });
+}
+
+// Función para mostrar turnos
+function displayShifts(shifts) {
+    const container = document.getElementById('shiftsContainer');
+    if (!container) return;
+    
+    if (shifts.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay turnos registrados</div>';
+        return;
+    }
+    
+    let html = '<div class="list-group">';
+    shifts.forEach(shift => {
+        const statusClass = shift.shift_status === 'active' ? 'success' : 'secondary';
+        const statusText = shift.shift_status === 'active' ? 'Activo' : 'Finalizado';
+        
+        html += `
+            <div class="list-group-item">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="mb-1">${shift.role || 'N/A'}</h6>
+                        <small class="text-muted">${shift.employee_name || 'N/A'}</small>
+                    </div>
+                    <div class="text-end">
+                        <span class="badge bg-${statusClass}">${statusText}</span>
+                        <small class="text-muted d-block">${shift.shift_start || 'N/A'}</small>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    html += '</div>';
+    
+    container.innerHTML = html;
+}
+
+// Función para alternar jornada
+async function toggleJourney() {
+    console.log('=== EJECUTANDO toggleJourney ===');
+    const toggleBtn = document.getElementById('journeyToggleBtn');
+    
+    if (toggleBtn && toggleBtn.disabled) {
+        return;
+    }
+    
+    if (hasActiveJourney) {
+        await finishJourney();
+    } else {
+        await startJourney();
+    }
+}
+
+// Función para iniciar jornada
+async function startJourney() {
+    console.log('=== EJECUTANDO startJourney ===');
+    try {
+        const response = await fetch('/hospitalization/api/start-shift', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                hospitalization_id: hospitalizationId
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            hasActiveJourney = true;
+            updateJourneyUI(true, { shift_start: new Date().toISOString() });
+            updateServiceButtons(true);
+            
+            // Mostrar mensaje de éxito
+            showAlert('Jornada iniciada exitosamente', 'success');
+        } else {
+            showAlert('Error al iniciar jornada: ' + data.message, 'danger');
+        }
+    } catch (error) {
+        console.log('Error al iniciar jornada:', error);
+        showAlert('Error al iniciar jornada', 'danger');
+    }
+}
+
+// Función para finalizar jornada
+async function finishJourney() {
+    console.log('=== EJECUTANDO finishJourney ===');
+    try {
+        const response = await fetch('/hospitalization/api/end-shift', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                hospitalization_id: hospitalizationId,
+                notes: ''
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            hasActiveJourney = false;
+            updateJourneyUI(false);
+            updateServiceButtons(false);
+            
+            // Mostrar mensaje de éxito
+            showAlert('Jornada finalizada exitosamente', 'success');
+        } else {
+            showAlert('Error al finalizar jornada: ' + data.message, 'danger');
+        }
+    } catch (error) {
+        console.log('Error al finalizar jornada:', error);
+        showAlert('Error al finalizar jornada', 'danger');
+    }
+}
+
+// Función para mostrar alertas
+function showAlert(message, type = 'info') {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+    alertDiv.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    // Insertar al inicio del contenido principal
+    const container = document.querySelector('.container-fluid');
+    container.insertBefore(alertDiv, container.firstChild);
+    
+    // Auto-remover después de 5 segundos
+    setTimeout(() => {
+        if (alertDiv.parentNode) {
+            alertDiv.remove();
+        }
+    }, 5000);
+}
+
+// Función para verificar estado de jornada
+async function checkJourneyStatus() {
+    console.log('=== EJECUTANDO checkJourneyStatus ===');
+    try {
+        const response = await fetch(`/hospitalization/api/check-journey-status?hospitalization_id=${hospitalizationId}`);
+        const data = await response.json();
+        
+        if (data.success) {
+            hasActiveJourney = data.has_active_journey;
+            updateJourneyUI(data.has_active_journey, data.journey, data.can_start_journey, data.availability_message);
+            updateServiceButtons(data.has_active_journey);
+        } else {
+            console.log('Error al verificar estado de jornada:', data.message);
+            updateJourneyUI(false, null, false, data.message);
+        }
+    } catch (error) {
+        console.log('Error en checkJourneyStatus:', error);
+        updateJourneyUI(false, null, false, 'Error al verificar estado de jornada');
+    }
+}
+
+// Función para actualizar la UI de jornada
+function updateJourneyUI(hasJourney, journeyData, canStartJourney = true, availabilityMessage = '') {
+    console.log('=== EJECUTANDO updateJourneyUI ===');
+    const statusDiv = document.getElementById('journeyStatus');
+    
+    if (statusDiv) {
+        if (hasJourney) {
+            // Si hay jornada activa, ocultar el mensaje estático
+            // La card de turno activo se mostrará por separado
+            statusDiv.innerHTML = '';
+        } else {
+            statusDiv.innerHTML = `
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong>Sin Jornada Activa</strong><br>
+                    <small>${availabilityMessage || 'Puede iniciar una nueva jornada'}</small>
+                    <div class="mt-2">
+                        <button class="btn btn-success btn-sm" onclick="toggleJourney()">
+                            <i class="fas fa-play me-1"></i>Iniciar Jornada
+                        </button>
+                    </div>
+                </div>
+            `;
+            // Ocultar card de turno activo si existe
+            hideActiveShiftCard();
+        }
+    }
+}
+
+// Función para actualizar botones de servicio
+function updateServiceButtons(hasJourney) {
+    console.log('=== EJECUTANDO updateServiceButtons ===');
+    const serviceButtons = document.querySelectorAll('[onclick*="loadServices"], [onclick*="loadMedications"], [onclick*="loadEquipment"], [onclick*="loadLaboratory"], [onclick*="loadTransports"]');
+    
+    serviceButtons.forEach(btn => {
+        if (btn.textContent.includes('Agregar')) {
+            btn.disabled = !hasJourney;
+            if (!hasJourney) {
+                btn.title = 'Debe iniciar una jornada para agregar elementos';
+                btn.className = btn.className.replace('btn-success', 'btn-secondary');
+            } else {
+                btn.title = '';
+                btn.className = btn.className.replace('btn-secondary', 'btn-success');
+            }
+        }
+    });
+}
+
+// Función para cargar servicios
+function loadServices() {
+    console.log('=== EJECUTANDO loadServices ===');
+    const container = document.getElementById('servicesContainer');
+    if (!container) {
+        console.log('No se encontró el contenedor de servicios');
+        return;
+    }
+    
+    container.innerHTML = '<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i> Cargando servicios...</div>';
+    
+    fetch(`/hospitalization/api/services?hospitalization_id=${hospitalizationId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayServices(data.services);
+            } else {
+                container.innerHTML = '<div class="text-center text-muted py-3">No se pudieron cargar los servicios</div>';
+            }
+        })
+        .catch(error => {
+            console.log('Error al cargar servicios:', error);
+            container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar servicios</div>';
+        });
+}
+
+// Función para mostrar servicios
+function displayServices(services) {
+    const container = document.getElementById('servicesContainer');
+    if (!container) return;
+    
+    if (services.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay servicios registrados</div>';
+        return;
+    }
+    
+    let html = '<div class="list-group">';
+    services.forEach(service => {
+        html += `
+            <div class="list-group-item">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="mb-1">${service.service_name || 'N/A'}</h6>
+                        <small class="text-muted">${service.description || ''}</small>
+                    </div>
+                    <div class="text-end">
+                        <small class="text-muted d-block">${service.created_at || 'N/A'}</small>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    html += '</div>';
+    
+    container.innerHTML = html;
+}
+
+// Función para cargar medicamentos
+function loadMedications() {
+    console.log('=== EJECUTANDO loadMedications ===');
+    const container = document.getElementById('medicationsContainer');
+    if (!container) {
+        console.log('No se encontró el contenedor de medicamentos');
+        return;
+    }
+    
+    container.innerHTML = '<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i> Cargando medicamentos...</div>';
+    
+    // Cargar medicamentos del inventario y externos en paralelo
+    Promise.all([
+        fetch(`/hospitalization/api/medications?hospitalization_id=${hospitalizationId}`).then(r => r.json()),
+        fetch(`/hospitalization/api/external-medications?hospitalization_id=${hospitalizationId}`).then(r => r.json())
+    ])
+    .then(([inventoryData, externalData]) => {
+        let allMedications = [];
+        
+        // Agregar medicamentos del inventario
+        if (inventoryData.success) {
+            inventoryData.medications.forEach(med => {
+                med.type = 'inventory';
+                allMedications.push(med);
+            });
+        }
+        
+        // Agregar medicamentos externos
+        if (externalData.success) {
+            externalData.medications.forEach(med => {
+                med.type = 'external';
+                allMedications.push(med);
+            });
+        }
+        
+        displayMedications(allMedications);
+    })
+    .catch(error => {
+        console.log('Error al cargar medicamentos:', error);
+        container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar medicamentos</div>';
+    });
+}
+
+// Función para mostrar medicamentos
+function displayMedications(medications) {
+    const container = document.getElementById('medicationsContainer');
+    if (!container) return;
+    
+    if (medications.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay medicamentos registrados</div>';
+        return;
+    }
+    
+    let html = '<div class="list-group">';
+    medications.forEach(medication => {
+        const isExternal = medication.type === 'external';
+        const badgeClass = isExternal ? 'bg-warning text-dark' : 'bg-success text-white';
+        const badgeText = isExternal ? 'Externo' : 'Inventario';
+        const deleteFunction = isExternal ? 'deleteExternalMedication' : 'deleteMedication';
+        
+        html += `
+            <div class="list-group-item">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="mb-1">${medication.medication_name || 'N/A'}</h6>
+                        <small class="text-muted">Cantidad: ${medication.quantity || 'N/A'}</small>
+                        ${isExternal ? 
+                            `<br><small class="text-muted">${medication.description || ''}</small>` :
+                            `<br><small class="text-info">Lote: ${medication.batch_number || 'N/A'}</small>`
+                        }
+                        <br><span class="badge ${badgeClass} badge-sm">${badgeText}</span>
+                    </div>
+                    <div class="text-end">
+                        <small class="text-muted d-block">${medication.created_at || 'N/A'}</small>
+                        <br><button class="btn btn-sm btn-outline-danger mt-1" onclick="${deleteFunction}(${medication.id})">
+                            <i class="fas fa-trash"></i> Eliminar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    html += '</div>';
+    
+    container.innerHTML = html;
+}
+
+// Función para eliminar medicamento y regresarlo a la maleta
+function deleteMedication(medicationId) {
+    if (!confirm('¿Estás seguro de que quieres eliminar este medicamento? Se regresará a la maleta.')) {
+        return;
+    }
+    
+    fetch(`/hospitalization/api/delete-medication`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            medication_id: medicationId
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('Medicamento eliminado y regresado a la maleta');
+            loadMedications(); // Recargar la lista
+        } else {
+            alert('Error al eliminar medicamento: ' + data.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al eliminar medicamento');
+    });
+}
+
+// Función para cargar equipos
+function loadEquipment() {
+    console.log('=== EJECUTANDO loadEquipment ===');
+    const container = document.getElementById('equipmentContainer');
+    if (!container) {
+        console.log('No se encontró el contenedor de equipos');
+        return;
+    }
+    
+    container.innerHTML = '<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i> Cargando equipos...</div>';
+    
+    fetch(`/hospitalization/api/medical-equipment?hospitalization_id=${hospitalizationId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayEquipment(data.equipment);
+            } else {
+                container.innerHTML = '<div class="text-center text-muted py-3">No se pudieron cargar los equipos</div>';
+            }
+        })
+        .catch(error => {
+            console.log('Error al cargar equipos:', error);
+            container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar equipos</div>';
+        });
+}
+
+// Función para mostrar equipos
+function displayEquipment(equipment) {
+    const container = document.getElementById('equipmentContainer');
+    if (!container) return;
+    
+    if (equipment.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay equipos registrados</div>';
+        return;
+    }
+    
+    let html = '<div class="list-group">';
+    equipment.forEach(item => {
+        const isExternal = item.type === 'external';
+        const badgeClass = isExternal ? 'bg-warning text-dark' : 'bg-info text-white';
+        const badgeText = isExternal ? 'Externo' : 'Inventario';
+        
+        // Determinar estado y botones
+        let statusBadge = '';
+        let actionButtons = '';
+        
+        if (item.status === 'in_use') {
+            statusBadge = '<span class="badge bg-success">En Uso</span>';
+            actionButtons = `
+                <button class="btn btn-sm btn-warning" onclick="finishEquipment(${item.id}, '${item.type}')" title="Finalizar Uso">
+                    <i class="fas fa-stop"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-danger" onclick="deleteEquipment(${item.id}, '${item.type}')" title="Eliminar">
+                    <i class="fas fa-trash"></i>
+                </button>
+            `;
+        } else if (item.status === 'completed') {
+            statusBadge = '<span class="badge bg-secondary">Completado</span>';
+            actionButtons = `
+                <button class="btn btn-sm btn-outline-danger" onclick="deleteEquipment(${item.id}, '${item.type}')" title="Eliminar">
+                    <i class="fas fa-trash"></i>
+                </button>
+            `;
+        } else {
+            statusBadge = '<span class="badge bg-warning text-dark">Pendiente</span>';
+            actionButtons = `
+                <button class="btn btn-sm btn-outline-danger" onclick="deleteEquipment(${item.id}, '${item.type}')" title="Eliminar">
+                    <i class="fas fa-trash"></i>
+                </button>
+            `;
+        }
+        
+        // Información de tiempo
+        let timeInfo = '';
+        if (item.usage_start) {
+            timeInfo = `
+                <div class="mt-2">
+                    <small class="text-muted">
+                        <i class="fas fa-play me-1"></i>Inicio: ${item.usage_start}
+                    </small>
+            `;
+            
+            if (item.usage_end) {
+                timeInfo += `
+                    <br><small class="text-muted">
+                        <i class="fas fa-stop me-1"></i>Fin: ${item.usage_end}
+                    </small>
+                    <br><small class="text-success">
+                        <i class="fas fa-clock me-1"></i>Tiempo: ${item.actual_usage_hours.toFixed(2)} horas
+                    </small>
+                `;
+            }
+            
+            timeInfo += '</div>';
+        }
+        
+        html += `
+            <div class="list-group-item">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div class="flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="mb-0">${item.equipment_name || 'N/A'}</h6>
+                            <span class="badge ${badgeClass} badge-sm">${badgeText}</span>
+                        </div>
+                        
+                        ${item.description ? `<small class="text-muted d-block mb-2">${item.description}</small>` : ''}
+                        
+                        ${timeInfo}
+                        
+                        ${item.observations ? `<small class="text-info d-block mt-2"><i class="fas fa-sticky-note me-1"></i>${item.observations}</small>` : ''}
+                        
+                    </div>
+                    
+                    <div class="text-end ms-3">
+                        <div class="mb-2">
+                            ${statusBadge}
+                        </div>
+                        <div class="btn-group-vertical" role="group">
+                            ${actionButtons}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    html += '</div>';
+    
+    container.innerHTML = html;
+}
+
+// Función para cargar laboratorio
+function loadLaboratory() {
+    console.log('=== EJECUTANDO loadLaboratory ===');
+    const container = document.getElementById('laboratoryContainer');
+    if (!container) {
+        console.log('No se encontró el contenedor de laboratorio');
+        return;
+    }
+    
+    container.innerHTML = '<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i> Cargando laboratorio...</div>';
+    
+    fetch(`/hospitalization/api/laboratory?hospitalization_id=${hospitalizationId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayLaboratory(data.laboratory);
+            } else {
+                container.innerHTML = '<div class="text-center text-muted py-3">No se pudieron cargar los exámenes</div>';
+            }
+        })
+        .catch(error => {
+            console.log('Error al cargar laboratorio:', error);
+            container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar laboratorio</div>';
+        });
+}
+
+// Función para mostrar laboratorio
+function displayLaboratory(laboratory) {
+    const container = document.getElementById('laboratoryContainer');
+    if (!container) return;
+    
+    if (laboratory.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay exámenes registrados</div>';
+        return;
+    }
+    
+    let html = '<div class="list-group">';
+    let totalAmount = 0;
+    
+    laboratory.forEach(exam => {
+        const price = parseFloat(exam.price || 0);
+        totalAmount += price;
+        
+        html += `
+            <div class="list-group-item">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="mb-1">${exam.exam_name || 'N/A'}</h6>
+                    </div>
+                    <div class="text-end">
+                        <span class="badge bg-primary fs-6">$${price.toFixed(2)}</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    
+    // Agregar suma total
+    html += `
+        <div class="list-group-item bg-light">
+            <div class="d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold">Total de Exámenes:</h6>
+                <h5 class="mb-0 text-primary fw-bold">$${totalAmount.toFixed(2)}</h5>
+            </div>
+        </div>
+    `;
+    
+    html += '</div>';
+    container.innerHTML = html;
+}
+
+// Función para cargar transportes
+function loadTransports() {
+    console.log('=== EJECUTANDO loadTransports ===');
+    const container = document.getElementById('transportsContainer');
+    if (!container) {
+        console.log('No se encontró el contenedor de transportes');
+        return;
+    }
+    
+    container.innerHTML = '<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i> Cargando transportes...</div>';
+    
+    fetch(`/hospitalization/api/transports?hospitalization_id=${hospitalizationId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayTransports(data.transports);
+            } else {
+                container.innerHTML = '<div class="text-center text-muted py-3">No se pudieron cargar los transportes</div>';
+            }
+        })
+        .catch(error => {
+            console.log('Error al cargar transportes:', error);
+            container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar transportes</div>';
+        });
+}
+
+// Función para mostrar transportes
+function displayTransports(transports) {
+    const container = document.getElementById('transportsContainer');
+    if (!container) return;
+    
+    if (transports.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay transportes registrados</div>';
+        return;
+    }
+    
+    let html = '<div class="list-group">';
+    transports.forEach(transport => {
+        html += `
+            <div class="list-group-item">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div class="flex-grow-1">
+                        <h6 class="mb-1">${transport.transport_origin || 'N/A'} → ${transport.transport_destination || 'N/A'}</h6>
+                        <small class="text-muted">${transport.transport_reason || ''}</small>
+                    </div>
+                    <div class="text-end">
+                        <button class="btn btn-outline-danger btn-sm" onclick="deleteTransport(${transport.id})" title="Eliminar transporte">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    html += '</div>';
+    
+    container.innerHTML = html;
+}
+
+// Inicialización cuando se carga el DOM
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('=== INICIALIZANDO PÁGINA DE HOSPITALIZACIÓN ===');
+    
+    // Verificar variables
+    if (typeof hospitalizationId === 'undefined') {
+        console.error('hospitalizationId no está definida');
+        return;
+    }
+    
+    if (typeof currentUserId === 'undefined') {
+        console.error('currentUserId no está definida');
+        return;
+    }
+    
+    console.log('Variables verificadas correctamente');
+    
+    // Inicializar funciones
+    checkJourneyStatus();
+    loadShifts();
+    
+    // Cargar datos con delays escalonados para evitar sobrecarga
+    setTimeout(() => {
+        loadServices();
+        loadMedications();
+    }, 200);
+    
+    setTimeout(() => {
+        loadEquipment();
+        loadLaboratory();
+    }, 400);
+    
+    setTimeout(() => {
+        loadTransports();
+    }, 600);
+    
+    // Cargar mis turnos
+    setTimeout(() => {
+        loadMyShifts();
+        checkActiveShift();
+    }, 800);
+    
+    // Cargar usuarios para panel de administrador
+    setTimeout(() => {
+        loadAdminUsers();
+    }, 1000);
+    
+    console.log('=== INICIALIZACIÓN COMPLETADA ===');
+});
+
+// Función para verificar si hay un turno activo
+function checkActiveShift() {
+    console.log('=== VERIFICANDO TURNO ACTIVO ===');
+    
+    const url = `/hospitalization/api/active-shift?hospitalization_id=${hospitalizationId}&user_id=${currentUserId}`;
+    
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            console.log('Respuesta de turno activo:', data);
+            if (data.success && data.active_shift) {
+                // Hay un turno activo, mostrar card y botón de finalizar
+                showActiveShiftCard(data.active_shift.shift_start);
+                document.getElementById('journeyEndBtn').style.display = 'inline-block';
+                
+                // Actualizar el estado de jornada para ocultar el mensaje estático
+                updateJourneyUI(true, data.active_shift);
+            } else {
+                // No hay turno activo
+                document.getElementById('journeyEndBtn').style.display = 'none';
+                hideActiveShiftCard();
+                
+                // Actualizar el estado de jornada para mostrar mensaje de sin jornada
+                updateJourneyUI(false, null);
+            }
+        })
+        .catch(error => {
+            console.error('Error al verificar turno activo:', error);
+            // En caso de error, ocultar botón de finalizar por defecto
+            document.getElementById('journeyEndBtn').style.display = 'none';
+        });
+}
+
+// Función para iniciar jornada
+function toggleJourney() {
+    console.log('=== INICIANDO JORNADA ===');
+    
+    const url = `/hospitalization/api/start-shift`;
+    const data = {
+        hospitalization_id: hospitalizationId,
+        user_id: currentUserId
+    };
+    
+    fetch(url, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        console.log('Respuesta del servidor:', result);
+        console.log('shift_start recibido:', result.shift_start);
+        console.log('Tipo de shift_start:', typeof result.shift_start);
+        if (result.success) {
+            // Mostrar card de turno activo
+            showActiveShiftCard(result.shift_start);
+            // Mostrar botón de finalizar
+            document.getElementById('journeyEndBtn').style.display = 'inline-block';
+            // Actualizar estado de jornada para ocultar mensaje estático
+            updateJourneyUI(true, { shift_start: result.shift_start });
+            // Recargar turnos
+            loadMyShifts();
+        } else {
+            alert('Error al iniciar jornada: ' + result.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al iniciar jornada: ' + error.message);
+    });
+}
+
+// Función para mostrar card de turno activo
+function showActiveShiftCard(startTime) {
+    console.log('Mostrando card de turno activo:', startTime);
+    
+    // Manejar diferentes formatos de fecha
+    let parsedDate;
+    if (typeof startTime === 'string') {
+        // Si viene como string ISO, parsearlo directamente
+        parsedDate = new Date(startTime);
+    } else {
+        // Si viene como objeto, usar directamente
+        parsedDate = startTime;
+    }
+    
+    // Verificar que la fecha sea válida
+    if (isNaN(parsedDate.getTime())) {
+        console.error('Fecha inválida recibida:', startTime);
+        alert('Error: Fecha de inicio inválida');
+        return;
+    }
+    
+    activeShiftStartTime = parsedDate;
+    const activeShiftCard = document.getElementById('activeShiftCard');
+    const startTimeElement = document.getElementById('activeShiftStart');
+    const durationElement = document.getElementById('activeShiftDuration');
+    
+    // Mostrar card
+    activeShiftCard.style.display = 'block';
+    
+    // Formatear hora de inicio
+    const startTimeFormatted = activeShiftStartTime.toLocaleTimeString('es-ES', {
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+    startTimeElement.textContent = startTimeFormatted;
+    
+    // Iniciar timer para tiempo transcurrido
+    startActiveShiftTimer();
+}
+
+// Función para iniciar timer del turno activo
+function startActiveShiftTimer() {
+    if (activeShiftTimer) {
+        clearInterval(activeShiftTimer);
+    }
+    
+    activeShiftTimer = setInterval(() => {
+        if (activeShiftStartTime && !isNaN(activeShiftStartTime.getTime())) {
+            const now = new Date();
+            const diffMs = now - activeShiftStartTime;
+            
+            // Verificar que la diferencia sea válida
+            if (diffMs >= 0) {
+                const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+                const diffMinutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+                
+                const durationElement = document.getElementById('activeShiftDuration');
+                durationElement.textContent = `${diffHours}h ${diffMinutes}m`;
+            } else {
+                console.error('Tiempo negativo calculado:', diffMs);
+            }
+        } else {
+            console.error('activeShiftStartTime no válido:', activeShiftStartTime);
+        }
+    }, 1000); // Actualizar cada segundo
+}
+
+// Función para ocultar card de turno activo
+function hideActiveShiftCard() {
+    const activeShiftCard = document.getElementById('activeShiftCard');
+    activeShiftCard.style.display = 'none';
+    
+    // Limpiar timer
+    if (activeShiftTimer) {
+        clearInterval(activeShiftTimer);
+        activeShiftTimer = null;
+    }
+    
+    activeShiftStartTime = null;
+}
+
+// Función para mostrar modal de finalización de jornada
+function showEndJourneyModal() {
+    console.log('=== MOSTRANDO MODAL DE FINALIZACIÓN ===');
+    
+    // Limpiar observaciones previas
+    document.getElementById('journeyObservations').value = '';
+    
+    // Mostrar modal
+    const modal = new bootstrap.Modal(document.getElementById('endJourneyModal'));
+    modal.show();
+}
+
+// Función para confirmar finalización de jornada con observaciones
+function confirmEndJourney() {
+    console.log('=== CONFIRMANDO FINALIZACIÓN CON OBSERVACIONES ===');
+    
+    const observations = document.getElementById('journeyObservations').value.trim();
+    
+    const url = `/hospitalization/api/end-shift`;
+    const data = {
+        hospitalization_id: hospitalizationId,
+        user_id: currentUserId,
+        observations: observations
+    };
+    
+    // Deshabilitar botón para evitar doble envío
+    const confirmBtn = document.querySelector('#endJourneyModal .btn-danger');
+    confirmBtn.disabled = true;
+    confirmBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Finalizando...';
+    
+    fetch(url, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        console.log('Respuesta del servidor:', result);
+        if (result.success) {
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('endJourneyModal'));
+            modal.hide();
+            
+            // Ocultar card de turno activo
+            hideActiveShiftCard();
+            // Ocultar botón de finalizar
+            document.getElementById('journeyEndBtn').style.display = 'none';
+            // Actualizar estado de jornada para mostrar mensaje de sin jornada
+            updateJourneyUI(false, null);
+            // Recargar turnos para mostrar el turno completado
+            loadMyShifts();
+            
+            // Mostrar mensaje de éxito
+            alert('Jornada finalizada exitosamente con observaciones guardadas.');
+        } else {
+            alert('Error al finalizar jornada: ' + result.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al finalizar jornada: ' + error.message);
+    })
+    .finally(() => {
+        // Rehabilitar botón
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = '<i class="fas fa-stop me-1"></i>Finalizar Jornada';
+    });
+}
+
+// Función para cargar mis turnos
+function loadMyShifts() {
+    console.log('=== CARGANDO MIS TURNOS ===');
+    const container = document.getElementById('myShiftsContainer');
+    if (!container) {
+        console.log('No se encontró el contenedor de mis turnos');
+        return;
+    }
+    
+    container.innerHTML = '<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i> Cargando mis turnos...</div>';
+    
+    const url = `/hospitalization/api/my-shifts?hospitalization_id=${hospitalizationId}&user_id=${currentUserId}`;
+    console.log('URL de mis turnos:', url);
+    
+    fetch(url)
+        .then(response => {
+            console.log('Respuesta del servidor:', response.status);
+            return response.json();
+        })
+        .then(data => {
+            console.log('Datos de mis turnos:', data);
+            if (data.success) {
+                displayMyShifts(data.shifts);
+            } else {
+                console.log('Error en la respuesta:', data.message);
+                container.innerHTML = '<div class="text-center text-muted py-3">No se pudieron cargar mis turnos: ' + data.message + '</div>';
+            }
+        })
+        .catch(error => {
+            console.log('Error al cargar mis turnos:', error);
+            container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar mis turnos: ' + error.message + '</div>';
+        });
+}
+
+// Función para mostrar mis turnos
+function displayMyShifts(shifts) {
+    console.log('=== MOSTRANDO MIS TURNOS ===');
+    console.log('Turnos recibidos:', shifts);
+    
+    const container = document.getElementById('myShiftsContainer');
+    if (!container) {
+        console.log('No se encontró el contenedor de mis turnos');
+        return;
+    }
+
+    // Filtrar solo turnos completados
+    const completedShifts = shifts.filter(shift => shift.shift_end);
+    
+    if (completedShifts.length === 0) {
+        container.innerHTML = `
+            <div class="text-center py-4">
+                <i class="fas fa-clock text-muted" style="font-size: 2rem;"></i>
+                <h6 class="text-muted mt-2">No hay turnos completados</h6>
+                <p class="text-muted">Tus turnos completados aparecerán aquí.</p>
+            </div>
+        `;
+        return;
+    }
+    
+    let html = '';
+    
+    completedShifts.forEach((shift, index) => {
+        console.log('Procesando turno completado:', shift);
+        
+        // Solo mostrar turnos completados (que tengan shift_end)
+        if (!shift.shift_end) {
+            console.log('Saltando turno activo:', shift.id);
+            return; // Saltar turnos activos
+        }
+        
+        // Calcular duración solo para turnos completados
+        let duration = 'Sin duración';
+        if (shift.shift_start && shift.shift_end) {
+            const startTime = new Date(shift.shift_start);
+            const endTime = new Date(shift.shift_end);
+            const diffMs = endTime - startTime;
+            const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+            const diffMinutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+            duration = `${diffHours}h ${diffMinutes}m`;
+        }
+        
+        // Formatear fechas y horas
+        const startDateTime = shift.shift_start ? new Date(shift.shift_start) : null;
+        const endDateTime = shift.shift_end ? new Date(shift.shift_end) : null;
+        
+        const startTime = startDateTime ? startDateTime.toLocaleTimeString('es-ES', { 
+            hour: '2-digit', 
+            minute: '2-digit' 
+        }) : 'No iniciado';
+        
+        const startDate = startDateTime ? startDateTime.toLocaleDateString('es-ES', {
+            day: '2-digit',
+            month: '2-digit'
+        }) : '';
+        
+        const endTime = endDateTime ? endDateTime.toLocaleTimeString('es-ES', { 
+            hour: '2-digit', 
+            minute: '2-digit' 
+        }) : 'Sin finalizar';
+        
+        const endDate = endDateTime ? endDateTime.toLocaleDateString('es-ES', {
+            day: '2-digit',
+            month: '2-digit'
+        }) : '';
+        
+        // Estado del turno (solo completados)
+        let statusBadge = '<span class="badge bg-secondary">Completado</span>';
+        let statusClass = 'border-secondary';
+        
+        html += `
+            <div class="card ${statusClass} mb-2">
+                <div class="card-body p-2">
+                    <div class="row align-items-center">
+                        <div class="col-8">
+                            <div class="d-flex align-items-center mb-1">
+                                <i class="fas fa-clock text-primary me-1" style="font-size: 0.8rem;"></i>
+                                <strong style="font-size: 0.9rem;">Turno #${index + 1}</strong>
+                            </div>
+                            <div class="row" style="font-size: 0.8rem;">
+                                <div class="col-6">
+                                    <small class="text-muted">Inicio:</small><br>
+                                    <strong>${startDate} ${startTime}</strong>
+                                </div>
+                                <div class="col-6">
+                                    <small class="text-muted">Fin:</small><br>
+                                    <strong>${endDate} ${endTime}</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-4 text-end">
+                            <div class="mb-1">
+                                ${statusBadge}
+                            </div>
+                            <div class="text-primary" style="font-size: 0.8rem;">
+                                <i class="fas fa-hourglass-half me-1"></i>
+                                <strong>${duration}</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+    console.log('HTML generado para mis turnos');
+}
+
+// Funciones para mostrar modales
+function showAddServiceModal() {
+    const modal = new bootstrap.Modal(document.getElementById('addServiceModal'));
+    
+    // Limpiar formulario y resultados
+    document.getElementById('serviceForm').reset();
+    document.getElementById('serviceResults').style.display = 'none';
+    document.getElementById('serviceResults').innerHTML = '';
+    
+    // Configurar búsqueda en tiempo real
+    const serviceSearch = document.getElementById('serviceSearch');
+    serviceSearch.addEventListener('input', function() {
+        const query = this.value.trim();
+        if (query.length >= 2) {
+            searchServices(query);
+        } else {
+            document.getElementById('serviceResults').style.display = 'none';
+        }
+    });
+    
+    modal.show();
+}
+
+function showAddMedicationModal() {
+    const modal = new bootstrap.Modal(document.getElementById('addMedicationModal'));
+    
+    // Limpiar formulario
+    document.getElementById('medicationForm').reset();
+    document.getElementById('selectedMedicationInfo').style.display = 'none';
+    document.getElementById('medicationResults').style.display = 'none';
+    document.getElementById('batchSelection').style.display = 'none';
+    document.getElementById('totalSelectedQuantity').textContent = '0';
+    document.getElementById('saveMedicationBtn').disabled = true;
+    
+    // Configurar búsqueda en tiempo real
+    const searchInput = document.getElementById('medicationSearch');
+    searchInput.addEventListener('input', function() {
+        const query = this.value.trim();
+        if (query.length >= 2) {
+            searchMedications(query);
+        } else {
+            document.getElementById('medicationResults').style.display = 'none';
+        }
+    });
+    
+    modal.show();
+}
+
+function showAddExternalMedicationModal() {
+    const modal = new bootstrap.Modal(document.getElementById('addExternalMedicationModal'));
+    
+    // Limpiar formulario
+    document.getElementById('externalMedicationForm').reset();
+    document.getElementById('externalMedicationQuantity').value = '1';
+    
+    modal.show();
+}
+
+function saveExternalMedication() {
+    const medicationName = document.getElementById('externalMedicationName').value.trim();
+    const description = document.getElementById('externalMedicationDescription').value.trim();
+    const quantity = parseInt(document.getElementById('externalMedicationQuantity').value);
+    const unit = document.getElementById('externalMedicationUnit').value;
+    
+    // Validaciones
+    if (!medicationName) {
+        alert('Por favor ingrese el nombre del medicamento');
+        return;
+    }
+    
+    if (!quantity || quantity <= 0) {
+        alert('Por favor ingrese una cantidad válida');
+        return;
+    }
+    
+    // Preparar datos
+    const data = {
+        hospitalization_id: hospitalizationId,
+        medication_name: medicationName,
+        description: description,
+        quantity: quantity
+    };
+    
+    // Enviar solicitud
+    fetch('/hospitalization/api/add-external-medication', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            alert(result.message);
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('addExternalMedicationModal'));
+            modal.hide();
+            
+            // Recargar medicamentos
+            loadMedications();
+        } else {
+            alert('Error: ' + result.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al agregar medicamento externo');
+    });
+}
+
+function deleteExternalMedication(medicationId) {
+    if (!confirm('¿Está seguro de que desea eliminar este medicamento externo?')) {
+        return;
+    }
+    
+    fetch('/hospitalization/api/delete-external-medication', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ medication_id: medicationId })
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            alert(result.message);
+            // Recargar medicamentos
+            loadMedications();
+        } else {
+            alert('Error: ' + result.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al eliminar medicamento externo');
+    });
+}
+
+function showAddEquipmentModal() {
+    const modal = new bootstrap.Modal(document.getElementById('addEquipmentModal'));
+    
+    // Limpiar formulario
+    document.getElementById('equipmentForm').reset();
+    document.getElementById('selectedEquipmentInfo').style.display = 'none';
+    document.getElementById('equipmentResults').style.display = 'none';
+    document.getElementById('saveEquipmentBtn').disabled = true;
+    
+    // Establecer fecha y hora actual
+    const now = new Date();
+    const today = now.toISOString().split('T')[0];
+    const time = now.toTimeString().split(' ')[0].substring(0, 5);
+    
+    document.getElementById('equipmentStartDate').value = today;
+    document.getElementById('equipmentStartTime').value = time;
+    
+    // Configurar checkbox para mostrar/ocultar fecha de finalización
+    const equipmentInUseCheckbox = document.getElementById('equipmentInUse');
+    const endSection = document.getElementById('equipmentEndSection');
+    
+    equipmentInUseCheckbox.addEventListener('change', function() {
+        if (this.checked) {
+            endSection.style.display = 'none';
+        } else {
+            endSection.style.display = 'block';
+            // Establecer fecha y hora actual para finalización
+            document.getElementById('equipmentEndDate').value = today;
+            document.getElementById('equipmentEndTime').value = time;
+        }
+    });
+    
+    // Configurar búsqueda en tiempo real
+    const searchInput = document.getElementById('equipmentSearch');
+    searchInput.addEventListener('input', function() {
+        const query = this.value.trim();
+        if (query.length >= 2) {
+            searchEquipment(query);
+        } else {
+            document.getElementById('equipmentResults').style.display = 'none';
+        }
+    });
+    
+    modal.show();
+}
+
+function showAddExternalEquipmentModal() {
+    const modal = new bootstrap.Modal(document.getElementById('addExternalEquipmentModal'));
+    
+    // Limpiar formulario
+    document.getElementById('externalEquipmentForm').reset();
+    
+    // Establecer fecha y hora actual
+    const now = new Date();
+    const today = now.toISOString().split('T')[0];
+    const time = now.toTimeString().split(' ')[0].substring(0, 5);
+    
+    document.getElementById('externalEquipmentStartDate').value = today;
+    document.getElementById('externalEquipmentStartTime').value = time;
+    
+    // Configurar checkbox para mostrar/ocultar fecha de finalización
+    const externalEquipmentInUseCheckbox = document.getElementById('externalEquipmentInUse');
+    const endSection = document.getElementById('externalEquipmentEndSection');
+    
+    externalEquipmentInUseCheckbox.addEventListener('change', function() {
+        if (this.checked) {
+            endSection.style.display = 'none';
+        } else {
+            endSection.style.display = 'block';
+            // Establecer fecha y hora actual para finalización
+            document.getElementById('externalEquipmentEndDate').value = today;
+            document.getElementById('externalEquipmentEndTime').value = time;
+        }
+    });
+    
+    modal.show();
+}
+
+function searchEquipment(query) {
+    console.log('=== BÚSQUEDA DE EQUIPOS ===');
+    console.log('Query:', query);
+    
+    fetch(`/hospitalization/api/search-medical-equipment?hospitalization_id=${hospitalizationId}&q=${encodeURIComponent(query)}`)
+        .then(response => response.json())
+        .then(data => {
+            console.log('Respuesta de búsqueda de equipos:', data);
+            
+            const resultsContainer = document.getElementById('equipmentResults');
+            
+            if (data.success && data.equipment.length > 0) {
+                let html = '<div class="list-group">';
+                
+                data.equipment.forEach(equipment => {
+                    html += `
+                        <div class="list-group-item list-group-item-action" onclick="selectEquipment(${equipment.id}, '${equipment.name.replace(/'/g, "\\'")}', '${equipment.item_code || ''}', '${equipment.description || ''}')">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="mb-1">${equipment.name}</h6>
+                                    <small class="text-muted">${equipment.description || 'Sin descripción'}</small>
+                                    <br><small class="text-info">Código: ${equipment.item_code || 'N/A'}</small>
+                                </div>
+                                <div class="text-end">
+                                    <small class="text-muted">${equipment.batches.length} lote(s)</small>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                html += '</div>';
+                resultsContainer.innerHTML = html;
+                resultsContainer.style.display = 'block';
+            } else {
+                resultsContainer.innerHTML = '<div class="alert alert-warning">No se encontraron equipos</div>';
+                resultsContainer.style.display = 'block';
+            }
+        })
+        .catch(error => {
+            console.error('Error en búsqueda de equipos:', error);
+            document.getElementById('equipmentResults').innerHTML = '<div class="alert alert-danger">Error en la búsqueda</div>';
+            document.getElementById('equipmentResults').style.display = 'block';
+        });
+}
+
+function selectEquipment(equipmentId, equipmentName, equipmentCode, equipmentDescription) {
+    console.log('=== EQUIPO SELECCIONADO ===');
+    console.log('ID:', equipmentId);
+    console.log('Nombre:', equipmentName);
+    
+    // Ocultar resultados
+    document.getElementById('equipmentResults').style.display = 'none';
+    
+    // Mostrar información del equipo seleccionado
+    document.getElementById('selectedEquipmentName').textContent = equipmentName;
+    document.getElementById('selectedEquipmentCode').textContent = equipmentCode;
+    document.getElementById('selectedEquipmentDescription').textContent = equipmentDescription;
+    document.getElementById('selectedEquipmentInfo').style.display = 'block';
+    
+    // Habilitar botón de guardar
+    document.getElementById('saveEquipmentBtn').disabled = false;
+    
+    // Guardar ID del equipo seleccionado
+    document.getElementById('equipmentSearch').setAttribute('data-selected-id', equipmentId);
+}
+
+function saveEquipment() {
+    const equipmentId = document.getElementById('equipmentSearch').getAttribute('data-selected-id');
+    const startDate = document.getElementById('equipmentStartDate').value;
+    const startTime = document.getElementById('equipmentStartTime').value;
+    const equipmentInUse = document.getElementById('equipmentInUse').checked;
+    const endDate = document.getElementById('equipmentEndDate').value;
+    const endTime = document.getElementById('equipmentEndTime').value;
+    const observations = document.getElementById('equipmentObservations').value.trim();
+    
+    if (!equipmentId) {
+        alert('Por favor seleccione un equipo');
+        return;
+    }
+    
+    if (!startDate || !startTime) {
+        alert('Por favor ingrese fecha y hora de inicio');
+        return;
+    }
+    
+    // Si no está en uso, validar fecha de finalización
+    if (!equipmentInUse && (!endDate || !endTime)) {
+        alert('Por favor ingrese fecha y hora de finalización');
+        return;
+    }
+    
+    // Preparar datos
+    const data = {
+        hospitalization_id: hospitalizationId,
+        inventory_item_id: equipmentId,
+        observations: observations
+    };
+    
+    // Siempre agregar fecha/hora de inicio
+    data.usage_start = `${startDate}T${startTime}:00`;
+    
+    // Si no está en uso, agregar fecha/hora de finalización
+    if (!equipmentInUse) {
+        data.usage_end = `${endDate}T${endTime}:00`;
+    }
+    
+    // Enviar solicitud
+    fetch('/hospitalization/api/add-medical-equipment', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            alert(result.message);
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('addEquipmentModal'));
+            modal.hide();
+            
+            // Recargar equipos
+            loadEquipment();
+        } else {
+            alert('Error: ' + result.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al agregar equipo');
+    });
+}
+
+function saveExternalEquipment() {
+    const equipmentName = document.getElementById('externalEquipmentName').value.trim();
+    const description = document.getElementById('externalEquipmentDescription').value.trim();
+    const startDate = document.getElementById('externalEquipmentStartDate').value;
+    const startTime = document.getElementById('externalEquipmentStartTime').value;
+    const equipmentInUse = document.getElementById('externalEquipmentInUse').checked;
+    const endDate = document.getElementById('externalEquipmentEndDate').value;
+    const endTime = document.getElementById('externalEquipmentEndTime').value;
+    
+    // Validaciones
+    if (!equipmentName) {
+        alert('Por favor ingrese el nombre del equipo');
+        return;
+    }
+    
+    if (!startDate || !startTime) {
+        alert('Por favor ingrese fecha y hora de inicio');
+        return;
+    }
+    
+    // Si no está en uso, validar fecha de finalización
+    if (!equipmentInUse && (!endDate || !endTime)) {
+        alert('Por favor ingrese fecha y hora de finalización');
+        return;
+    }
+    
+    // Preparar datos
+    const data = {
+        hospitalization_id: hospitalizationId,
+        equipment_name: equipmentName,
+        description: description,
+        usage_hours: 0  // Valor por defecto ya que no tenemos el campo
+    };
+    
+    // Siempre agregar fecha/hora de inicio
+    data.usage_start = `${startDate}T${startTime}:00`;
+    
+    // Si no está en uso, agregar fecha/hora de finalización
+    if (!equipmentInUse) {
+        data.usage_end = `${endDate}T${endTime}:00`;
+    }
+    
+    // Enviar solicitud
+    fetch('/hospitalization/api/add-external-equipment', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            alert(result.message);
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('addExternalEquipmentModal'));
+            modal.hide();
+            
+            // Recargar equipos
+            loadEquipment();
+        } else {
+            alert('Error: ' + result.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al agregar equipo externo');
+    });
+}
+
+function finishEquipment(equipmentId, equipmentType) {
+    // Buscar el equipo en la lista actual para obtener su información
+    const equipmentContainer = document.getElementById('equipmentContainer');
+    if (!equipmentContainer) {
+        alert('No se pudo encontrar la lista de equipos');
+        return;
+    }
+    
+    const equipmentCards = equipmentContainer.querySelectorAll('.list-group-item');
+    
+    let equipmentInfo = null;
+    for (let card of equipmentCards) {
+        const finishBtn = card.querySelector(`button[onclick*="finishEquipment(${equipmentId}"]`);
+        if (finishBtn) {
+            // Extraer información del equipo desde la card
+            const nameElement = card.querySelector('h6');
+            const typeElement = card.querySelector('.badge');
+            const startElement = card.querySelector('small');
+            
+            equipmentInfo = {
+                id: equipmentId,
+                type: equipmentType,
+                name: nameElement ? nameElement.textContent.trim() : 'Equipo',
+                typeText: typeElement ? typeElement.textContent.trim() : 'Inventario',
+                startTime: startElement ? startElement.textContent.trim() : 'No disponible'
+            };
+            break;
+        }
+    }
+    
+    if (!equipmentInfo) {
+        alert('No se pudo obtener la información del equipo');
+        return;
+    }
+    
+    // Llenar el modal con la información del equipo
+    document.getElementById('finishEquipmentName').textContent = equipmentInfo.name;
+    document.getElementById('finishEquipmentType').textContent = equipmentInfo.typeText;
+    document.getElementById('finishEquipmentStart').textContent = equipmentInfo.startTime;
+    
+    // Establecer fecha y hora actual como predeterminadas
+    const now = new Date();
+    const today = now.toISOString().split('T')[0];
+    const time = now.toTimeString().split(' ')[0].substring(0, 5);
+    
+    document.getElementById('finishEquipmentDate').value = today;
+    document.getElementById('finishEquipmentTime').value = time;
+    
+    // Guardar el ID y tipo del equipo para usar en confirmFinishEquipment
+    window.currentFinishEquipment = {
+        id: equipmentId,
+        type: equipmentType
+    };
+    
+    // Mostrar el modal
+    const modal = new bootstrap.Modal(document.getElementById('finishEquipmentModal'));
+    modal.show();
+}
+
+function confirmFinishEquipment() {
+    // Obtener los datos del equipo guardados
+    const equipment = window.currentFinishEquipment;
+    if (!equipment) {
+        alert('Error: No se encontró la información del equipo');
+        return;
+    }
+    
+    // Obtener fecha y hora del formulario
+    const finishDate = document.getElementById('finishEquipmentDate').value;
+    const finishTime = document.getElementById('finishEquipmentTime').value;
+    
+    if (!finishDate || !finishTime) {
+        alert('Por favor, selecciona la fecha y hora de finalización');
+        return;
+    }
+    
+    // Crear el timestamp de finalización
+    const usageEnd = `${finishDate}T${finishTime}:00`;
+    
+    // Confirmar la acción
+    if (!confirm('¿Está seguro de que desea finalizar el uso de este equipo?')) {
+        return;
+    }
+    
+    // Enviar la solicitud al servidor
+    fetch('/hospitalization/api/finish-equipment', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            equipment_id: equipment.id,
+            equipment_type: equipment.type,
+            usage_end: usageEnd
+        })
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            alert(result.message);
+            // Cerrar el modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('finishEquipmentModal'));
+            modal.hide();
+            // Recargar equipos
+            loadEquipment();
+        } else {
+            alert('Error: ' + result.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al finalizar equipo');
+    });
+}
+
+function deleteEquipment(equipmentId, equipmentType) {
+    if (!confirm('¿Está seguro de que desea eliminar este equipo?')) {
+        return;
+    }
+    
+    fetch('/hospitalization/api/delete-equipment', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            equipment_id: equipmentId,
+            equipment_type: equipmentType
+        })
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            alert(result.message);
+            // Recargar equipos
+            loadEquipment();
+        } else {
+            alert('Error: ' + result.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al eliminar equipo');
+    });
+}
+
+function showAddLaboratoryModal() {
+    const modal = new bootstrap.Modal(document.getElementById('addLaboratoryModal'));
+    
+    // Limpiar formulario
+    document.getElementById('laboratoryForm').reset();
+    document.getElementById('selectedLaboratoryInfo').style.display = 'none';
+    document.getElementById('laboratoryResults').style.display = 'none';
+    document.getElementById('saveLaboratoryBtn').disabled = true;
+    
+    // Configurar búsqueda en tiempo real con debounce
+    let searchTimeout;
+    const searchInput = document.getElementById('laboratorySearch');
+    
+    searchInput.addEventListener('input', function() {
+        const query = this.value.trim();
+        
+        // Limpiar timeout anterior
+        if (searchTimeout) {
+            clearTimeout(searchTimeout);
+        }
+        
+        if (query.length < 2) {
+            document.getElementById('laboratoryResults').style.display = 'none';
+            return;
+        }
+        
+        // Mostrar indicador de carga
+        const resultsContainer = document.getElementById('laboratoryResults');
+        resultsContainer.innerHTML = '<div class="text-center py-2"><i class="fas fa-spinner fa-spin"></i> Buscando...</div>';
+        resultsContainer.style.display = 'block';
+        
+        // Debounce: esperar 300ms antes de hacer la búsqueda
+        searchTimeout = setTimeout(function() {
+            searchLaboratory(query);
+        }, 300);
+    });
+    
+    modal.show();
+}
+
+function showAddTransportModal() {
+    const modal = new bootstrap.Modal(document.getElementById('addTransportModal'));
+    modal.show();
+}
+
+// Función para buscar servicios en tiempo real
+function searchServices(query) {
+    console.log('=== INICIANDO BÚSQUEDA DE SERVICIOS ===');
+    console.log('Query recibida:', query);
+    
+    const resultsContainer = document.getElementById('serviceResults');
+    console.log('Contenedor de resultados:', resultsContainer);
+    
+    // Mostrar loading
+    resultsContainer.innerHTML = `
+        <div class="text-center py-2">
+            <i class="fas fa-spinner fa-spin me-2"></i>Buscando servicios...
+        </div>
+    `;
+    resultsContainer.style.display = 'block';
+    
+    const url = `/hospitalization/api/search-services?q=${encodeURIComponent(query)}`;
+    console.log('URL de búsqueda:', url);
+    
+    // Hacer petición al servidor
+    fetch(url)
+        .then(response => {
+            console.log('Respuesta recibida:', response);
+            console.log('Status:', response.status);
+            return response.json();
+        })
+        .then(data => {
+            console.log('=== RESULTADOS DE BÚSQUEDA ===');
+            console.log('Data completa:', data);
+            console.log('Success:', data.success);
+            console.log('Servicios encontrados:', data.services ? data.services.length : 'No hay servicios');
+            
+            if (data.success && data.services && data.services.length > 0) {
+                console.log('Mostrando resultados...');
+                let html = '<div class="list-group">';
+                
+                data.services.forEach(service => {
+                    console.log('Procesando servicio:', service);
+                    html += `
+                        <div class="list-group-item list-group-item-action" 
+                             onclick="selectService(${service.id}, '${service.name_es}', '${service.description || ''}')"
+                             style="cursor: pointer;">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="mb-1">${service.name_es}</h6>
+                                    <small class="text-muted">${service.description || 'Sin descripción'}</small>
+                                </div>
+                                <div class="text-end">
+                                    <small class="text-muted">Código: ${service.code || 'N/A'}</small>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                html += '</div>';
+                resultsContainer.innerHTML = html;
+                console.log('HTML generado:', html);
+            } else {
+                console.log('No se encontraron servicios');
+                resultsContainer.innerHTML = `
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        No se encontraron servicios que coincidan con "${query}"
+                    </div>
+                `;
+            }
+        })
+        .catch(error => {
+            console.error('=== ERROR EN BÚSQUEDA ===');
+            console.error('Error completo:', error);
+            console.error('Error message:', error.message);
+            resultsContainer.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    Error al buscar servicios. Inténtalo de nuevo.
+                    <br><small>Error: ${error.message}</small>
+                </div>
+            `;
+        });
+}
+
+// Función para seleccionar un servicio
+function selectService(serviceId, serviceName, serviceDescription) {
+    console.log('Servicio seleccionado:', serviceId, serviceName);
+    
+    // Llenar campo de búsqueda con el nombre del servicio
+    document.getElementById('serviceSearch').value = serviceName;
+    
+    // Mostrar información del servicio seleccionado
+    document.getElementById('selectedServiceName').textContent = serviceName;
+    document.getElementById('selectedServicePrice').textContent = 'Precio incluido';
+    document.getElementById('selectedServiceInfo').style.display = 'block';
+    
+    // Habilitar botón de agregar servicio
+    document.getElementById('saveServiceBtn').disabled = false;
+    
+    // Ocultar resultados
+    document.getElementById('serviceResults').style.display = 'none';
+    
+    console.log('Servicio seleccionado correctamente');
+}
+
+// Funciones para guardar (por implementar)
+function saveService() {
+    console.log('=== GUARDANDO SERVICIO ===');
+    
+    // Obtener datos del formulario
+    const serviceName = document.getElementById('serviceSearch').value.trim();
+    
+    if (!serviceName) {
+        alert('Por favor selecciona un servicio antes de guardar');
+        return;
+    }
+    
+    // Deshabilitar botón para evitar doble envío
+    const saveBtn = document.getElementById('saveServiceBtn');
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Guardando...';
+    
+    // Datos para enviar
+    const data = {
+        hospitalization_id: hospitalizationId,
+        service_name: serviceName,
+        observations: '', // Sin observaciones
+        created_by: currentUserId
+    };
+    
+    console.log('Datos a enviar:', data);
+    
+    // Enviar al servidor
+    fetch('/hospitalization/api/add-service', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        console.log('Respuesta del servidor:', result);
+        
+        if (result.success) {
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('addServiceModal'));
+            modal.hide();
+            
+            // Recargar servicios
+            loadServices();
+            
+            // Mostrar mensaje de éxito
+            alert('Servicio agregado exitosamente');
+        } else {
+            alert('Error al agregar servicio: ' + result.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al agregar servicio: ' + error.message);
+    })
+    .finally(() => {
+        // Rehabilitar botón
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = '<i class="fas fa-plus me-1"></i>Agregar Servicio';
+    });
+}
+
+function saveMedication() {
+    // Obtener datos del formulario
+    const medicationName = document.getElementById('medicationSearch').value.trim();
+    const observations = document.getElementById('medicationObservations').value.trim();
+    
+    if (!medicationName) {
+        alert('Por favor selecciona un medicamento antes de registrar');
+        return;
+    }
+    
+    // Obtener lotes seleccionados
+    const selectedBatches = getSelectedBatches();
+    const totalQuantity = parseInt(document.getElementById('totalSelectedQuantity').textContent) || 0;
+    
+    if (selectedBatches.length === 0) {
+        alert('Por favor selecciona al menos un lote y especifica la cantidad');
+        return;
+    }
+    
+    if (totalQuantity <= 0) {
+        alert('La cantidad total debe ser mayor a 0');
+        return;
+    }
+    
+    // Datos para enviar
+    const data = {
+        hospitalization_id: hospitalizationId,
+        medication_name: medicationName,
+        total_quantity: totalQuantity,
+        batches: selectedBatches,
+        observations: observations,
+        created_by: currentUserId
+    };
+    
+    // Enviar al servidor
+    fetch('/hospitalization/api/add-medication', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('addMedicationModal'));
+            modal.hide();
+            
+            // Recargar medicamentos
+            loadMedications();
+            
+            // Mostrar mensaje de éxito
+            alert('Suministro de medicamento registrado exitosamente');
+        } else {
+            alert('Error al registrar suministro: ' + result.message);
+        }
+    })
+    .catch(error => {
+        alert('Error al registrar suministro: ' + error.message);
+    });
+}
+
+// Función para buscar medicamentos en tiempo real
+function searchMedications(query) {
+    console.log('=== BÚSQUEDA DE MEDICAMENTOS ===');
+    console.log('Query:', query);
+    
+    const resultsContainer = document.getElementById('medicationResults');
+    
+    // Mostrar loading
+    resultsContainer.innerHTML = `
+        <div class="text-center py-2">
+            <i class="fas fa-spinner fa-spin me-2"></i>Buscando medicamentos...
+        </div>
+    `;
+    resultsContainer.style.display = 'block';
+    
+    const url = `/hospitalization/api/search-medications?hospitalization_id=${hospitalizationId}&q=${encodeURIComponent(query)}`;
+    console.log('URL de búsqueda:', url);
+    
+    // Hacer petición al servidor
+    fetch(url)
+        .then(response => {
+            console.log('Respuesta recibida:', response);
+            return response.json();
+        })
+        .then(data => {
+            console.log('=== RESULTADOS DE BÚSQUEDA ===');
+            console.log('Data completa:', data);
+            console.log('Medicamentos encontrados:', data.medications ? data.medications.length : 'No hay medicamentos');
+            
+            if (data.success && data.medications && data.medications.length > 0) {
+                console.log('Mostrando resultados...');
+                
+                // Limpiar el contenedor
+                resultsContainer.innerHTML = '';
+                
+                // Crear contenedor de lista
+                const listGroup = document.createElement('div');
+                listGroup.className = 'list-group';
+                
+                data.medications.forEach(medication => {
+                    console.log('Procesando medicamento:', medication);
+                    const sourceIcon = medication.source === 'bag' ? 'fas fa-medkit' : 'fas fa-box';
+                    const sourceText = medication.source === 'bag' ? 'Maleta' : 'Inventario';
+                    const sourceColor = medication.source === 'bag' ? 'text-warning' : 'text-success';
+                    
+                    // Mostrar información de lotes
+                    let batchesInfo = '';
+                    if (medication.batches && medication.batches.length > 0) {
+                        batchesInfo = '<div class="mt-2"><small class="text-muted">Lotes disponibles:</small>';
+                        medication.batches.forEach(batch => {
+                            if (batch.quantity > 0) {
+                                batchesInfo += `<br><small class="text-info">• Lote ${batch.batch_number}: ${batch.quantity} unidades</small>`;
+                            }
+                        });
+                        batchesInfo += '</div>';
+                    }
+                    
+                    // Escapar comillas para JavaScript de manera segura
+                    console.log('=== VALIDACIÓN DE DATOS DEL MEDICAMENTO ===');
+                    console.log('Medicamento original:', medication);
+                    console.log('Nombre original:', medication.name);
+                    console.log('Presentación original:', medication.presentation);
+                    console.log('Unidad original:', medication.unit);
+                    
+                    // Usar un método más seguro: crear el elemento y asignar el evento
+                    const escapedName = medication.name.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                    const escapedPresentation = (medication.presentation || '').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                    const escapedUnit = (medication.unit || 'unidad').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                    
+                    console.log('Nombre escapado:', escapedName);
+                    console.log('Presentación escapada:', escapedPresentation);
+                    console.log('Unidad escapada:', escapedUnit);
+                    
+                    // Crear el elemento div directamente
+                    const listItem = document.createElement('div');
+                    listItem.className = 'list-group-item list-group-item-action';
+                    listItem.style.cursor = 'pointer';
+                    listItem.setAttribute('data-batches', JSON.stringify(medication.batches));
+                    
+                    // Crear el contenido HTML
+                    listItem.innerHTML = `
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-1">${medication.name}</h6>
+                                <small class="text-muted">${medication.generic_name || 'Sin nombre genérico'}</small>
+                                <br><small class="text-info">${medication.presentation || 'Sin presentación'}</small>
+                                ${batchesInfo}
+                            </div>
+                            <div class="text-end">
+                                <small class="${sourceColor}">
+                                    <i class="${sourceIcon} me-1"></i>
+                                    ${sourceText}
+                                </small>
+                                <br><small class="text-success">
+                                    <i class="fas fa-calculator me-1"></i>
+                                    ${medication.total_quantity} ${medication.unit || 'unidades'}
+                                </small>
+                            </div>
+                        </div>
+                    `;
+                    
+                    // Asignar el evento click de manera segura
+                    listItem.addEventListener('click', function() {
+                        console.log('=== CLICK EN MEDICAMENTO ===');
+                        console.log('Medicamento clickeado:', medication);
+                        selectMedicationWithBatches(medication.id, medication.inventory_id, escapedName, escapedPresentation, medication.total_quantity, escapedUnit);
+                    });
+                    
+                    console.log('✅ Elemento creado y evento asignado correctamente');
+                    
+                    // Agregar al grupo de lista
+                    listGroup.appendChild(listItem);
+                });
+                
+                // Agregar el grupo de lista al contenedor
+                resultsContainer.appendChild(listGroup);
+                console.log('Elementos agregados al contenedor');
+            } else {
+                console.log('No se encontraron medicamentos');
+                resultsContainer.innerHTML = `
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        No se encontraron medicamentos que coincidan con "${query}"
+                    </div>
+                `;
+            }
+        })
+        .catch(error => {
+            console.error('=== ERROR EN BÚSQUEDA ===');
+            console.error('Error completo:', error);
+            resultsContainer.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    Error al buscar medicamentos. Inténtalo de nuevo.
+                    <br><small>Error: ${error.message}</small>
+                </div>
+            `;
+        });
+}
+
+// Función para seleccionar un medicamento
+function selectMedication(medicationId, inventoryId, medicationName, presentation, quantityAvailable) {
+    console.log('Medicamento seleccionado:', medicationId, medicationName);
+    
+    // Llenar campo de búsqueda con el nombre del medicamento
+    document.getElementById('medicationSearch').value = medicationName;
+    
+    // Mostrar información del medicamento seleccionado
+    document.getElementById('selectedMedicationName').textContent = medicationName;
+    document.getElementById('selectedMedicationPresentation').textContent = presentation || 'Sin presentación';
+    document.getElementById('selectedMedicationInfo').style.display = 'block';
+    
+    // Habilitar botón de agregar medicamento
+    document.getElementById('saveMedicationBtn').disabled = false;
+    
+    // Ocultar resultados
+    document.getElementById('medicationResults').style.display = 'none';
+    
+    console.log('Medicamento seleccionado correctamente');
+}
+
+// Función para seleccionar un medicamento con lotes
+function selectMedicationWithBatches(medicationId, inventoryId, medicationName, presentation, totalQuantity, unit) {
+    console.log('=== FUNCIÓN selectMedicationWithBatches LLAMADA ===');
+    console.log('Parámetros recibidos:');
+    console.log('- medicationId:', medicationId);
+    console.log('- inventoryId:', inventoryId);
+    console.log('- medicationName:', medicationName);
+    console.log('- presentation:', presentation);
+    console.log('- totalQuantity:', totalQuantity);
+    console.log('- unit:', unit);
+    
+    // Decodificar entidades HTML
+    const decodedName = medicationName.replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    const decodedPresentation = presentation.replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    const decodedUnit = unit.replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    
+    console.log('Datos decodificados:');
+    console.log('- decodedName:', decodedName);
+    console.log('- decodedPresentation:', decodedPresentation);
+    console.log('- decodedUnit:', decodedUnit);
+    
+    // Obtener los lotes del elemento clickeado
+    const clickedElement = event.target.closest('.list-group-item');
+    console.log('Elemento clickeado:', clickedElement);
+    
+    const batchesData = clickedElement.getAttribute('data-batches');
+    console.log('Datos de lotes (raw):', batchesData);
+    
+    let batches = [];
+    
+    try {
+        batches = JSON.parse(batchesData);
+        console.log('Lotes parseados correctamente:', batches);
+    } catch (e) {
+        console.error('Error al parsear lotes:', e);
+        console.error('Datos problemáticos:', batchesData);
+        batches = [];
+    }
+    
+    // Llenar campo de búsqueda con el nombre del medicamento
+    document.getElementById('medicationSearch').value = decodedName;
+    console.log('Campo de búsqueda actualizado con:', decodedName);
+    
+    // Mostrar información del medicamento seleccionado
+    document.getElementById('selectedMedicationName').textContent = decodedName;
+    document.getElementById('selectedMedicationPresentation').textContent = decodedPresentation || 'Sin presentación';
+    document.getElementById('selectedMedicationStock').textContent = `${totalQuantity} ${decodedUnit}`;
+    document.getElementById('selectedMedicationInfo').style.display = 'block';
+    console.log('Información del medicamento mostrada');
+    
+    // Mostrar selección de lotes
+    document.getElementById('batchSelection').style.display = 'block';
+    document.getElementById('totalUnit').textContent = decodedUnit;
+    console.log('Sección de lotes mostrada');
+    
+    // Generar tabla de lotes
+    generateBatchesTable(batches, decodedUnit);
+    console.log('Tabla de lotes generada');
+    
+    // Habilitar botón de agregar medicamento
+    document.getElementById('saveMedicationBtn').disabled = false;
+    console.log('Botón de guardar habilitado');
+    
+    // Ocultar resultados
+    document.getElementById('medicationResults').style.display = 'none';
+    console.log('Resultados de búsqueda ocultados');
+    
+    console.log('=== FUNCIÓN selectMedicationWithBatches COMPLETADA ===');
+}
+
+// Función para generar la tabla de lotes
+function generateBatchesTable(batches, unit) {
+    console.log('=== GENERANDO TABLA DE LOTES ===');
+    console.log('Lotes recibidos:', batches);
+    console.log('Unidad recibida:', unit);
+    
+    const batchesContainer = document.getElementById('batchesContainer');
+    console.log('Contenedor de lotes:', batchesContainer);
+    
+    if (!batches || batches.length === 0) {
+        console.log('No hay lotes disponibles, mostrando mensaje de advertencia');
+        batchesContainer.innerHTML = '<div class="alert alert-warning">No hay lotes disponibles</div>';
+        return;
+    }
+    
+    console.log('Generando tabla con', batches.length, 'lotes');
+    
+    let html = '<table class="table table-sm table-bordered">';
+    html += '<thead class="table-light">';
+    html += '<tr><th>Lote</th><th>Disponible</th><th>Cantidad a Usar</th></tr>';
+    html += '</thead><tbody>';
+    
+    batches.forEach((batch, index) => {
+        console.log(`Procesando lote ${index}:`, batch);
+        if (batch.quantity > 0) {
+            html += `
+                <tr>
+                    <td><strong>${batch.batch_number}</strong></td>
+                    <td>${batch.quantity} ${unit}</td>
+                    <td>
+                        <input type="number" 
+                               class="form-control form-control-sm batch-quantity" 
+                               data-batch="${batch.batch_number}"
+                               data-available="${batch.quantity}"
+                               min="0" 
+                               max="${batch.quantity}" 
+                               value="0"
+                               onchange="updateTotalQuantity()">
+                    </td>
+                </tr>
+            `;
+            console.log(`Lote ${batch.batch_number} agregado a la tabla`);
+        } else {
+            console.log(`Lote ${batch.batch_number} omitido (cantidad 0)`);
+        }
+    });
+    
+    html += '</tbody></table>';
+    batchesContainer.innerHTML = html;
+    console.log('Tabla HTML generada:', html);
+    
+    // Inicializar total
+    updateTotalQuantity();
+    console.log('Total inicializado');
+}
+
+// Función para actualizar el total de cantidad seleccionada
+function updateTotalQuantity() {
+    console.log('=== ACTUALIZANDO TOTAL DE CANTIDAD ===');
+    const batchInputs = document.querySelectorAll('.batch-quantity');
+    let total = 0;
+    
+    console.log('Inputs encontrados:', batchInputs.length);
+    
+    batchInputs.forEach(input => {
+        const quantity = parseInt(input.value) || 0;
+        const available = parseInt(input.dataset.available) || 0;
+        
+        console.log(`Lote ${input.dataset.batch}: cantidad=${quantity}, disponible=${available}`);
+        
+        // Validar que no exceda el stock del lote
+        if (quantity > available) {
+            input.value = available;
+            total += available;
+        } else {
+            total += quantity;
+        }
+    });
+    
+    console.log('Total calculado:', total);
+    document.getElementById('totalSelectedQuantity').textContent = total;
+    
+    // Habilitar/deshabilitar botón según si hay cantidad seleccionada
+    const saveBtn = document.getElementById('saveMedicationBtn');
+    saveBtn.disabled = total === 0;
+    console.log('Botón habilitado:', !saveBtn.disabled);
+}
+
+// Función para obtener los lotes seleccionados
+function getSelectedBatches() {
+    const batchInputs = document.querySelectorAll('.batch-quantity');
+    const selectedBatches = [];
+    
+    batchInputs.forEach(input => {
+        const quantity = parseInt(input.value) || 0;
+        if (quantity > 0) {
+            selectedBatches.push({
+                batch_number: input.dataset.batch,
+                quantity: quantity
+            });
+        }
+    });
+    
+    return selectedBatches;
+}
+
+// Función para buscar exámenes de laboratorio
+function searchLaboratory(query) {
+    console.log('=== BÚSQUEDA DE LABORATORIO ===');
+    console.log('Query:', query);
+    
+    fetch(`/laboratory/api/exams/search?q=${encodeURIComponent(query)}`)
+        .then(response => response.json())
+        .then(data => {
+            console.log('Resultados de laboratorio:', data);
+            
+            const resultsContainer = document.getElementById('laboratoryResults');
+            
+            if (data.success && data.exams && data.exams.length > 0) {
+                let html = '<div class="list-group">';
+                
+                data.exams.forEach(exam => {
+                    html += `
+                        <div class="list-group-item list-group-item-action" onclick="selectLaboratoryExam(${exam.id}, '${exam.name_es.replace(/'/g, "\\'")}', '${exam.description_es ? exam.description_es.replace(/'/g, "\\'") : ''}', '${exam.exam_code || ''}', '${exam.category || ''}', ${exam.base_price})">
+                            <div class="d-flex w-100 justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="mb-1">${exam.name_es || 'Sin nombre'}</h6>
+                                    <small class="text-muted">Código: ${exam.exam_code || 'Sin código'}</small>
+                                </div>
+                                <span class="badge bg-primary fs-6">$${exam.base_price || 0}</span>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                html += '</div>';
+                resultsContainer.innerHTML = html;
+            } else {
+                resultsContainer.innerHTML = `
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        No se encontraron exámenes que coincidan con "${query}"
+                    </div>
+                `;
+            }
+            
+            resultsContainer.style.display = 'block';
+        })
+        .catch(error => {
+            console.error('Error en búsqueda de laboratorio:', error);
+            const resultsContainer = document.getElementById('laboratoryResults');
+            resultsContainer.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    Error al buscar exámenes
+                </div>
+            `;
+            resultsContainer.style.display = 'block';
+        });
+}
+
+// Función para seleccionar un examen de laboratorio
+function selectLaboratoryExam(id, name, description, code, category, price) {
+    console.log('=== SELECCIONANDO EXAMEN DE LABORATORIO ===');
+    console.log('Examen seleccionado:', { id, name, description, code, category, price });
+    
+    // Ocultar resultados de búsqueda
+    document.getElementById('laboratoryResults').style.display = 'none';
+    
+    // Mostrar información del examen seleccionado
+    document.getElementById('selectedLaboratoryName').textContent = name;
+    document.getElementById('selectedLaboratoryDescription').textContent = description || 'Sin descripción';
+    document.getElementById('selectedLaboratoryCode').textContent = `Código: ${code || 'N/A'}`;
+    document.getElementById('selectedLaboratoryCategory').textContent = `Categoría: ${category || 'N/A'}`;
+    document.getElementById('selectedLaboratoryPrice').textContent = `$${price.toFixed(2)}`;
+    
+    // Mostrar la sección de información
+    document.getElementById('selectedLaboratoryInfo').style.display = 'block';
+    
+    // Habilitar botón de guardar
+    document.getElementById('saveLaboratoryBtn').disabled = false;
+    
+    // Guardar datos del examen seleccionado para usar en saveLaboratory
+    window.selectedLaboratoryExam = { id, name, description, code, category, price };
+}
+
+function saveLaboratory() {
+    if (!window.selectedLaboratoryExam) {
+        alert('Debe seleccionar un examen de laboratorio');
+        return;
+    }
+    
+    console.log('=== GUARDANDO EXAMEN DE LABORATORIO ===');
+    console.log('Examen:', window.selectedLaboratoryExam);
+    
+    const data = {
+        hospitalization_id: hospitalizationId,
+        laboratory_exam_id: window.selectedLaboratoryExam.id
+    };
+    
+    fetch('/hospitalization/api/add-laboratory', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            console.log('Examen de laboratorio guardado exitosamente');
+            
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('addLaboratoryModal'));
+            modal.hide();
+            
+            // Recargar laboratorio
+            loadLaboratory();
+            
+            // Mostrar mensaje de éxito
+            alert('Examen de laboratorio agregado exitosamente');
+        } else {
+            console.error('Error al guardar:', data.message);
+            alert('Error al guardar el examen: ' + (data.message || 'Error desconocido'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al guardar el examen de laboratorio');
+    });
+}
+
+function deleteTransport(transportId) {
+    if (!confirm('¿Está seguro de que desea eliminar este transporte?')) {
+        return;
+    }
+    
+    console.log('=== ELIMINANDO TRANSPORTE ===');
+    console.log('Transport ID:', transportId);
+    
+    fetch(`/hospitalization/api/delete-transport/${transportId}`, {
+        method: 'DELETE',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            console.log('Transporte eliminado exitosamente');
+            
+            // Recargar transportes
+            loadTransports();
+            
+            // Mostrar mensaje de éxito
+            alert('Transporte eliminado exitosamente');
+        } else {
+            console.error('Error al eliminar:', data.message);
+            alert('Error al eliminar el transporte: ' + (data.message || 'Error desconocido'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al eliminar el transporte');
+    });
+}
+
+function saveTransport() {
+    // Obtener valores del formulario
+    const origin = document.getElementById('transportOrigin').value.trim();
+    const destination = document.getElementById('transportDestination').value.trim();
+    const reason = document.getElementById('transportReason').value.trim();
+    
+    // Validar campos requeridos
+    if (!origin || !destination || !reason) {
+        alert('Por favor complete todos los campos requeridos');
+        return;
+    }
+    
+    console.log('=== GUARDANDO TRANSPORTE ===');
+    console.log('Origen:', origin);
+    console.log('Destino:', destination);
+    console.log('Motivo:', reason);
+    
+    const data = {
+        hospitalization_id: hospitalizationId,
+        origin: origin,
+        destination: destination,
+        reason: reason
+    };
+    
+    fetch('/hospitalization/api/add-transport', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            console.log('Transporte guardado exitosamente');
+            
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('addTransportModal'));
+            modal.hide();
+            
+            // Limpiar formulario
+            document.getElementById('transportForm').reset();
+            
+            // Recargar transportes
+            loadTransports();
+            
+            // Mostrar mensaje de éxito
+            alert('Transporte agregado exitosamente');
+        } else {
+            console.error('Error al guardar:', data.message);
+            alert('Error al guardar el transporte: ' + (data.message || 'Error desconocido'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al guardar el transporte');
+    });
+}
+
+}
+
+// ===== FUNCIONES DEL PANEL DE ADMINISTRADOR =====
+
+// Función para cargar usuarios en el filtro
+function loadAdminUsers() {
+    fetch('/hospitalization/api/admin/users')
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                const userSelect = document.getElementById('adminUserFilter');
+                userSelect.innerHTML = '<option value="">Seleccionar usuario...</option>';
+                
+                data.users.forEach(user => {
+                    const option = document.createElement('option');
+                    option.value = user.id;
+                    option.textContent = `${user.first_name} ${user.last_name} (${user.role})`;
+                    userSelect.appendChild(option);
+                });
+            }
+        })
+        .catch(error => {
+            console.error('Error al cargar usuarios:', error);
+        });
+}
+
+// Función para aplicar filtros de administrador
+function applyAdminFilters() {
+    const userId = document.getElementById('adminUserFilter').value;
+    const dateFrom = document.getElementById('adminDateFrom').value;
+    const dateTo = document.getElementById('adminDateTo').value;
+    
+    if (!userId) {
+        alert('Por favor seleccione un usuario');
+        return;
+    }
+    
+    console.log('=== APLICANDO FILTROS DE ADMINISTRADOR ===');
+    console.log('Usuario:', userId);
+    console.log('Fecha desde:', dateFrom);
+    console.log('Fecha hasta:', dateTo);
+    
+    // Cargar datos para todas las pestañas
+    loadAdminMedications(userId, dateFrom, dateTo);
+    loadAdminServices(userId, dateFrom, dateTo);
+    loadAdminEquipment(userId, dateFrom, dateTo);
+    loadAdminLaboratory(userId, dateFrom, dateTo);
+    loadAdminTransports(userId, dateFrom, dateTo);
+}
+
+// Función para cargar medicamentos por usuario
+function loadAdminMedications(userId, dateFrom, dateTo) {
+    const container = document.getElementById('adminMedicationsContainer');
+    container.innerHTML = '<div class="text-center py-3"><i class="fas fa-spinner fa-spin"></i> Cargando medicamentos...</div>';
+    
+    const params = new URLSearchParams({
+        user_id: userId,
+        date_from: dateFrom || '',
+        date_to: dateTo || ''
+    });
+    
+    fetch(`/hospitalization/api/admin/medications?${params}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayAdminMedications(data.medications);
+            } else {
+                container.innerHTML = '<div class="text-center text-muted py-3">No se pudieron cargar los medicamentos</div>';
+            }
+        })
+        .catch(error => {
+            console.error('Error al cargar medicamentos:', error);
+            container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar medicamentos</div>';
+        });
+}
+
+// Función para mostrar medicamentos de administrador
+function displayAdminMedications(medications) {
+    const container = document.getElementById('adminMedicationsContainer');
+    
+    if (medications.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay medicamentos registrados para este usuario en el período seleccionado</div>';
+        return;
+    }
+    
+    let html = '<div class="table-responsive"><table class="table table-striped">';
+    html += '<thead><tr><th>Medicamento</th><th>Cantidad</th><th>Fecha</th><th>Usuario</th><th>Observaciones</th></tr></thead><tbody>';
+    
+    medications.forEach(med => {
+        html += `
+            <tr>
+                <td>${med.medication_name || 'N/A'}</td>
+                <td>${med.quantity || 0}</td>
+                <td>${med.created_at || 'N/A'}</td>
+                <td>${med.creator_name || 'N/A'}</td>
+                <td>${med.notes || ''}</td>
+            </tr>
+        `;
+    });
+    
+    html += '</tbody></table></div>';
+    container.innerHTML = html;
+}
+
+// Función para cargar servicios por usuario
+function loadAdminServices(userId, dateFrom, dateTo) {
+    const container = document.getElementById('adminServicesContainer');
+    container.innerHTML = '<div class="text-center py-3"><i class="fas fa-spinner fa-spin"></i> Cargando servicios...</div>';
+    
+    const params = new URLSearchParams({
+        user_id: userId,
+        date_from: dateFrom || '',
+        date_to: dateTo || ''
+    });
+    
+    fetch(`/hospitalization/api/admin/services?${params}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayAdminServices(data.services);
+            } else {
+                container.innerHTML = '<div class="text-center text-muted py-3">No se pudieron cargar los servicios</div>';
+            }
+        })
+        .catch(error => {
+            console.error('Error al cargar servicios:', error);
+            container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar servicios</div>';
+        });
+}
+
+// Función para mostrar servicios de administrador
+function displayAdminServices(services) {
+    const container = document.getElementById('adminServicesContainer');
+    
+    if (services.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay servicios registrados para este usuario en el período seleccionado</div>';
+        return;
+    }
+    
+    let html = '<div class="table-responsive"><table class="table table-striped">';
+    html += '<thead><tr><th>Servicio</th><th>Descripción</th><th>Fecha</th><th>Usuario</th></tr></thead><tbody>';
+    
+    services.forEach(service => {
+        html += `
+            <tr>
+                <td>${service.service_name || 'N/A'}</td>
+                <td>${service.description || ''}</td>
+                <td>${service.created_at || 'N/A'}</td>
+                <td>${service.creator_name || 'N/A'}</td>
+            </tr>
+        `;
+    });
+    
+    html += '</tbody></table></div>';
+    container.innerHTML = html;
+}
+
+// Función para cargar equipos por usuario
+function loadAdminEquipment(userId, dateFrom, dateTo) {
+    const container = document.getElementById('adminEquipmentContainer');
+    container.innerHTML = '<div class="text-center py-3"><i class="fas fa-spinner fa-spin"></i> Cargando equipos...</div>';
+    
+    const params = new URLSearchParams({
+        user_id: userId,
+        date_from: dateFrom || '',
+        date_to: dateTo || ''
+    });
+    
+    fetch(`/hospitalization/api/admin/equipment?${params}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayAdminEquipment(data.equipment);
+            } else {
+                container.innerHTML = '<div class="text-center text-muted py-3">No se pudieron cargar los equipos</div>';
+            }
+        })
+        .catch(error => {
+            console.error('Error al cargar equipos:', error);
+            container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar equipos</div>';
+        });
+}
+
+// Función para mostrar equipos de administrador
+function displayAdminEquipment(equipment) {
+    const container = document.getElementById('adminEquipmentContainer');
+    
+    if (equipment.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay equipos registrados para este usuario en el período seleccionado</div>';
+        return;
+    }
+    
+    let html = '<div class="table-responsive"><table class="table table-striped">';
+    html += '<thead><tr><th>Equipo</th><th>Tipo</th><th>Estado</th><th>Fecha</th><th>Usuario</th></tr></thead><tbody>';
+    
+    equipment.forEach(eq => {
+        html += `
+            <tr>
+                <td>${eq.equipment_name || 'N/A'}</td>
+                <td>${eq.equipment_type || 'N/A'}</td>
+                <td><span class="badge ${eq.status === 'completed' ? 'bg-success' : 'bg-warning'}">${eq.status || 'N/A'}</span></td>
+                <td>${eq.created_at || 'N/A'}</td>
+                <td>${eq.creator_name || 'N/A'}</td>
+            </tr>
+        `;
+    });
+    
+    html += '</tbody></table></div>';
+    container.innerHTML = html;
+}
+
+// Función para cargar laboratorios por usuario
+function loadAdminLaboratory(userId, dateFrom, dateTo) {
+    const container = document.getElementById('adminLaboratoryContainer');
+    container.innerHTML = '<div class="text-center py-3"><i class="fas fa-spinner fa-spin"></i> Cargando laboratorios...</div>';
+    
+    const params = new URLSearchParams({
+        user_id: userId,
+        date_from: dateFrom || '',
+        date_to: dateTo || ''
+    });
+    
+    fetch(`/hospitalization/api/admin/laboratory?${params}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayAdminLaboratory(data.laboratory);
+            } else {
+                container.innerHTML = '<div class="text-center text-muted py-3">No se pudieron cargar los laboratorios</div>';
+            }
+        })
+        .catch(error => {
+            console.error('Error al cargar laboratorios:', error);
+            container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar laboratorios</div>';
+        });
+}
+
+// Función para mostrar laboratorios de administrador
+function displayAdminLaboratory(laboratory) {
+    const container = document.getElementById('adminLaboratoryContainer');
+    
+    if (laboratory.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay laboratorios registrados para este usuario en el período seleccionado</div>';
+        return;
+    }
+    
+    let html = '<div class="table-responsive"><table class="table table-striped">';
+    html += '<thead><tr><th>Examen</th><th>Precio</th><th>Fecha</th><th>Usuario</th></tr></thead><tbody>';
+    
+    laboratory.forEach(lab => {
+        html += `
+            <tr>
+                <td>${lab.exam_name || 'N/A'}</td>
+                <td>$${lab.price || 0}</td>
+                <td>${lab.created_at || 'N/A'}</td>
+                <td>${lab.creator_name || 'N/A'}</td>
+            </tr>
+        `;
+    });
+    
+    html += '</tbody></table></div>';
+    container.innerHTML = html;
+}
+
+// Función para cargar transportes por usuario
+function loadAdminTransports(userId, dateFrom, dateTo) {
+    const container = document.getElementById('adminTransportsContainer');
+    container.innerHTML = '<div class="text-center py-3"><i class="fas fa-spinner fa-spin"></i> Cargando transportes...</div>';
+    
+    const params = new URLSearchParams({
+        user_id: userId,
+        date_from: dateFrom || '',
+        date_to: dateTo || ''
+    });
+    
+    fetch(`/hospitalization/api/admin/transports?${params}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayAdminTransports(data.transports);
+            } else {
+                container.innerHTML = '<div class="text-center text-muted py-3">No se pudieron cargar los transportes</div>';
+            }
+        })
+        .catch(error => {
+            console.error('Error al cargar transportes:', error);
+            container.innerHTML = '<div class="text-center text-danger py-3">Error al cargar transportes</div>';
+        });
+}
+
+// Función para mostrar transportes de administrador
+function displayAdminTransports(transports) {
+    const container = document.getElementById('adminTransportsContainer');
+    
+    if (transports.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay transportes registrados para este usuario en el período seleccionado</div>';
+        return;
+    }
+    
+    let html = '<div class="table-responsive"><table class="table table-striped">';
+    html += '<thead><tr><th>Origen</th><th>Destino</th><th>Motivo</th><th>Fecha</th><th>Usuario</th></tr></thead><tbody>';
+    
+    transports.forEach(transport => {
+        html += `
+            <tr>
+                <td>${transport.transport_origin || 'N/A'}</td>
+                <td>${transport.transport_destination || 'N/A'}</td>
+                <td>${transport.transport_reason || ''}</td>
+                <td>${transport.created_at || 'N/A'}</td>
+                <td>${transport.creator_name || 'N/A'}</td>
+            </tr>
+        `;
+    });
+    
+    html += '</tbody></table></div>';
+    container.innerHTML = html;
+}
+
+console.log('=== JAVASCRIPT INLINE CARGADO ===');
+</script>
+{% endblock %}

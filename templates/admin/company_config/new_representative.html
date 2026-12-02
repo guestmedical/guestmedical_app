@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+
+{% block title %}Nuevo Representante{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2><i class="fas fa-user-plus me-2"></i>Nuevo Representante</h2>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item"><a href="{{ url_for('main.dashboard') }}">Inicio</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('admin.admin_dashboard') }}">Administración</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('company_config.index') }}">Configuración de Empresa</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('company_config.representatives') }}">Representantes</a></li>
+                        <li class="breadcrumb-item active">Nuevo</li>
+                    </ol>
+                </nav>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header bg-success text-white">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-user-plus me-2"></i>Información del Representante
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST">
+                        <div class="row">
+                            <!-- Información del Módulo -->
+                            <div class="col-12">
+                                <h6 class="text-primary mb-3">
+                                    <i class="fas fa-cogs me-1"></i>Información del Módulo
+                                </h6>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="module_name" class="form-label">Nombre del Módulo <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="module_name" name="module_name" required
+                                       placeholder="Ej: Atención Médica">
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="module_code" class="form-label">Código del Módulo <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="module_code" name="module_code" required
+                                       placeholder="Ej: MEDICAL_ATTENTION">
+                                <div class="form-text">Código único para identificar el módulo en el sistema</div>
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="module_description" class="form-label">Descripción del Módulo</label>
+                                <textarea class="form-control" id="module_description" name="module_description" rows="2"
+                                          placeholder="Descripción breve del módulo y sus responsabilidades"></textarea>
+                            </div>
+                            
+                            <!-- Información del Representante -->
+                            <div class="col-12 mt-4">
+                                <h6 class="text-primary mb-3">
+                                    <i class="fas fa-user me-1"></i>Información del Representante
+                                </h6>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="representative_name" class="form-label">Nombre Completo <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="representative_name" name="representative_name" required
+                                       placeholder="Nombre y apellidos completos">
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="representative_position" class="form-label">Cargo <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="representative_position" name="representative_position" required
+                                       placeholder="Ej: Director Médico, Jefe de Enfermería">
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="representative_dni" class="form-label">DNI</label>
+                                <input type="text" class="form-control" id="representative_dni" name="representative_dni"
+                                       placeholder="Número de DNI">
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="representative_phone" class="form-label">Teléfono</label>
+                                <input type="tel" class="form-control" id="representative_phone" name="representative_phone"
+                                       placeholder="Número de teléfono">
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="representative_email" class="form-label">Email</label>
+                                <input type="email" class="form-control" id="representative_email" name="representative_email"
+                                       placeholder="correo@ejemplo.com">
+                            </div>
+                            
+                            <!-- Configuración de Firma -->
+                            <div class="col-12 mt-4">
+                                <h6 class="text-primary mb-3">
+                                    <i class="fas fa-signature me-1"></i>Configuración de Firma
+                                </h6>
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="can_sign_documents" name="can_sign_documents" checked>
+                                    <label class="form-check-label" for="can_sign_documents">
+                                        <strong>Puede firmar documentos</strong>
+                                    </label>
+                                    <div class="form-text">Si está marcado, este representante aparecerá como firmante en los reportes del módulo correspondiente.</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="d-flex justify-content-between mt-4">
+                            <a href="{{ url_for('company_config.representatives') }}" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left me-1"></i>Volver
+                            </a>
+                            <button type="submit" class="btn btn-success">
+                                <i class="fas fa-save me-1"></i>Guardar Representante
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Información Adicional -->
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header bg-info text-white">
+                    <h6 class="card-title mb-0">
+                        <i class="fas fa-info-circle me-1"></i>Información
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <h6 class="text-primary">Códigos de Módulos Sugeridos:</h6>
+                    <ul class="list-unstyled small">
+                        <li><code>MEDICAL_ATTENTION</code> - Atención Médica</li>
+                        <li><code>INVENTORY</code> - Inventario</li>
+                        <li><code>LABORATORY</code> - Laboratorio</li>
+                        <li><code>REPORTS</code> - Reportes</li>
+                        <li><code>HOSPITALIZATION</code> - Hospitalización</li>
+                        <li><code>PRESCRIPTIONS</code> - Prescripciones</li>
+                    </ul>
+                    
+                    <hr>
+                    
+                    <h6 class="text-primary">Uso en Reportes:</h6>
+                    <p class="small text-muted">
+                        Los representantes configurados aparecerán automáticamente como firmantes 
+                        en los reportes PDF según el módulo correspondiente.
+                    </p>
+                    
+                    <h6 class="text-primary">Firma Digital:</h6>
+                    <p class="small text-muted">
+                        Si el representante puede firmar documentos, su nombre y cargo aparecerán 
+                        en la sección de firmas de los reportes.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

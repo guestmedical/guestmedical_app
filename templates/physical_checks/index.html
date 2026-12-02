@@ -1,0 +1,519 @@
+{% extends "base.html" %}
+
+{% block title %}Constataciones Físicas - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-clipboard-check me-2"></i>Constataciones Físicas
+            </h1>
+            <p class="text-muted mb-0">Gestión de constataciones físicas de inventario (bodega y maletas)</p>
+        </div>
+        <div>
+            <a href="{{ url_for('physical_checks.new') }}" class="btn btn-primary">
+                <i class="fas fa-plus me-2"></i>Nueva Constatación
+            </a>
+            <a href="{{ url_for('admin.admin_dashboard') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Filtros y Búsqueda -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="GET" id="filterForm" class="row g-3">
+                <div class="col-md-3">
+                    <input type="text" class="form-control" id="searchInput" name="search" 
+                           placeholder="Buscar por código, observaciones..." 
+                           value="{{ search }}">
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" id="statusSelect" name="status" onchange="document.getElementById('filterForm').submit()">
+                        <option value="">Todos los estados</option>
+                        <option value="abierta" {% if status_filter == 'abierta' %}selected{% endif %}>Abierta</option>
+                        <option value="cerrada" {% if status_filter == 'cerrada' %}selected{% endif %}>Cerrada</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" id="locationTypeSelect" name="location_type" onchange="document.getElementById('filterForm').submit()">
+                        <option value="">Todos los tipos</option>
+                        <option value="BODEGA" {% if location_type_filter == 'BODEGA' %}selected{% endif %}>Bodega</option>
+                        <option value="MALETA_EMERGENCIA" {% if location_type_filter == 'MALETA_EMERGENCIA' %}selected{% endif %}>Maleta</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="button" class="btn btn-outline-secondary w-100" onclick="clearFilters()">
+                        <i class="fas fa-times me-2"></i>Limpiar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Lista de Constataciones -->
+    <div class="card">
+        <div class="card-body">
+            {% if checks %}
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Código</th>
+                            <th>Fecha</th>
+                            <th>Ubicación</th>
+                            <th>Tipo</th>
+                            <th>Items</th>
+                            <th>Diferencias</th>
+                            <th>Estado</th>
+                            <th>Creado por</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for check_data in checks %}
+                        {% set check = check_data.check %}
+                        {% set summary = check_data.differences_summary %}
+                        <tr>
+                            <td>
+                                <strong>{{ check.check_code }}</strong>
+                            </td>
+                            <td>
+                                {{ check.check_date.strftime('%d/%m/%Y %H:%M') if check.check_date else 'N/A' }}
+                            </td>
+                            <td>
+                                <div>
+                                    <strong>{{ check_data.location_name }}</strong>
+                                    <br>
+                                    <small class="text-muted">{{ check_data.location_code }}</small>
+                                </div>
+                            </td>
+                            <td>
+                                {% if check.location_type == 'BODEGA' %}
+                                    <span class="badge bg-primary">Bodega</span>
+                                {% else %}
+                                    <span class="badge bg-info">Maleta</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge bg-secondary">{{ check_data.total_items }} items</span>
+                            </td>
+                            <td>
+                                {% if summary.total_items_with_diff > 0 %}
+                                    <span class="badge bg-warning">
+                                        {{ summary.total_items_with_diff }} con diferencias
+                                    </span>
+                                    <br>
+                                    <small class="text-muted">
+                                        +{{ summary.positive_differences }} / -{{ summary.negative_differences }}
+                                    </small>
+                                {% else %}
+                                    <span class="badge bg-success">Sin diferencias</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if check.status and check.status.lower() == 'abierta' %}
+                                    <span class="badge bg-warning">Abierta</span>
+                                {% elif check.status and check.status.lower() == 'cerrada' %}
+                                    <span class="badge bg-secondary">Cerrada</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">{{ check.status or 'N/A' }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {{ check.creator.get_full_name() if check.creator else 'N/A' }}
+                            </td>
+                            <td>
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <a href="{{ url_for('physical_checks.show', check_id=check.id) }}" 
+                                       class="btn btn-outline-info" title="Ver">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    {% if check.can_be_edited() %}
+                                    <button type="button" 
+                                            class="btn btn-outline-primary" 
+                                            title="Ingresar Datos"
+                                            onclick="openPhysicalCheckModal({{ check.id }}, '{{ check.check_code }}', '{{ check_data.location_name }}')">
+                                        <i class="fas fa-clipboard-list"></i>
+                                    </button>
+                                    {% endif %}
+                                    {% if check.status == 'cerrada' %}
+                                    <a href="{{ url_for('physical_checks.report', check_id=check.id) }}" 
+                                       class="btn btn-outline-success" title="Reporte" target="_blank">
+                                        <i class="fas fa-file-pdf"></i>
+                                    </a>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- Paginación -->
+            {% if pagination and pagination.pages > 1 %}
+            <nav aria-label="Navegación de páginas" class="mt-4">
+                <ul class="pagination justify-content-center">
+                    {% if pagination.has_prev %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('physical_checks.index', page=pagination.prev_num, status=status_filter, location_type=location_type_filter, search=search) }}">
+                            <i class="fas fa-chevron-left"></i> Anterior
+                        </a>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled">
+                        <span class="page-link"><i class="fas fa-chevron-left"></i> Anterior</span>
+                    </li>
+                    {% endif %}
+                    
+                    {% for page_num in pagination.iter_pages(left_edge=2, right_edge=2, left_current=2, right_current=3) %}
+                        {% if page_num %}
+                            {% if page_num == pagination.page %}
+                            <li class="page-item active">
+                                <span class="page-link">{{ page_num }}</span>
+                            </li>
+                            {% else %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('physical_checks.index', page=page_num, status=status_filter, location_type=location_type_filter, search=search) }}">
+                                    {{ page_num }}
+                                </a>
+                            </li>
+                            {% endif %}
+                        {% else %}
+                            <li class="page-item disabled">
+                                <span class="page-link">…</span>
+                            </li>
+                        {% endif %}
+                    {% endfor %}
+                    
+                    {% if pagination.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('physical_checks.index', page=pagination.next_num, status=status_filter, location_type=location_type_filter, search=search) }}">
+                            Siguiente <i class="fas fa-chevron-right"></i>
+                        </a>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled">
+                        <span class="page-link">Siguiente <i class="fas fa-chevron-right"></i></span>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+            {% endif %}
+            
+            {% else %}
+            <div class="text-center py-5">
+                {% if show_create_tables_link %}
+                <div class="alert alert-warning mb-4">
+                    <h5><i class="fas fa-exclamation-triangle me-2"></i>Tablas no encontradas</h5>
+                    <p>Las tablas de constataciones físicas no existen en la base de datos.</p>
+                    <p class="mb-3">Por favor, ejecuta el SQL para crear las tablas o haz clic en el botón para crearlas automáticamente:</p>
+                    <form method="POST" action="{{ url_for('physical_checks.create_tables') }}" style="display: inline;">
+                        <button type="submit" class="btn btn-warning btn-lg">
+                            <i class="fas fa-database me-2"></i>Crear Tablas
+                        </button>
+                    </form>
+                    <p class="mt-3">
+                        <small class="text-muted">
+                            O ejecuta manualmente el archivo: <code>migrations/create_physical_checks_tables.sql</code>
+                        </small>
+                    </p>
+                </div>
+                {% else %}
+                <i class="fas fa-clipboard-check fa-3x text-muted mb-3"></i>
+                <h5 class="text-muted">No se encontraron constataciones</h5>
+                <p class="text-muted">
+                    {% if status_filter or location_type_filter or search %}
+                        No hay constataciones que coincidan con los filtros aplicados.
+                        <a href="{{ url_for('physical_checks.index') }}" class="text-decoration-none">Limpiar filtros</a>
+                    {% else %}
+                        No hay constataciones físicas registradas en el sistema.
+                    {% endif %}
+                </p>
+                <a href="{{ url_for('physical_checks.new') }}" class="btn btn-primary">
+                    <i class="fas fa-plus me-2"></i>Crear Primera Constatación
+                </a>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Ingresar Datos de Constatación -->
+<div class="modal fade" id="physicalCheckDataModal" tabindex="-1" aria-labelledby="physicalCheckDataModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="physicalCheckDataModalLabel">
+                    <i class="fas fa-clipboard-list me-2"></i>Ingresar Datos de Constatación
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="modalCheckInfo" class="alert alert-info mb-3">
+                    <strong>Código:</strong> <span id="modalCheckCode"></span> | 
+                    <strong>Ubicación:</strong> <span id="modalLocationName"></span>
+                </div>
+                <div id="modalLoading" class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Cargando...</span>
+                    </div>
+                    <p class="mt-2">Cargando productos...</p>
+                </div>
+                <form id="physicalCheckDataForm" style="display: none;">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Código</th>
+                                    <th>Producto</th>
+                                    <th>Lote</th>
+                                    <th>Vencimiento</th>
+                                    <th>Cantidad Registrada</th>
+                                    <th>Cantidad Física</th>
+                                    <th>Diferencia</th>
+                                    <th>Observaciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="modalProductsTableBody">
+                                <!-- Los productos se cargarán aquí dinámicamente -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="mb-3 mt-3">
+                        <label for="modalCheckNotes" class="form-label">Observaciones Generales</label>
+                        <textarea id="modalCheckNotes" name="notes" class="form-control" rows="3" placeholder="Ingresa observaciones generales sobre la constatación"></textarea>
+                    </div>
+                </form>
+                <div id="modalError" class="alert alert-danger" style="display: none;">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    <span id="modalErrorMessage"></span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="savePhysicalCheckDataBtn" onclick="savePhysicalCheckData()">
+                    <i class="fas fa-save me-2"></i>Guardar Constatación
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentCheckId = null;
+
+function clearFilters() {
+    window.location.href = '{{ url_for("physical_checks.index") }}';
+}
+
+function openPhysicalCheckModal(checkId, checkCode, locationName) {
+    currentCheckId = checkId;
+    document.getElementById('modalCheckCode').textContent = checkCode;
+    document.getElementById('modalLocationName').textContent = locationName;
+    
+    // Mostrar loading, ocultar form y error
+    document.getElementById('modalLoading').style.display = 'block';
+    document.getElementById('physicalCheckDataForm').style.display = 'none';
+    document.getElementById('modalError').style.display = 'none';
+    
+    // Limpiar tabla
+    document.getElementById('modalProductsTableBody').innerHTML = '';
+    
+    // Abrir modal
+    const modal = new bootstrap.Modal(document.getElementById('physicalCheckDataModal'));
+    modal.show();
+    
+    // Cargar datos
+    loadPhysicalCheckData(checkId);
+}
+
+function loadPhysicalCheckData(checkId) {
+    fetch(`/admin/physical-checks/${checkId}/api/products`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                renderProductsTable(data.products);
+                if (data.check_notes) {
+                    document.getElementById('modalCheckNotes').value = data.check_notes;
+                }
+                document.getElementById('modalLoading').style.display = 'none';
+                document.getElementById('physicalCheckDataForm').style.display = 'block';
+            } else {
+                showModalError(data.message || 'Error al cargar los productos');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showModalError('Error al cargar los datos de la constatación');
+        });
+}
+
+function renderProductsTable(products) {
+    const tbody = document.getElementById('modalProductsTableBody');
+    tbody.innerHTML = '';
+    
+    products.forEach(product => {
+        const initialQty = product.initial_quantity || 0;
+        const physicalQty = product.physical_quantity !== null ? product.physical_quantity : '';
+        const diff = physicalQty !== '' ? physicalQty - initialQty : null;
+        
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td><span class="badge bg-secondary">${product.item_code || 'N/A'}</span></td>
+            <td>
+                <strong>${product.name}</strong>
+                ${product.description ? `<br><small class="text-muted">${product.description.substring(0, 50)}${product.description.length > 50 ? '...' : ''}</small>` : ''}
+            </td>
+            <td>${product.batch_number || 'SIN_LOTE'}</td>
+            <td>${product.expiry_date ? new Date(product.expiry_date).toLocaleDateString('es-ES') : '<span class="text-muted">N/A</span>'}</td>
+            <td><span class="badge bg-info">${initialQty} ${product.unit_measure || 'UNIDADES'}</span></td>
+            <td>
+                <input type="number" 
+                       class="form-control form-control-sm physical-quantity-input" 
+                       name="physical_quantity_${product.check_item_id}"
+                       value="${physicalQty}"
+                       min="0"
+                       data-initial="${initialQty}"
+                       data-item-id="${product.check_item_id}"
+                       onchange="calculateModalDifference(this)">
+                <input type="hidden" name="item_id_${product.check_item_id}" value="${product.check_item_id}">
+            </td>
+            <td>
+                <span class="difference-display" id="diff_modal_${product.check_item_id}">
+                    ${diff !== null ? getDifferenceBadge(diff) : '<span class="text-muted">-</span>'}
+                </span>
+            </td>
+            <td>
+                <input type="text" 
+                       class="form-control form-control-sm" 
+                       name="notes_item_${product.check_item_id}"
+                       value="${product.notes || ''}"
+                       placeholder="Observaciones...">
+                <input type="hidden" name="item_id_for_notes_${product.check_item_id}" value="${product.check_item_id}">
+            </td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+
+function calculateModalDifference(input) {
+    const initial = parseFloat(input.dataset.initial) || 0;
+    const physical = parseFloat(input.value) || 0;
+    const difference = physical - initial;
+    const itemId = input.dataset.itemId;
+    const diffDisplay = document.getElementById('diff_modal_' + itemId);
+    
+    if (input.value === '' || isNaN(physical)) {
+        diffDisplay.innerHTML = '<span class="text-muted">-</span>';
+        return;
+    }
+    
+    diffDisplay.innerHTML = getDifferenceBadge(difference);
+}
+
+function getDifferenceBadge(diff) {
+    if (diff > 0) {
+        return `<span class="badge bg-success">+${diff}</span>`;
+    } else if (diff < 0) {
+        return `<span class="badge bg-danger">${diff}</span>`;
+    } else {
+        return `<span class="badge bg-secondary">0</span>`;
+    }
+}
+
+function showModalError(message) {
+    document.getElementById('modalErrorMessage').textContent = message;
+    document.getElementById('modalError').style.display = 'block';
+    document.getElementById('modalLoading').style.display = 'none';
+    document.getElementById('physicalCheckDataForm').style.display = 'none';
+}
+
+function savePhysicalCheckData() {
+    if (!currentCheckId) {
+        showModalError('No hay constatación seleccionada');
+        return;
+    }
+    
+    // Recopilar datos del formulario en formato JSON (más eficiente)
+    const physicalInputs = document.querySelectorAll('.physical-quantity-input');
+    const notesInputs = document.querySelectorAll('input[name^="notes_item_"]');
+    
+    // Construir objeto de datos
+    const itemsData = [];
+    physicalInputs.forEach(input => {
+        const itemId = input.dataset.itemId;
+        const physicalQty = input.value.trim();
+        
+        // Buscar la nota correspondiente
+        let notes = '';
+        notesInputs.forEach(noteInput => {
+            const noteItemId = noteInput.name.replace('notes_item_', '');
+            if (noteItemId === itemId) {
+                notes = noteInput.value.trim();
+            }
+        });
+        
+        itemsData.push({
+            item_id: itemId,
+            physical_quantity: physicalQty ? parseInt(physicalQty) : null,
+            notes: notes || null
+        });
+    });
+    
+    const requestData = {
+        items: itemsData,
+        notes: document.getElementById('modalCheckNotes').value.trim() || null
+    };
+    
+    // Deshabilitar botón
+    const saveBtn = document.getElementById('savePhysicalCheckDataBtn');
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Guardando...';
+    
+    // Enviar datos como JSON
+    fetch(`/admin/physical-checks/${currentCheckId}/api/save`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(requestData)
+    })
+    .then(response => {
+        if (!response.ok) {
+            return response.json().then(data => {
+                throw new Error(data.message || `Error ${response.status}`);
+            });
+        }
+        return response.json();
+    })
+    .then(data => {
+        if (data.success) {
+            // Cerrar modal y recargar página
+            const modal = bootstrap.Modal.getInstance(document.getElementById('physicalCheckDataModal'));
+            modal.hide();
+            location.reload();
+        } else {
+            showModalError(data.message || 'Error al guardar la constatación');
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = '<i class="fas fa-save me-2"></i>Guardar Constatación';
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showModalError('Error al guardar los datos: ' + error.message);
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = '<i class="fas fa-save me-2"></i>Guardar Constatación';
+    });
+}
+</script>
+{% endblock %}
+

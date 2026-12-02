@@ -1,0 +1,526 @@
+{% extends "base.html" %}
+
+{% block title %}Editar {{ employee.first_name }} {{ employee.last_name }} - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-edit me-2"></i>Editar Funcionario: {{ employee.first_name }} {{ employee.last_name }}
+            </h1>
+            <p class="text-muted mb-0">Modifica la información del funcionario</p>
+        </div>
+        <div>
+            <a href="{{ url_for('admin_employees.show', employee_id=employee.id) }}" class="btn btn-outline-primary">
+                <i class="fas fa-eye me-2"></i>Ver Funcionario
+            </a>
+            <a href="{{ url_for('admin_employees.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Formulario -->
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-user-edit me-2"></i>Información del Funcionario
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST" id="employeeForm">
+                        <!-- Información Personal -->
+                        <h6 class="mb-3 text-primary">
+                            <i class="fas fa-user me-2"></i>Información Personal
+                        </h6>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="identification" class="form-label fw-bold">
+                                    <i class="fas fa-id-card text-primary me-1"></i>Cédula de Identidad
+                                </label>
+                                <input type="text" class="form-control" id="identification" name="identification" 
+                                       value="{{ employee.identification }}" placeholder="Ej: 1234567890" required maxlength="15">
+                                <div class="invalid-feedback">Por favor ingresa la cédula de identidad.</div>
+                                <div class="form-text">Cédula única que identifica al funcionario</div>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="employee_type" class="form-label fw-bold">
+                                    <i class="fas fa-briefcase text-primary me-1"></i>Tipo de Funcionario
+                                </label>
+                                <select class="form-select" id="employee_type" name="employee_type" required>
+                                    <option value="">Selecciona el tipo</option>
+                                    <option value="planta" {% if employee.employee_type and employee.employee_type.lower() == 'planta' %}selected{% endif %}>De Planta</option>
+                                    <option value="prestador" {% if employee.employee_type and employee.employee_type.lower() == 'prestador' %}selected{% endif %}>Prestador de Servicio</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona el tipo de funcionario.</div>
+                            </div>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="first_name" class="form-label fw-bold">
+                                    <i class="fas fa-user text-primary me-1"></i>Nombre
+                                </label>
+                                <input type="text" class="form-control" id="first_name" name="first_name" 
+                                       value="{{ employee.first_name }}" placeholder="Primer nombre" required>
+                                <div class="invalid-feedback">Por favor ingresa el nombre.</div>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="last_name" class="form-label fw-bold">
+                                    <i class="fas fa-user text-primary me-1"></i>Apellido
+                                </label>
+                                <input type="text" class="form-control" id="last_name" name="last_name" 
+                                       value="{{ employee.last_name }}" placeholder="Primer apellido" required>
+                                <div class="invalid-feedback">Por favor ingresa el apellido.</div>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="address" class="form-label fw-bold">
+                                <i class="fas fa-map-marker-alt text-primary me-1"></i>Dirección
+                            </label>
+                            <textarea class="form-control" id="address" name="address" rows="2" 
+                                      placeholder="Dirección completa del funcionario..." required>{{ employee.address }}</textarea>
+                            <div class="invalid-feedback">Por favor ingresa la dirección.</div>
+                        </div>
+                        
+                        <hr class="my-4">
+                        
+                        <!-- Información de Contacto -->
+                        <h6 class="mb-3 text-primary">
+                            <i class="fas fa-phone me-2"></i>Información de Contacto
+                        </h6>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="email" class="form-label fw-bold">
+                                    <i class="fas fa-envelope text-primary me-1"></i>Correo Electrónico
+                                </label>
+                                <input type="email" class="form-control" id="email" name="email" 
+                                       value="{{ employee.email }}" placeholder="correo@ejemplo.com" required>
+                                <div class="invalid-feedback">Por favor ingresa un correo válido.</div>
+                                <div class="form-text">Será usado para notificaciones del sistema</div>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="phone" class="form-label fw-bold">
+                                    <i class="fas fa-phone text-primary me-1"></i>Teléfono
+                                </label>
+                                <input type="tel" class="form-control" id="phone" name="phone" 
+                                       value="{{ employee.phone }}" placeholder="Ej: 0987654321" required>
+                                <div class="invalid-feedback">Por favor ingresa el teléfono.</div>
+                            </div>
+                        </div>
+                        
+                        <hr class="my-4">
+                        
+                        <!-- Información de Acceso -->
+                        <h6 class="mb-3 text-primary">
+                            <i class="fas fa-key me-2"></i>Información de Acceso
+                        </h6>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="username" class="form-label fw-bold">
+                                    <i class="fas fa-user-circle text-primary me-1"></i>Nombre de Usuario
+                                </label>
+                                <input type="text" class="form-control" id="username" name="username" 
+                                       value="{{ employee.username }}" placeholder="usuario123" required minlength="3" maxlength="20">
+                                <div class="invalid-feedback">Por favor ingresa un nombre de usuario válido.</div>
+                                <div class="form-text">Mínimo 3 caracteres, solo letras, números y guiones</div>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="password" class="form-label fw-bold">
+                                    <i class="fas fa-lock text-primary me-1"></i>Nueva Contraseña
+                                </label>
+                                <input type="password" class="form-control" id="password" name="password" 
+                                       placeholder="••••••••" minlength="6">
+                                <div class="invalid-feedback">La contraseña debe tener al menos 6 caracteres.</div>
+                                <div class="form-text">Deja en blanco para mantener la contraseña actual</div>
+                            </div>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="role_id" class="form-label fw-bold">
+                                    <i class="fas fa-user-tag text-primary me-1"></i>Rol Asignado
+                                </label>
+                                <select class="form-select" id="role_id" name="role_id" required>
+                                    <option value="">Selecciona un rol</option>
+                                    {% for role in roles %}
+                                    <option value="{{ role.id }}" {% if employee.role_id == role.id %}selected{% endif %}>{{ role.name }}</option>
+                                    {% endfor %}
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona un rol.</div>
+                                <div class="form-text">Define los permisos del funcionario en el sistema</div>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="status" class="form-label fw-bold">
+                                    <i class="fas fa-toggle-on text-primary me-1"></i>Estado
+                                </label>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="status" name="status" 
+                                           {% if employee.status and employee.status.lower() in ['active', 'on'] %}checked{% endif %}>
+                                    <label class="form-check-label" for="status">
+                                        Funcionario Activo
+                                    </label>
+                                </div>
+                                <div class="form-text">Los funcionarios inactivos no pueden acceder al sistema</div>
+                            </div>
+                        </div>
+                        
+                        <!-- Sección de Doble Rol -->
+                        <div class="row">
+                            <div class="col-md-12 mb-3">
+                                <div class="card border-primary">
+                                    <div class="card-body">
+                                        <div class="form-check form-switch mb-3">
+                                            <input class="form-check-input" type="checkbox" id="has_double_role" name="has_double_role" 
+                                                   {% if employee.operational_role_id %}checked{% endif %} 
+                                                   onchange="toggleOperationalRole()">
+                                            <label class="form-check-label fw-bold" for="has_double_role">
+                                                <i class="fas fa-exchange-alt text-primary me-2"></i>Activar Doble Rol
+                                            </label>
+                                        </div>
+                                        <div class="form-text mb-3">
+                                            Permite al funcionario cambiar entre su rol principal (administrativo) y un rol operativo secundario.
+                                        </div>
+                                        
+                                        <div id="operational_role_container" style="display: {% if employee.operational_role_id %}block{% else %}none{% endif %};">
+                                            <label for="operational_role_id" class="form-label fw-bold">
+                                                <i class="fas fa-stethoscope text-success me-1"></i>Rol Operativo Secundario
+                                            </label>
+                                            <select class="form-select" id="operational_role_id" name="operational_role_id">
+                                                <option value="">Selecciona un rol operativo</option>
+                                                {% for role in operational_roles %}
+                                                <option value="{{ role.id }}" {% if employee.operational_role_id == role.id %}selected{% endif %}>{{ role.name }}</option>
+                                                {% endfor %}
+                                            </select>
+                                            <div class="form-text mt-2">
+                                                <i class="fas fa-info-circle me-1"></i>
+                                                Este rol se usará cuando el funcionario cambie a modo operativo. 
+                                                Solo se pueden asignar roles operativos (DOCTOR o ENFERMERO).
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <hr class="my-4">
+                        
+                        <!-- Información Bancaria -->
+                        <h6 class="mb-3 text-primary">
+                            <i class="fas fa-university me-2"></i>Información Bancaria
+                        </h6>
+                        <div class="row">
+                            <div class="col-md-4 mb-3">
+                                <label for="bank_name" class="form-label fw-bold">
+                                    <i class="fas fa-bank text-primary me-1"></i>Banco
+                                </label>
+                                <input type="text" class="form-control" id="bank_name" name="bank_name" 
+                                       value="{{ employee.bank_name or '' }}" placeholder="Nombre del banco">
+                                <div class="form-text">Opcional</div>
+                            </div>
+                            
+                            <div class="col-md-4 mb-3">
+                                <label for="account_type" class="form-label fw-bold">
+                                    <i class="fas fa-credit-card text-primary me-1"></i>Tipo de Cuenta
+                                </label>
+                                <select class="form-select" id="account_type" name="account_type">
+                                    <option value="">Selecciona el tipo</option>
+                                    <option value="ahorro" {% if employee.account_type and employee.account_type.lower() == 'ahorro' %}selected{% endif %}>Cuenta de Ahorro</option>
+                                    <option value="corriente" {% if employee.account_type and employee.account_type.lower() == 'corriente' %}selected{% endif %}>Cuenta Corriente</option>
+                                    <option value="otro" {% if employee.account_type and employee.account_type.lower() == 'otro' %}selected{% endif %}>Otro</option>
+                                </select>
+                                <div class="form-text">Opcional</div>
+                            </div>
+                            
+                            <div class="col-md-4 mb-3">
+                                <label for="account_number" class="form-label fw-bold">
+                                    <i class="fas fa-hashtag text-primary me-1"></i>Número de Cuenta
+                                </label>
+                                <input type="text" class="form-control" id="account_number" name="account_number" 
+                                       value="{{ employee.account_number or '' }}" placeholder="Número de cuenta">
+                                <div class="form-text">Opcional</div>
+                            </div>
+                        </div>
+                        
+                        <div class="text-center mt-4">
+                            <button type="submit" class="btn btn-warning btn-lg">
+                                <i class="fas fa-save me-2"></i>Actualizar Funcionario
+                            </button>
+                            <a href="{{ url_for('admin_employees.show', employee_id=employee.id) }}" class="btn btn-outline-secondary btn-lg ms-2">
+                                <i class="fas fa-times me-2"></i>Cancelar
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Panel de Información -->
+        <div class="col-lg-4">
+            <!-- Información del Funcionario -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h6 class="card-title mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información del Funcionario
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">ID del Funcionario</label>
+                        <p class="mb-0">{{ employee.id }}</p>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Fecha de Registro</label>
+                        <p class="mb-0">{{ employee.created_at.strftime('%d/%m/%Y %H:%M') if employee.created_at else 'N/A' }}</p>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Última Modificación</label>
+                        <p class="mb-0">{{ employee.updated_at.strftime('%d/%m/%Y %H:%M') if employee.updated_at else 'N/A' }}</p>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Rol Actual</label>
+                        <p class="mb-0">
+                            {% if employee.role %}
+                                <span class="badge bg-primary">{{ employee.role.name }}</span>
+                            {% else %}
+                                <span class="badge bg-warning">Sin Rol</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Validaciones en Tiempo Real -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h6 class="card-title mb-0">
+                        <i class="fas fa-check-circle me-2"></i>Estado de Validaciones
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div id="validationStatus">
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="fas fa-circle text-muted me-2"></i>
+                            <small>Cédula</small>
+                        </div>
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="fas fa-circle text-muted me-2"></i>
+                            <small>Email</small>
+                        </div>
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="fas fa-circle text-muted me-2"></i>
+                            <small>Usuario</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Advertencias -->
+            <div class="card border-warning">
+                <div class="card-header bg-warning text-dark">
+                    <h6 class="card-title mb-0">
+                        <i class="fas fa-exclamation-triangle me-2"></i>Advertencia
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <p class="small text-muted mb-2">
+                        Los cambios en la información del funcionario pueden afectar su acceso al sistema.
+                    </p>
+                    <p class="small text-muted mb-0">
+                        <strong>Nota:</strong> Si cambias el rol, los permisos se actualizarán automáticamente.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Validación del formulario
+document.getElementById('employeeForm').addEventListener('submit', function(e) {
+    const form = this;
+    if (!form.checkValidity()) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    form.classList.add('was-validated');
+});
+
+// Validación en tiempo real de la cédula (solo si cambió)
+document.getElementById('identification').addEventListener('blur', function() {
+    const identification = this.value.trim();
+    const originalIdentification = '{{ employee.identification }}';
+    
+    if (identification && identification !== originalIdentification) {
+        fetch(`/admin/employees/api/check-identification?identification=${encodeURIComponent(identification)}`)
+            .then(response => response.json())
+            .then(data => {
+                updateValidationStatus('Cédula', data.exists ? 'error' : 'success');
+                if (data.exists) {
+                    this.setCustomValidity('Ya existe un funcionario con esta cédula');
+                    this.classList.add('is-invalid');
+                } else {
+                    this.setCustomValidity('');
+                    this.classList.remove('is-invalid');
+                }
+            })
+            .catch(error => {
+                updateValidationStatus('Cédula', 'error');
+            });
+    } else {
+        this.setCustomValidity('');
+        this.classList.remove('is-invalid');
+        updateValidationStatus('Cédula', 'success');
+    }
+});
+
+// Validación en tiempo real del email (solo si cambió)
+document.getElementById('email').addEventListener('blur', function() {
+    const email = this.value.trim();
+    const originalEmail = '{{ employee.email }}';
+    
+    if (email && email !== originalEmail) {
+        fetch(`/admin/employees/api/check-email?email=${encodeURIComponent(email)}`)
+            .then(response => response.json())
+            .then(data => {
+                updateValidationStatus('Email', data.exists ? 'error' : 'success');
+                if (data.exists) {
+                    this.setCustomValidity('Ya existe un funcionario con este email');
+                    this.classList.add('is-invalid');
+                } else {
+                    this.setCustomValidity('');
+                    this.classList.remove('is-invalid');
+                }
+            })
+            .catch(error => {
+                updateValidationStatus('Email', 'error');
+            });
+    } else {
+        this.setCustomValidity('');
+        this.classList.remove('is-invalid');
+        updateValidationStatus('Email', 'success');
+    }
+});
+
+// Validación en tiempo real del usuario (solo si cambió)
+document.getElementById('username').addEventListener('blur', function() {
+    const username = this.value.trim();
+    const originalUsername = '{{ employee.username }}';
+    
+    if (username && username !== originalUsername) {
+        fetch(`/admin/employees/api/check-username?username=${encodeURIComponent(username)}`)
+            .then(response => response.json())
+            .then(data => {
+                updateValidationStatus('Usuario', data.exists ? 'error' : 'success');
+                if (data.exists) {
+                    this.setCustomValidity('Ya existe un funcionario con este usuario');
+                    this.classList.add('is-invalid');
+                } else {
+                    this.setCustomValidity('');
+                    this.classList.remove('is-invalid');
+                }
+            })
+            .catch(error => {
+                updateValidationStatus('Usuario', 'error');
+            });
+    } else {
+        this.setCustomValidity('');
+        this.classList.remove('is-invalid');
+        updateValidationStatus('Usuario', 'success');
+    }
+});
+
+// Función para actualizar el estado de validación
+function updateValidationStatus(field, status) {
+    const statusElement = document.querySelector(`#validationStatus small:contains('${field}')`);
+    if (statusElement) {
+        const icon = statusElement.previousElementSibling;
+        if (status === 'success') {
+            icon.className = 'fas fa-check-circle text-success me-2';
+        } else if (status === 'error') {
+            icon.className = 'fas fa-times-circle text-danger me-2';
+        } else {
+            icon.className = 'fas fa-circle text-muted me-2';
+        }
+    }
+}
+
+// Confirmar antes de salir si hay cambios
+let hasChanges = false;
+const form = document.getElementById('employeeForm');
+const inputs = form.querySelectorAll('input, textarea, select');
+
+inputs.forEach(input => {
+    input.addEventListener('change', () => {
+        hasChanges = true;
+    });
+});
+
+window.addEventListener('beforeunload', (e) => {
+    if (hasChanges) {
+        e.preventDefault();
+        e.returnValue = 'Tienes cambios sin guardar. ¿Estás seguro de que quieres salir?';
+    }
+});
+
+// Resetear hasChanges cuando se envía el formulario
+form.addEventListener('submit', () => {
+    hasChanges = false;
+});
+
+// Inicializar estado de validaciones
+document.addEventListener('DOMContentLoaded', function() {
+    updateValidationStatus('Cédula', 'success');
+    updateValidationStatus('Email', 'success');
+    updateValidationStatus('Usuario', 'success');
+    
+    // Inicializar estado del doble rol
+    toggleOperationalRole();
+});
+
+// Función para mostrar/ocultar el selector de rol operativo
+function toggleOperationalRole() {
+    const checkbox = document.getElementById('has_double_role');
+    const container = document.getElementById('operational_role_container');
+    const select = document.getElementById('operational_role_id');
+    
+    if (checkbox.checked) {
+        container.style.display = 'block';
+        select.required = true;
+    } else {
+        container.style.display = 'none';
+        select.required = false;
+        select.value = ''; // Limpiar selección
+    }
+}
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

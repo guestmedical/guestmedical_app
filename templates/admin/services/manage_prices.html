@@ -1,0 +1,376 @@
+{% extends "base.html" %}
+
+{% block title %}Gestionar Tarifas - {{ service.name_es }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-dollar-sign me-2"></i>
+                Gestionar Tarifas
+            </h1>
+            <p class="text-muted">
+                Configurar precios del servicio 
+                <span class="badge bg-primary">{{ service.name_es }}</span>
+                por categoría
+            </p>
+        </div>
+        <a href="{{ url_for('admin_services.show_service', service_id=service.id) }}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left me-2"></i>
+            Volver
+        </a>
+    </div>
+
+    <!-- Alertas -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- Información del Servicio -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-info-circle me-2"></i>
+                Información del Servicio
+            </h6>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <h6><i class="fas fa-stethoscope me-2"></i>Nombre del Servicio</h6>
+                    <p class="mb-0"><strong>{{ service.name_es }}</strong></p>
+                </div>
+                <div class="col-md-6">
+                    <h6><i class="fas fa-barcode me-2"></i>Código</h6>
+                    <p class="mb-0"><span class="badge bg-secondary">{{ service.code }}</span></p>
+                </div>
+            </div>
+            <div class="row mt-2">
+                <div class="col-md-4">
+                    <h6><i class="fas fa-tag me-2"></i>Tipo</h6>
+                    <p class="mb-0">
+                        {% if service.service_type %}
+                            <span class="badge bg-info">{{ service.service_type }}</span>
+                        {% else %}
+                            <span class="text-muted">Sin especificar</span>
+                        {% endif %}
+                    </p>
+                </div>
+                <div class="col-md-4">
+                    <h6><i class="fas fa-clock me-2"></i>Duración</h6>
+                    <p class="mb-0">
+                        {% if service.duration_minutes %}
+                            <span class="badge bg-warning">{{ service.duration_minutes }} min</span>
+                        {% else %}
+                            <span class="text-muted">Sin especificar</span>
+                        {% endif %}
+                    </p>
+                </div>
+                <div class="col-md-4">
+                    <h6><i class="fas fa-calculator me-2"></i>Cálculo</h6>
+                    <p class="mb-0">
+                        {% if service.calculation_type and service.calculation_type|upper == 'MULTIPLIER' %}
+                            {% if service.multiplier_type and service.multiplier_type|upper == 'VARIABLE_HOURS' %}
+                                <span class="badge bg-danger">Hora Variable</span>
+                            {% elif service.multiplier_type and service.multiplier_type|upper == 'HOURS' %}
+                                <span class="badge bg-warning">Por Horas</span>
+                            {% elif service.multiplier_type and service.multiplier_type|upper == 'KM' %}
+                                <span class="badge bg-primary">Por Kilómetros</span>
+                            {% else %}
+                                <span class="badge bg-secondary">Multiplicador</span>
+                            {% endif %}
+                        {% else %}
+                            <span class="badge bg-success">Precio Fijo</span>
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Formulario de Tarifas -->
+    <div class="card shadow">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-dollar-sign me-2"></i>
+                Configuración de Tarifas por Categoría
+            </h6>
+            <small class="text-white-50">Define el precio del servicio para cada categoría de hotel</small>
+        </div>
+        <div class="card-body">
+            <form method="POST">
+                {% if categories %}
+                    <!-- Tarifas Existentes -->
+                    {% if prices %}
+                    <div class="mb-4">
+                        <div class="row">
+                            {% for price in prices %}
+                            <div class="col-md-6 mb-3">
+                                <div class="card border-primary">
+                                    <div class="card-header bg-primary text-white py-2">
+                                        <h6 class="mb-0">
+                                            <i class="fas fa-tag me-2"></i>
+                                            {{ price.service_category.name }}
+                                        </h6>
+                                    </div>
+                                    <div class="card-body">
+                                        {% if price.service_category.description %}
+                                            <p class="small text-muted mb-2">{{ price.service_category.description }}</p>
+                                        {% endif %}
+                                        
+                                        <!-- Campos de precio normal (para fixed o multiplier normal) -->
+                                        <div class="price-normal-fields" id="price_normal_{{ price.id }}">
+                                            <div class="input-group mb-2">
+                                                <span class="input-group-text">$</span>
+                                                <input type="number" class="form-control" 
+                                                       id="price_{{ price.id }}" 
+                                                       name="price_{{ price.id }}"
+                                                       value="{{ "%.2f"|format(price.price) if price.price else '' }}" 
+                                                       step="0.01" min="0" {% if service.multiplier_type and service.multiplier_type|upper != 'VARIABLE_HOURS' %}required{% endif %}>
+                                                <span class="input-group-text">USD</span>
+                                            </div>
+                                        </div>
+                                        
+                                        <!-- Campos de hora variable (para variable_hours) -->
+                                        <div class="price-variable-fields" id="price_variable_{{ price.id }}" style="display: {% if service.multiplier_type and service.multiplier_type|upper == 'VARIABLE_HOURS' %}block{% else %}none{% endif %};">
+                                            <div class="row">
+                                                <div class="col-md-6 mb-2">
+                                                    <label class="form-label small">
+                                                        <i class="fas fa-clock me-1"></i>
+                                                        Primera Hora
+                                                    </label>
+                                                    <div class="input-group input-group-sm">
+                                                        <span class="input-group-text">$</span>
+                                                        <input type="number" class="form-control" 
+                                                               id="first_hour_price_{{ price.id }}" 
+                                                               name="first_hour_price_{{ price.id }}"
+                                                               value="{{ "%.2f"|format(price.first_hour_price) if price.first_hour_price else '' }}"
+                                                               placeholder="0.00" 
+                                                               step="0.01" min="0" {% if service.multiplier_type and service.multiplier_type|upper == 'VARIABLE_HOURS' %}required{% endif %}>
+                                                        <span class="input-group-text">USD</span>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-6 mb-2">
+                                                    <label class="form-label small">
+                                                        <i class="fas fa-clock me-1"></i>
+                                                        Hora Adicional
+                                                    </label>
+                                                    <div class="input-group input-group-sm">
+                                                        <span class="input-group-text">$</span>
+                                                        <input type="number" class="form-control" 
+                                                               id="additional_hour_price_{{ price.id }}" 
+                                                               name="additional_hour_price_{{ price.id }}"
+                                                               value="{{ "%.2f"|format(price.additional_hour_price) if price.additional_hour_price else '' }}"
+                                                               placeholder="0.00" 
+                                                               step="0.01" min="0" {% if service.multiplier_type and service.multiplier_type|upper == 'VARIABLE_HOURS' %}required{% endif %}>
+                                                        <span class="input-group-text">USD</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="mb-2">
+                                            <label for="billing_code_{{ price.id }}" class="form-label small">
+                                                <i class="fas fa-barcode me-1"></i>
+                                                Código de Facturación
+                                            </label>
+                                            <input type="text" class="form-control form-control-sm" 
+                                                   id="billing_code_{{ price.id }}" 
+                                                   name="billing_code_{{ price.id }}"
+                                                   value="{{ price.billing_code or '' }}"
+                                                   placeholder="Código opcional" 
+                                                   maxlength="50">
+                                        </div>
+                                        <small class="text-muted">
+                                            {% if price.service_category.hotels %}
+                                                {{ price.service_category.hotels|length }} hoteles en esta categoría
+                                            {% else %}
+                                                Sin hoteles asignados
+                                            {% endif %}
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Nuevas Tarifas -->
+                    <div class="mb-4">
+                        <div class="row">
+                            {% for category in categories %}
+                                {% set has_price = prices|selectattr("service_category_id", "equalto", category.id)|first %}
+                                {% if not has_price %}
+                                <div class="col-md-6 mb-3">
+                                    <div class="card border-success">
+                                        <div class="card-header bg-success text-white py-2">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-tag me-2"></i>
+                                                {{ category.name }}
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            {% if category.description %}
+                                                <p class="small text-muted mb-2">{{ category.description }}</p>
+                                            {% endif %}
+                                            
+                                            <!-- Campos de precio normal (para fixed o multiplier normal) -->
+                                            <div class="price-normal-fields" id="new_price_normal_{{ category.id }}">
+                                                <div class="input-group mb-2">
+                                                    <span class="input-group-text">$</span>
+                                                    <input type="number" class="form-control" 
+                                                           id="new_price_category_{{ category.id }}" 
+                                                           name="new_price_category_{{ category.id }}"
+                                                           placeholder="0.00" 
+                                                           step="0.01" min="0">
+                                                    <span class="input-group-text">USD</span>
+                                                </div>
+                                            </div>
+                                            
+                                            <!-- Campos de hora variable (para variable_hours) -->
+                                            <div class="price-variable-fields" id="new_price_variable_{{ category.id }}" style="display: {% if service.multiplier_type and service.multiplier_type|upper == 'VARIABLE_HOURS' %}block{% else %}none{% endif %};">
+                                                <div class="row">
+                                                    <div class="col-md-6 mb-2">
+                                                        <label class="form-label small">
+                                                            <i class="fas fa-clock me-1"></i>
+                                                            Primera Hora
+                                                        </label>
+                                                        <div class="input-group input-group-sm">
+                                                            <span class="input-group-text">$</span>
+                                                            <input type="number" class="form-control" 
+                                                                   id="new_first_hour_price_category_{{ category.id }}" 
+                                                                   name="new_first_hour_price_category_{{ category.id }}"
+                                                                   placeholder="0.00" 
+                                                                   step="0.01" min="0">
+                                                            <span class="input-group-text">USD</span>
+                                                        </div>
+                                                    </div>
+                                                    <div class="col-md-6 mb-2">
+                                                        <label class="form-label small">
+                                                            <i class="fas fa-clock me-1"></i>
+                                                            Hora Adicional
+                                                        </label>
+                                                        <div class="input-group input-group-sm">
+                                                            <span class="input-group-text">$</span>
+                                                            <input type="number" class="form-control" 
+                                                                   id="new_additional_hour_price_category_{{ category.id }}" 
+                                                                   name="new_additional_hour_price_category_{{ category.id }}"
+                                                                   placeholder="0.00" 
+                                                                   step="0.01" min="0">
+                                                            <span class="input-group-text">USD</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="mb-2">
+                                                <label for="new_billing_code_category_{{ category.id }}" class="form-label small">
+                                                    <i class="fas fa-barcode me-1"></i>
+                                                    Código de Facturación
+                                                </label>
+                                                <input type="text" class="form-control form-control-sm" 
+                                                       id="new_billing_code_category_{{ category.id }}" 
+                                                       name="new_billing_code_category_{{ category.id }}"
+                                                       placeholder="Código opcional" 
+                                                       maxlength="50">
+                                            </div>
+                                            <small class="text-muted">
+                                                {% if category.hotels %}
+                                                    {{ category.hotels|length }} hoteles en esta categoría
+                                                {% else %}
+                                                    Sin hoteles asignados
+                                                {% endif %}
+                                            </small>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- Instrucciones -->
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Instrucciones:</strong>
+                        <ul class="mb-0 mt-2">
+                            <li>Modifica los precios de las categorías que ya tienen tarifa</li>
+                            <li>Agrega precios para las categorías que aún no tienen tarifa</li>
+                            <li>Deja en blanco para mantener sin cambios</li>
+                            <li>Los precios deben ser mayores a $0.00</li>
+                            {% if service.multiplier_type and service.multiplier_type|upper == 'VARIABLE_HOURS' %}
+                            <li><strong>Servicio de Hora Variable:</strong> Debes configurar "Primera Hora" y "Hora Adicional" para cada categoría</li>
+                            {% endif %}
+                        </ul>
+                    </div>
+
+                    <!-- Botones de Acción -->
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <a href="{{ url_for('admin_services.show_service', service_id=service.id) }}" class="btn btn-secondary me-md-2">
+                            <i class="fas fa-times me-2"></i>
+                            Cancelar
+                        </a>
+                        <button type="submit" class="btn btn-success">
+                            <i class="fas fa-save me-2"></i>
+                            Actualizar Tarifas
+                        </button>
+                    </div>
+                {% else %}
+                    <div class="text-center py-5">
+                        <i class="fas fa-exclamation-triangle fa-3x text-warning mb-3"></i>
+                        <h5 class="text-warning">No hay Categorías Disponibles</h5>
+                        <p class="text-muted">Para configurar tarifas, primero debes crear categorías de servicios</p>
+                        <a href="{{ url_for('admin_service_categories.index') }}" class="btn btn-warning">
+                            <i class="fas fa-plus me-2"></i>
+                            Crear Categorías
+                        </a>
+                    </div>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+
+</div>
+
+<!-- Scripts -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Auto-hide alerts after 5 seconds
+    setTimeout(function() {
+        const alerts = document.querySelectorAll('.alert');
+        alerts.forEach(function(alert) {
+            const bsAlert = new bootstrap.Alert(alert);
+            bsAlert.close();
+        });
+    }, 5000);
+    
+    // Form validation
+    const form = document.querySelector('form');
+    form.addEventListener('submit', function(e) {
+        // Verificar que al menos una tarifa esté definida
+        const priceInputs = document.querySelectorAll('input[type="number"]');
+        let hasPrice = false;
+        
+        priceInputs.forEach(function(input) {
+            if (input.value && parseFloat(input.value) > 0) {
+                hasPrice = true;
+            }
+        });
+        
+        if (!hasPrice) {
+            e.preventDefault();
+            alert('Debes especificar al menos una tarifa para el servicio');
+            return;
+        }
+    });
+});
+</script>
+{% endblock %}

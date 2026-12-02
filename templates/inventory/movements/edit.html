@@ -1,0 +1,459 @@
+{% extends "base.html" %}
+
+{% block title %}Editar Movimiento de Inventario{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-edit text-primary"></i>
+                Editar {{ movement.movement_type.title() }} de Inventario
+            </h1>
+            <p class="text-muted mb-0">
+                {% if movement.movement_type == 'ingreso' %}
+                    Modificar los datos de un ingreso al inventario
+                {% elif movement.movement_type == 'egreso' %}
+                    Modificar los datos de un egreso del inventario
+                {% elif movement.movement_type == 'transferencia' %}
+                    Modificar los datos de una transferencia de inventario
+                {% elif movement.movement_type == 'ajuste' %}
+                    Modificar los datos de un ajuste de inventario
+                {% endif %}
+            </p>
+        </div>
+        <div>
+            <a href="{{ url_for('inventory_movements.index') }}" class="btn btn-secondary btn-sm">
+                <i class="fas fa-arrow-left"></i> Volver a Movimientos
+            </a>
+        </div>
+    </div>
+
+    <form id="movementForm" action="{{ url_for('inventory_movements.update_movement', id=movement.id) }}" method="POST">
+        <div class="row">
+            <!-- Información General -->
+            <div class="col-lg-4">
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">
+                            <i class="fas fa-info-circle"></i> Información General
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <!-- Tipo de Movimiento -->
+                        <div class="mb-3">
+                            <label class="form-label">Tipo de Movimiento</label>
+                            <input type="text" class="form-control" value="{{ movement.movement_type.title() }}" readonly>
+                            <input type="hidden" name="movement_type" id="movement_type" value="{{ movement.movement_type }}">
+                        </div>
+
+                        <!-- Información del Tipo de Movimiento -->
+                        <div class="mb-3">
+                            <div class="alert alert-info">
+                                <i class="fas fa-info-circle me-2"></i>
+                                <strong>Tipo de Movimiento:</strong> {{ movement.movement_type.title() }}
+                                {% if movement.movement_type == 'ingreso' %}
+                                    <br><small>Este es un movimiento de entrada al inventario</small>
+                                {% elif movement.movement_type == 'egreso' %}
+                                    <br><small>Este es un movimiento de salida del inventario</small>
+                                {% elif movement.movement_type == 'transferencia' %}
+                                    <br><small>Este es un movimiento de transferencia entre ubicaciones</small>
+                                {% elif movement.movement_type == 'ajuste' %}
+                                    <br><small>Este es un ajuste de inventario</small>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <!-- Fecha del Movimiento -->
+                        <div class="mb-3">
+                            <label for="movement_date" class="form-label">
+                                Fecha del Movimiento <span class="text-danger">*</span>
+                            </label>
+                            <input type="date" name="movement_date" id="movement_date" class="form-control" 
+                                   value="{{ movement.movement_date.strftime('%Y-%m-%d') if movement.movement_date else '' }}" required>
+                        </div>
+
+                        <!-- Motivo -->
+                        <div class="mb-3">
+                            <label for="notes" class="form-label">Motivo</label>
+                            <textarea name="notes" id="notes" class="form-control" rows="3" 
+                                      placeholder="Descripción del movimiento...">{{ movement.notes or '' }}</textarea>
+                        </div>
+
+                        <!-- Número de Referencia -->
+                        <div class="mb-3">
+                            <label for="invoice_number" class="form-label">Número de Referencia</label>
+                            <input type="text" name="invoice_number" id="invoice_number" class="form-control" 
+                                   value="{{ movement.invoice_number or '' }}" placeholder="Número de orden, prescripción, factura paciente, etc...">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Información del Proveedor (solo para ingresos) -->
+                {% if movement.movement_type == 'ingreso' %}
+                <div class="card shadow mb-4" id="providerCard">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">
+                            <i class="fas fa-truck"></i> Información del Proveedor
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label for="provider" class="form-label">Proveedor</label>
+                            <input type="text" name="provider" id="provider" class="form-control" 
+                                   value="{{ movement.provider or '' }}" placeholder="Nombre del proveedor...">
+                        </div>
+                        <div class="mb-3">
+                            <label for="provider_contact" class="form-label">Contacto del Proveedor</label>
+                            <input type="text" name="provider_contact" id="provider_contact" class="form-control" 
+                                   value="{{ movement.provider_contact or '' }}" placeholder="Teléfono, email, etc...">
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Items del Movimiento -->
+            <div class="col-lg-8">
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-primary">
+                            <i class="fas fa-boxes"></i> Items del Movimiento
+                        </h6>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="addItem()">
+                            <i class="fas fa-plus"></i> Agregar Item
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="itemsContainer">
+                            <!-- El item existente se cargará aquí -->
+                            {% if movement and item %}
+                                <div class="card mb-3" id="item-0">
+                                    <div class="card-header d-flex justify-content-between align-items-center">
+                                        <h6 class="mb-0">
+                                            <i class="fas fa-box"></i> {{ item.name }}
+                                            <small class="text-muted">({{ item.item_code }})</small>
+                                        </h6>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeItem(0)">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="row">
+                                            <div class="col-md-3">
+                                                <label class="form-label">Cantidad <span class="text-danger">*</span></label>
+                                                <input type="number" class="form-control item-quantity" 
+                                                       name="quantity" min="1" required
+                                                       value="{{ movement.quantity }}" onchange="updateSummary()">
+                                            </div>
+                                            {% if movement.movement_type == 'ingreso' %}
+                                            <div class="col-md-3">
+                                                <label class="form-label">Costo Unitario</label>
+                                                <input type="number" class="form-control item-price" 
+                                                       name="unit_price" step="0.01" min="0"
+                                                       value="{{ movement.unit_price or '' }}" onchange="updateSummary()">
+                                            </div>
+                                            {% endif %}
+                                            <div class="col-md-3">
+                                                <label class="form-label">Lote</label>
+                                                <input type="text" class="form-control" 
+                                                       name="batch_number" 
+                                                       value="{{ movement.batch_number or '' }}" placeholder="Número de lote...">
+                                            </div>
+                                            {% if movement.movement_type == 'ingreso' %}
+                                            <div class="col-md-3">
+                                                <label class="form-label">Fabricante</label>
+                                                <input type="text" class="form-control" 
+                                                       name="manufacturer" 
+                                                       value="{{ movement.manufacturer or '' }}" placeholder="Fabricante...">
+                                            </div>
+                                            {% endif %}
+                                        </div>
+                                        <div class="row mt-2">
+                                            {% if movement.movement_type == 'ingreso' %}
+                                            <div class="col-md-6">
+                                                <label class="form-label">Fecha de Vencimiento</label>
+                                                <input type="date" class="form-control expiry-date-input" 
+                                                       name="expiry_date"
+                                                       value="{{ movement.expiry_date.strftime('%Y-%m-%d') if movement.expiry_date else '' }}"
+                                                       min="{{ current_date }}">
+                                            </div>
+                                            {% endif %}
+                                            <div class="col-md-6">
+                                                <label class="form-label">Stock Actual</label>
+                                                <input type="text" class="form-control" value="{{ item.current_stock }} {{ item.unit_measure }}" readonly>
+                                            </div>
+                                        </div>
+                                        <input type="hidden" name="inventory_item_id" value="{{ movement.inventory_item_id }}">
+                                    </div>
+                                </div>
+                            {% endif %}
+                        </div>
+                        
+                        <div class="text-center mt-3" id="noItemsMessage" {% if movement and item %}style="display: none;"{% endif %}>
+                            <i class="fas fa-boxes fa-2x text-gray-300 mb-2"></i>
+                            <p class="text-muted">No hay items agregados</p>
+                            <p class="text-muted">Haz clic en "Agregar Item" para comenzar</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Resumen -->
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">
+                            <i class="fas fa-calculator"></i> Resumen del Movimiento
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <p><strong>Total de Items:</strong> <span id="totalItems">{% if movement and item %}1{% else %}0{% endif %}</span></p>
+                                <p><strong>Total de Cantidades:</strong> <span id="totalQuantities">{{ movement.quantity if movement else 0 }}</span></p>
+                            </div>
+                            <div class="col-md-6">
+                                {% if movement.movement_type == 'ingreso' %}
+                                <p><strong>Costo Total:</strong> <span id="totalCost" class="text-success">${{ "%.2f"|format(movement.calculate_total_cost() if movement else 0) }}</span></p>
+                                {% endif %}
+                                <p><strong>Items Únicos:</strong> <span id="uniqueItems">{% if movement and item %}1{% else %}0{% endif %}</span></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botones de Acción -->
+                <div class="card shadow">
+                    <div class="card-body text-center">
+                        <a href="{{ url_for('inventory_movements.index') }}" class="btn btn-secondary me-2">
+                            <i class="fas fa-times"></i> Cancelar
+                        </a>
+                        <button type="submit" class="btn btn-success" id="submitBtn">
+                            <i class="fas fa-save"></i> Actualizar Movimiento
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Modal para seleccionar item -->
+<div class="modal fade" id="itemModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Seleccionar Item</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="itemSearch" class="form-label">Buscar Item</label>
+                    <input type="text" id="itemSearch" class="form-control" 
+                           placeholder="Buscar por nombre o código...">
+                </div>
+                <div id="itemsList" class="list-group" style="max-height: 400px; overflow-y: auto;">
+                    <!-- Los items se cargarán aquí -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let itemCounter = {% if movement and item %}1{% else %}0{% endif %};
+let selectedItems = new Set();
+
+// Obtener la fecha de hoy en formato YYYY-MM-DD
+const today = new Date().toISOString().split('T')[0];
+
+// Establecer la fecha mínima para todos los campos de fecha de caducidad
+function setMinDateForExpiryFields() {
+    document.querySelectorAll('.expiry-date-input').forEach(input => {
+        input.setAttribute('min', today);
+    });
+}
+
+// Inicializar items seleccionados
+{% if movement and item %}
+    selectedItems.add({{ movement.inventory_item_id }});
+{% endif %}
+
+// La información del proveedor se muestra/oculta automáticamente según el tipo de movimiento
+// No necesitamos JavaScript adicional ya que se controla desde el template
+
+function addItem() {
+    const modal = new bootstrap.Modal(document.getElementById('itemModal'));
+    modal.show();
+    loadItems();
+}
+
+function loadItems() {
+    const searchTerm = document.getElementById('itemSearch').value;
+    const itemsList = document.getElementById('itemsList');
+    
+    fetch(`/inventory/movements/api/items/search?q=${encodeURIComponent(searchTerm)}`)
+        .then(response => response.json())
+        .then(items => {
+            itemsList.innerHTML = '';
+            
+            if (items.length === 0) {
+                itemsList.innerHTML = '<div class="text-center text-muted py-3">No se encontraron items</div>';
+                return;
+            }
+            
+            items.forEach(item => {
+                const itemElement = document.createElement('div');
+                itemElement.className = 'list-group-item list-group-item-action';
+                itemElement.innerHTML = `
+                    <div class="d-flex w-100 justify-content-between">
+                        <h6 class="mb-1">${item.name}</h6>
+                        <small>Stock: ${item.current_stock} ${item.unit_measure}</small>
+                    </div>
+                    <p class="mb-1">
+                        <span class="badge bg-secondary">${item.item_code}</span>
+                    </p>
+                `;
+                itemElement.onclick = () => selectItem(item);
+                itemsList.appendChild(itemElement);
+            });
+        })
+        .catch(error => {
+            itemsList.innerHTML = '<div class="text-center text-danger py-3">Error al cargar items</div>';
+        });
+}
+
+function selectItem(item) {
+    if (selectedItems.has(item.id)) {
+        alert('Este item ya ha sido agregado al movimiento');
+        return;
+    }
+    
+    selectedItems.add(item.id);
+    
+    const itemHtml = `
+        <div class="card mb-3" id="item-${itemCounter}">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="mb-0">
+                    <i class="fas fa-box"></i> ${item.name}
+                    <small class="text-muted">(${item.item_code})</small>
+                </h6>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeItem(${itemCounter})">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3">
+                        <label class="form-label">Cantidad <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control item-quantity" 
+                               name="items[${itemCounter}][quantity]" min="1" required
+                               onchange="updateSummary()">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Costo Unitario</label>
+                        <input type="number" class="form-control item-price" 
+                               name="items[${itemCounter}][unit_price]" step="0.01" min="0"
+                               onchange="updateSummary()">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Lote</label>
+                        <input type="text" class="form-control" 
+                               name="items[${itemCounter}][batch_number]" 
+                               placeholder="Número de lote...">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Fabricante</label>
+                        <input type="text" class="form-control" 
+                               name="items[${itemCounter}][manufacturer]" 
+                               placeholder="Fabricante...">
+                    </div>
+                </div>
+                <div class="row mt-2">
+                    <div class="col-md-6">
+                        <label class="form-label">Fecha de Vencimiento</label>
+                        <input type="date" class="form-control expiry-date-input" 
+                               name="items[${itemCounter}][expiry_date]"
+                               min="${new Date().toISOString().split('T')[0]}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Stock Actual</label>
+                        <input type="text" class="form-control" value="${item.current_stock} ${item.unit_measure}" readonly>
+                    </div>
+                </div>
+                <input type="hidden" name="items[${itemCounter}][item_id]" value="${item.id}">
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('itemsContainer').insertAdjacentHTML('beforeend', itemHtml);
+    document.getElementById('noItemsMessage').style.display = 'none';
+    
+    // Establecer fecha mínima para el nuevo campo de fecha de caducidad
+    setMinDateForExpiryFields();
+    
+    itemCounter++;
+    updateSummary();
+    
+    // Cerrar modal
+    const modal = bootstrap.Modal.getInstance(document.getElementById('itemModal'));
+    modal.hide();
+}
+
+function removeItem(counter) {
+    const itemElement = document.getElementById(`item-${counter}`);
+    const itemId = itemElement.querySelector('input[name*="[item_id]"]').value;
+    
+    selectedItems.delete(parseInt(itemId));
+    itemElement.remove();
+    
+    if (document.getElementById('itemsContainer').children.length === 0) {
+        document.getElementById('noItemsMessage').style.display = 'block';
+    }
+    
+    updateSummary();
+}
+
+function updateSummary() {
+    const items = document.querySelectorAll('.item-quantity');
+    const prices = document.querySelectorAll('.item-price');
+    
+    let totalItems = items.length;
+    let totalQuantities = 0;
+    let totalCost = 0;
+    let uniqueItems = new Set();
+    
+    items.forEach((quantityInput, index) => {
+        const quantity = parseInt(quantityInput.value) || 0;
+        const price = parseFloat(prices[index]?.value) || 0;
+        
+        totalQuantities += quantity;
+        totalCost += quantity * price;
+        
+        const itemId = quantityInput.closest('.card').querySelector('input[name*="[item_id]"]').value;
+        uniqueItems.add(itemId);
+    });
+    
+    document.getElementById('totalItems').textContent = totalItems;
+    document.getElementById('totalQuantities').textContent = totalQuantities;
+    document.getElementById('totalCost').textContent = `$${totalCost.toFixed(2)}`;
+    document.getElementById('uniqueItems').textContent = uniqueItems.size;
+}
+
+// Búsqueda de items en tiempo real
+document.getElementById('itemSearch').addEventListener('input', function() {
+    clearTimeout(this.searchTimeout);
+    this.searchTimeout = setTimeout(() => {
+        loadItems();
+    }, 300);
+});
+
+// Inicializar resumen
+updateSummary();
+
+// Inicializar fecha mínima para campos de fecha de caducidad al cargar la página
+document.addEventListener('DOMContentLoaded', function() {
+    setMinDateForExpiryFields();
+});
+</script>
+{% endblock %}

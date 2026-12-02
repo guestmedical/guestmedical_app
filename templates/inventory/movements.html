@@ -1,0 +1,576 @@
+{% extends "base.html" %}
+
+{% block title %}Movimientos de Inventario{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h1 class="h3 mb-0">
+                    <i class="fas fa-exchange-alt me-2"></i>Movimientos de Inventario
+                </h1>
+                <p class="text-muted mb-0">Control de entradas, salidas y transferencias de inventario</p>
+            </div>
+            <div>
+                <a href="{{ url_for('inventory.index') }}" class="btn btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-2"></i>Volver
+                </a>
+            </div>
+        </div>
+        
+        <!-- Acciones Rápidas -->
+        <div class="row g-2 quick-actions">
+            <div class="col-6 col-md-4">
+                <button class="btn btn-primary w-100" data-bs-toggle="modal" data-bs-target="#newMovementModal">
+                    <i class="fas fa-plus me-2"></i>Nuevo Ingreso
+                </button>
+            </div>
+            <div class="col-6 col-md-4">
+                <button class="btn btn-warning w-100" data-bs-toggle="modal" data-bs-target="#newEgressModal">
+                    <i class="fas fa-minus me-2"></i>Nuevo Egreso
+                </button>
+            </div>
+            <div class="col-12 col-md-4">
+                <a href="{{ url_for('inventory_movements.descargos') }}" class="btn btn-success w-100">
+                    <i class="fas fa-file-export me-2"></i>Descargos
+                </a>
+            </div>
+        </div>
+        <div class="row g-2 mt-2">
+            <div class="col-12">
+                <button class="btn btn-info w-100" id="exportBtnMain" style="font-weight: 600;">
+                    <i class="fas fa-file-excel me-2"></i>Exportar Movimientos a Excel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filtros y Búsqueda -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-primary text-white">
+            <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                <i class="fas fa-filter" style="color: white !important;"></i> Filtros
+            </h6>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <div class="input-group">
+                        <span class="input-group-text">
+                            <i class="fas fa-search"></i>
+                        </span>
+                        <input type="text" class="form-control" id="searchInput" placeholder="Buscar movimientos..." value="{{ current_filters.search }}">
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" id="typeFilter">
+                        <option value="">Todos los tipos</option>
+                        {% for type in movement_types %}
+                            <option value="{{ type }}" {% if current_filters.type == type %}selected{% endif %}>
+                                {% if type == 'ingreso' %}Entrada
+                                {% elif type == 'egreso' %}Salida
+                                {% elif type == 'transferencia' %}Transferencia
+                                {% elif type == 'ajuste' %}Ajuste
+                                {% else %}{{ type|title }}
+                                {% endif %}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <div class="input-group">
+                        <span class="input-group-text">
+                            <i class="fas fa-box"></i>
+                        </span>
+                        <input type="text" class="form-control" id="itemSearchInput" placeholder="Buscar por nombre del ítem..." value="{{ current_filters.item }}">
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <input type="date" class="form-control" id="dateFilter" placeholder="Fecha" value="{{ current_filters.date }}">
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" id="userFilter">
+                        <option value="">Todos los usuarios</option>
+                        {% for user_id in users %}
+                            <option value="{{ user_id }}" {% if current_filters.user == user_id|string %}selected{% endif %}>
+                                Usuario {{ user_id }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabla de Movimientos -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-primary text-white">
+            <div class="d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0" style="color: white !important;">
+                    <i class="fas fa-list me-2" style="color: white !important;"></i>Historial de Movimientos
+                </h5>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-light" id="exportBtn" style="color: #1e3a8a; font-weight: 600;">
+                        <i class="fas fa-download me-2"></i>Exportar a Excel
+                    </button>
+                    <button class="btn btn-sm btn-outline-light" id="printBtn">
+                        <i class="fas fa-print me-2"></i>Imprimir
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0" id="movementsTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Tipo</th>
+                            <th>Ítem</th>
+                            <th>Cantidad</th>
+                            <th>Precio Unit.</th>
+                            <th>Total</th>
+                            <th>Usuario</th>
+                            <th>Motivo</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if movements and movements.items %}
+                            {% for movement, item in movements.items %}
+                            <tr>
+                                <td>
+                                    <strong>{{ movement.movement_date.strftime('%d/%m/%Y') }}</strong>
+                                    <br>
+                                    <small class="text-muted">{{ movement.movement_date.strftime('%H:%M') }}</small>
+                                </td>
+                                <td>
+                                    {% if movement.movement_type == 'ingreso' %}
+                                        <span class="badge bg-success">Entrada</span>
+                                    {% elif movement.movement_type == 'egreso' %}
+                                        <span class="badge bg-danger">Salida</span>
+                                    {% elif movement.movement_type == 'transferencia' %}
+                                        <span class="badge bg-info">Transferencia</span>
+                                    {% elif movement.movement_type == 'ajuste' %}
+                                        <span class="badge bg-warning">Ajuste</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">{{ movement.movement_type|title }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <strong>{{ item.name }}</strong>
+                                    <br>
+                                    <small class="text-muted">{{ item.item_code }}</small>
+                                </td>
+                                <td>
+                                    <strong>{{ movement.quantity }}</strong>
+                                    <br>
+                                    <small class="text-muted">{{ item.unit_measure }}</small>
+                                </td>
+                                <td>
+                                    {% if movement.unit_price %}
+                                        ${{ "%.2f"|format(movement.unit_price) }}
+                                    {% else %}
+                                        <span class="text-muted">-</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if movement.unit_price %}
+                                        ${{ "%.2f"|format(movement.calculate_total_cost()) }}
+                                    {% else %}
+                                        <span class="text-muted">-</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <small class="text-muted">Usuario {{ movement.created_by }}</small>
+                                </td>
+                                <td>
+                                    <small>{{ movement.notes[:50] }}{% if movement.notes|length > 50 %}...{% endif %}</small>
+                                </td>
+                                <td>
+                                    <div class="btn-group" role="group">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" title="Ver detalles">
+                                            <i class="fas fa-eye"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" title="Eliminar" data-bs-toggle="modal" data-bs-target="#deleteMovementModal">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="9" class="text-center py-5">
+                                    <div class="text-muted">
+                                        <i class="fas fa-exchange-alt fa-3x mb-3"></i>
+                                        <p class="mb-0">No hay movimientos registrados</p>
+                                        <small>Comienza registrando el primer movimiento de inventario</small>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Paginación -->
+    {% if movements and movements.pages > 1 %}
+    <nav aria-label="Navegación de páginas" class="mt-4">
+        <ul class="pagination justify-content-center">
+            {% if movements.has_prev %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('inventory.movements', page=movements.prev_num, search=current_filters.search, type=current_filters.type, item=current_filters.item, date=current_filters.date, user=current_filters.user) }}">« Anterior</a>
+                </li>
+            {% else %}
+                <li class="page-item disabled">
+                    <a class="page-link" href="#" tabindex="-1" aria-disabled="true">« Anterior</a>
+                </li>
+            {% endif %}
+            
+            {% for page_num in movements.iter_pages() %}
+                {% if page_num %}
+                    {% if page_num != movements.page %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ url_for('inventory.movements', page=page_num, search=current_filters.search, type=current_filters.type, item=current_filters.item, date=current_filters.date, user=current_filters.user) }}">{{ page_num }}</a>
+                        </li>
+                    {% else %}
+                        <li class="page-item active">
+                            <a class="page-link" href="#">{{ page_num }}</a>
+                        </li>
+                    {% endif %}
+                {% else %}
+                    <li class="page-item disabled">
+                        <a class="page-link" href="#">...</a>
+                    </li>
+                {% endif %}
+            {% endfor %}
+            
+            {% if movements.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('inventory.movements', page=movements.next_num, search=current_filters.search, type=current_filters.type, item=current_filters.item, date=current_filters.date, user=current_filters.user) }}">Siguiente »</a>
+                </li>
+            {% else %}
+                <li class="page-item disabled">
+                    <a class="page-link" href="#">Siguiente »</a>
+                </li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+
+<!-- Modal para Nuevo Movimiento -->
+<div class="modal fade" id="newMovementModal" tabindex="-1" aria-labelledby="newMovementModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="newMovementModalLabel">Nuevo Movimiento de Inventario</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="movementForm">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="movement_type" class="form-label">Tipo de Movimiento *</label>
+                            <select class="form-select" id="movement_type" name="movement_type" required>
+                                <option value="">Seleccionar tipo...</option>
+                                <option value="entrada">Entrada</option>
+                                <option value="salida">Salida</option>
+                                <option value="transferencia">Transferencia</option>
+                                <option value="ajuste">Ajuste</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="item_id" class="form-label">Ítem *</label>
+                            <select class="form-select" id="item_id" name="item_id" required>
+                                <option value="">Seleccionar ítem...</option>
+                                <!-- Se cargarán dinámicamente -->
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="quantity" class="form-label">Cantidad *</label>
+                            <input type="number" class="form-control" id="quantity" name="quantity" min="1" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="unit_cost" class="form-label">Costo Unitario</label>
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+                                <input type="number" class="form-control" id="unit_cost" name="unit_cost" min="0" step="0.01">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="movement_date" class="form-label">Fecha del Movimiento *</label>
+                            <input type="datetime-local" class="form-control" id="movement_date" name="movement_date" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="reference" class="form-label">Referencia</label>
+                            <input type="text" class="form-control" id="reference" name="reference" placeholder="Número de factura, orden...">
+                        </div>
+                        <div class="col-12">
+                            <label for="reason" class="form-label">Motivo *</label>
+                            <textarea class="form-control" id="reason" name="reason" rows="3" required placeholder="Explica el motivo del movimiento..."></textarea>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="source_location" class="form-label">Ubicación Origen</label>
+                            <input type="text" class="form-control" id="source_location" name="source_location" placeholder="Ubicación de origen">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="destination_location" class="form-label">Ubicación Destino</label>
+                            <input type="text" class="form-control" id="destination_location" name="destination_location" placeholder="Ubicación de destino">
+                        </div>
+                        <div class="col-12">
+                            <label for="notes" class="form-label">Notas Adicionales</label>
+                            <textarea class="form-control" id="notes" name="notes" rows="2" placeholder="Notas o comentarios adicionales..."></textarea>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="saveMovement">Guardar Movimiento</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación para Eliminar -->
+<div class="modal fade" id="deleteMovementModal" tabindex="-1" aria-labelledby="deleteMovementModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deleteMovementModalLabel">Confirmar Eliminación</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Estás seguro de que quieres eliminar este movimiento?</p>
+                <p class="text-muted">Esta acción no se puede deshacer y afectará el stock del inventario.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" id="confirmDeleteMovement">Eliminar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Establecer fecha actual por defecto
+    const now = new Date();
+    const localDateTime = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    document.getElementById('movement_date').value = localDateTime;
+    
+    // Filtros con redirección a URL
+    const searchInput = document.getElementById('searchInput');
+    const typeFilter = document.getElementById('typeFilter');
+    const itemSearchInput = document.getElementById('itemSearchInput');
+    const dateFilter = document.getElementById('dateFilter');
+    const userFilter = document.getElementById('userFilter');
+    
+    function applyFilters() {
+        const params = new URLSearchParams();
+        
+        if (searchInput.value.trim()) {
+            params.set('search', searchInput.value.trim());
+        }
+        if (typeFilter.value) {
+            params.set('type', typeFilter.value);
+        }
+        if (itemSearchInput.value.trim()) {
+            params.set('item', itemSearchInput.value.trim());
+        }
+        if (dateFilter.value) {
+            params.set('date', dateFilter.value);
+        }
+        if (userFilter.value) {
+            params.set('user', userFilter.value);
+        }
+        
+        // Redirigir a la URL con los parámetros
+        const url = new URL(window.location);
+        url.search = params.toString();
+        window.location.href = url.toString();
+    }
+    
+    // Event listeners para filtros
+    searchInput.addEventListener('input', function() {
+        // Debounce para evitar muchas redirecciones
+        clearTimeout(this.searchTimeout);
+        this.searchTimeout = setTimeout(applyFilters, 500);
+    });
+    
+    typeFilter.addEventListener('change', applyFilters);
+    itemSearchInput.addEventListener('input', function() {
+        clearTimeout(this.searchTimeout);
+        this.searchTimeout = setTimeout(applyFilters, 500);
+    });
+    dateFilter.addEventListener('change', applyFilters);
+    userFilter.addEventListener('change', applyFilters);
+    
+    // Guardar movimiento
+    const saveMovement = document.getElementById('saveMovement');
+    saveMovement.addEventListener('click', function() {
+        const form = document.getElementById('movementForm');
+        if (form.checkValidity()) {
+            // Implementar guardado
+            $('#newMovementModal').modal('hide');
+            // Aquí se enviaría el formulario
+        } else {
+            form.reportValidity();
+        }
+    });
+    
+    // Función para exportar movimientos
+    function exportMovements() {
+        // Obtener filtros actuales
+        const params = new URLSearchParams();
+        if (searchInput.value.trim()) {
+            params.set('search', searchInput.value.trim());
+        }
+        if (typeFilter.value) {
+            params.set('type', typeFilter.value);
+        }
+        if (itemSearchInput.value.trim()) {
+            params.set('item', itemSearchInput.value.trim());
+        }
+        if (dateFilter.value) {
+            params.set('date', dateFilter.value);
+        }
+        if (userFilter.value) {
+            params.set('user', userFilter.value);
+        }
+        
+        // Obtener los botones de exportar
+        const exportBtn = document.getElementById('exportBtn');
+        const exportBtnMain = document.getElementById('exportBtnMain');
+        const activeBtn = exportBtn || exportBtnMain;
+        
+        if (!activeBtn) {
+            alert('Error: No se encontró el botón de exportar');
+            return;
+        }
+        
+        // Primero contar registros
+        activeBtn.disabled = true;
+        const originalHTML = activeBtn.innerHTML;
+        activeBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Verificando...';
+        
+        fetch(`/inventory/api/movements/count?${params.toString()}`)
+            .then(response => response.json())
+            .then(data => {
+                activeBtn.disabled = false;
+                activeBtn.innerHTML = originalHTML;
+                
+                if (!data.success) {
+                    alert('Error al verificar movimientos: ' + (data.message || 'Error desconocido'));
+                    return;
+                }
+                
+                const count = data.count || 0;
+                const LIMITE_ADVERTENCIA = 5000;
+                
+                if (count > LIMITE_ADVERTENCIA) {
+                    // Mostrar advertencia y pedir confirmación
+                    const mensaje = `Se encontraron ${count.toLocaleString()} movimientos con los filtros aplicados.\n\n` +
+                                   `Este es un volumen grande de datos y la descarga puede tardar varios segundos.\n\n` +
+                                   `¿Desea continuar con la descarga?\n\n` +
+                                   `💡 Sugerencia: Use filtros adicionales (fecha, tipo, item) para reducir el número de registros.`;
+                    
+                    if (confirm(mensaje)) {
+                        // Descargar Excel
+                        window.location.href = `/inventory/movements/export/excel?${params.toString()}`;
+                    }
+                } else if (count === 0) {
+                    alert('No hay movimientos para exportar con los filtros aplicados.');
+                } else {
+                    // Descargar directamente si es un volumen manejable
+                    window.location.href = `/inventory/movements/export/excel?${params.toString()}`;
+                }
+            })
+            .catch(error => {
+                activeBtn.disabled = false;
+                activeBtn.innerHTML = originalHTML;
+                console.error('Error:', error);
+                alert('Error al verificar movimientos. Intente nuevamente.');
+            });
+    }
+    
+    // Exportar - botón en el header de la tabla
+    const exportBtn = document.getElementById('exportBtn');
+    if (exportBtn) {
+        exportBtn.addEventListener('click', exportMovements);
+    }
+    
+    // Exportar - botón principal en acciones rápidas
+    const exportBtnMain = document.getElementById('exportBtnMain');
+    if (exportBtnMain) {
+        exportBtnMain.addEventListener('click', exportMovements);
+    }
+    
+    // Imprimir
+    const printBtn = document.getElementById('printBtn');
+    printBtn.addEventListener('click', function() {
+        window.print();
+    });
+    
+    // Confirmar eliminación
+    const confirmDeleteMovement = document.getElementById('confirmDeleteMovement');
+    confirmDeleteMovement.addEventListener('click', function() {
+        // Implementar eliminación
+        $('#deleteMovementModal').modal('hide');
+    });
+    
+    // Cambiar campos según tipo de movimiento
+    const movementType = document.getElementById('movement_type');
+    movementType.addEventListener('change', function() {
+        const sourceLocation = document.getElementById('source_location');
+        const destinationLocation = document.getElementById('destination_location');
+        
+        if (this.value === 'entrada') {
+            sourceLocation.placeholder = 'Proveedor, donación...';
+            destinationLocation.placeholder = 'Ubicación en bodega';
+        } else if (this.value === 'salida') {
+            sourceLocation.placeholder = 'Ubicación en bodega';
+            destinationLocation.placeholder = 'Paciente, departamento...';
+        } else if (this.value === 'transferencia') {
+            sourceLocation.placeholder = 'Ubicación origen';
+            destinationLocation.placeholder = 'Ubicación destino';
+        } else if (this.value === 'ajuste') {
+            sourceLocation.placeholder = 'Motivo del ajuste';
+            destinationLocation.placeholder = 'Nueva ubicación (si aplica)';
+        }
+    });
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

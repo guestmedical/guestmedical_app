@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+
+{% block title %}Gestión de Funcionarios - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-users me-2"></i>Gestión de Funcionarios
+            </h1>
+            <p class="text-muted mb-0">Administra empleados de planta y prestadores de servicio</p>
+        </div>
+        <div>
+            <a href="{{ url_for('admin_employees.new') }}" class="btn btn-primary">
+                <i class="fas fa-plus me-2"></i>Nuevo Funcionario
+            </a>
+            <a href="{{ url_for('admin.admin_dashboard') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Filtros y Búsqueda -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="GET" id="filterForm" class="row g-3">
+                <div class="col-md-3">
+                    <input type="text" class="form-control" id="searchInput" name="search" 
+                           placeholder="Buscar por nombre, cédula, email..." 
+                           value="{{ request.args.get('search', '') }}">
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" id="employeeTypeSelect" name="employee_type" onchange="document.getElementById('filterForm').submit()">
+                        <option value="">Todos los tipos</option>
+                        <option value="planta" {% if request.args.get('employee_type') == 'planta' %}selected{% endif %}>De Planta</option>
+                        <option value="prestador" {% if request.args.get('employee_type') == 'prestador' %}selected{% endif %}>Prestador de Servicio</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" id="statusSelect" name="status" onchange="document.getElementById('filterForm').submit()">
+                        <option value="">Todos los estados</option>
+                        <option value="active" {% if request.args.get('status') == 'active' %}selected{% endif %}>Activo</option>
+                        <option value="inactive" {% if request.args.get('status') == 'inactive' %}selected{% endif %}>Inactivo</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select" id="roleSelect" name="role" onchange="document.getElementById('filterForm').submit()">
+                        <option value="">Todos los roles</option>
+                        {% for role in roles %}
+                        <option value="{{ role.id }}" {% if request.args.get('role') == role.id|string %}selected{% endif %}>{{ role.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="button" class="btn btn-outline-secondary w-100" onclick="clearFilters()">
+                        <i class="fas fa-times me-2"></i>Limpiar Filtros
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Lista de Funcionarios -->
+    <div class="card">
+        <div class="card-body">
+            {% if employees %}
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Cédula</th>
+                            <th>Nombre Completo</th>
+                            <th>Tipo</th>
+                            <th>Email</th>
+                            <th>Usuario</th>
+                            <th>Rol</th>
+                            <th>Estado</th>
+                            <th>Fecha Ingreso</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for employee in employees %}
+                        <tr>
+                            <td>
+                                <div>
+                                    <strong>{{ employee.identification or 'Sin cédula' }}</strong>
+                                </div>
+                            </td>
+                            <td>
+                                <div>
+                                    <strong>{{ (employee.first_name or '') }} {{ (employee.last_name or '') }}</strong>
+                                    <br>
+                                    {% if employee.address %}
+                                        <small class="text-muted">{{ employee.address[:30] }}{% if employee.address|length > 30 %}...{% endif %}</small>
+                                    {% else %}
+                                        <small class="text-muted">Sin dirección</small>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td>
+                                {% if employee.employee_type == 'planta' %}
+                                    <span class="badge bg-primary">De Planta</span>
+                                {% else %}
+                                    <span class="badge bg-info">Prestador</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if employee.email %}
+                                    <a href="mailto:{{ employee.email }}" class="text-decoration-none">
+                                        {{ employee.email }}
+                                    </a>
+                                {% else %}
+                                    <span class="text-muted">Sin email</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <code>{{ employee.username or 'Sin usuario' }}</code>
+                            </td>
+                            <td>
+                                {% if employee.role %}
+                                    <span class="badge bg-secondary">{{ employee.role.name }}</span>
+                                {% else %}
+                                    <span class="badge bg-warning">Sin Rol</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if employee.is_active %}
+                                    <span class="badge bg-success">Activo</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Inactivo</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <small class="text-muted">{{ employee.created_at.strftime('%d/%m/%Y') if employee.created_at }}</small>
+                            </td>
+                            <td>
+                                <div class="btn-group" role="group">
+                                    <a href="{{ url_for('admin_employees.show', employee_id=employee.id) }}" class="btn btn-sm btn-outline-primary" title="Ver">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <a href="{{ url_for('admin_employees.edit', employee_id=employee.id) }}" class="btn btn-sm btn-outline-warning" title="Editar">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    {% if employee.is_active %}
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="Desactivar funcionario" onclick="confirmToggle({{ employee.id }}, 'desactivar')">
+                                        <i class="fas fa-toggle-off"></i>
+                                    </button>
+                                    {% else %}
+                                    <button type="button" class="btn btn-sm btn-outline-success" title="Activar funcionario" onclick="confirmToggle({{ employee.id }}, 'activar')">
+                                        <i class="fas fa-toggle-on"></i>
+                                    </button>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- Paginación -->
+            {% if pagination %}
+            <nav aria-label="Navegación de páginas" class="mt-4">
+                <ul class="pagination justify-content-center">
+                    {% if pagination.has_prev %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('admin_employees.index', **dict(request.args, page=pagination.prev_num)) }}">Anterior</a>
+                    </li>
+                    {% endif %}
+                    
+                    {% for page_num in pagination.iter_pages() %}
+                        {% if page_num %}
+                            {% if page_num != pagination.page %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('admin_employees.index', **dict(request.args, page=page_num)) }}">{{ page_num }}</a>
+                            </li>
+                            {% else %}
+                            <li class="page-item active">
+                                <span class="page-link">{{ page_num }}</span>
+                            </li>
+                            {% endif %}
+                        {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link">...</span>
+                        </li>
+                        {% endif %}
+                    {% endfor %}
+                    
+                    {% if pagination.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('admin_employees.index', **dict(request.args, page=pagination.next_num)) }}">Siguiente</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+            {% endif %}
+            
+            {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-users fa-3x text-muted mb-3"></i>
+                <h4 class="text-muted">No hay funcionarios registrados</h4>
+                <p class="text-muted">Comienza registrando el primer funcionario del sistema.</p>
+                <a href="{{ url_for('admin_employees.new') }}" class="btn btn-primary">
+                    <i class="fas fa-plus me-2"></i>Registrar Primer Funcionario
+                </a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación de Cambio de Estado -->
+<div class="modal fade" id="toggleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="toggleModalTitle">Confirmar Cambio de Estado</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="toggleModalBody">
+                <p>¿Estás seguro de que deseas cambiar el estado de este funcionario?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form id="toggleForm" method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-primary" id="toggleButton">Confirmar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Filtro en tiempo real para búsqueda por texto
+let searchTimeout;
+document.getElementById('searchInput').addEventListener('input', function() {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(function() {
+        document.getElementById('filterForm').submit();
+    }, 500); // Espera 500ms después de que el usuario deje de escribir
+});
+
+// Limpiar todos los filtros
+function clearFilters() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('employeeTypeSelect').value = '';
+    document.getElementById('statusSelect').value = '';
+    document.getElementById('roleSelect').value = '';
+    window.location.href = '{{ url_for("admin_employees.index") }}';
+}
+
+// Función para confirmar cambio de estado
+function confirmToggle(employeeId, action) {
+    const modal = new bootstrap.Modal(document.getElementById('toggleModal'));
+    const form = document.getElementById('toggleForm');
+    const title = document.getElementById('toggleModalTitle');
+    const body = document.getElementById('toggleModalBody');
+    const button = document.getElementById('toggleButton');
+    
+    if (action === 'desactivar') {
+        title.textContent = 'Desactivar Funcionario';
+        body.innerHTML = `
+            <p>¿Estás seguro de que deseas <strong>desactivar</strong> este funcionario?</p>
+            <p class="text-warning">El funcionario no podrá acceder al sistema mientras esté desactivado.</p>
+        `;
+        button.className = 'btn btn-warning';
+        button.innerHTML = '<i class="fas fa-toggle-off me-2"></i>Desactivar';
+    } else {
+        title.textContent = 'Activar Funcionario';
+        body.innerHTML = `
+            <p>¿Estás seguro de que deseas <strong>activar</strong> este funcionario?</p>
+            <p class="text-success">El funcionario podrá volver a acceder al sistema.</p>
+        `;
+        button.className = 'btn btn-success';
+        button.innerHTML = '<i class="fas fa-toggle-on me-2"></i>Activar';
+    }
+    
+    form.action = `/admin/employees/${employeeId}/toggle-status`;
+    modal.show();
+}
+</script>
+{% endblock %}
+
+
+
+
+
+

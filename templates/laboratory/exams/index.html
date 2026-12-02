@@ -1,0 +1,607 @@
+{% extends "base.html" %}
+
+{% block title %}Exámenes Complementarios - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-microscope text-dark"></i>
+                Exámenes Complementarios
+            </h1>
+            <p class="text-muted">Gestión de exámenes complementarios</p>
+        </div>
+        <div class="btn-group">
+            <button type="button" class="btn btn-success btn-sm" onclick="exportToExcel()" title="Exportar Excel">
+                <i class="fas fa-file-excel"></i>
+            </button>
+            <button type="button" class="btn btn-info btn-sm" onclick="exportToCSV()" title="Exportar CSV">
+                <i class="fas fa-file-csv"></i>
+            </button>
+            <a href="{{ url_for('laboratory.new_exam') }}" class="btn btn-primary">
+                <i class="fas fa-plus me-2"></i>
+                Nuevo Examen
+            </a>
+        </div>
+    </div>
+
+    <!-- Filtros y Búsqueda -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-white">
+                            <i class="fas fa-search"></i> Filtros y Búsqueda
+                        </h6>
+                        <small class="text-white"><i class="fas fa-info-circle me-1 text-white"></i>Los filtros se aplican automáticamente</small>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <form method="GET" class="row g-3">
+                        <div class="col-md-4">
+                            <label for="search" class="form-label">Buscar examen</label>
+                            <input type="text" class="form-control" id="search" name="search" 
+                                   placeholder="Buscar por nombre, código..." value="{{ search or '' }}">
+                        </div>
+                        <div class="col-md-3">
+                            <label for="category" class="form-label">Categoría</label>
+                            <select class="form-select" id="category" name="category">
+                                <option value="">Todas las categorías</option>
+                                {% for cat in categories %}
+                                <option value="{{ cat }}" {% if category == cat %}selected{% endif %}>{{ cat }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label for="per_page" class="form-label">Por página</label>
+                            <select class="form-select" id="per_page" name="per_page">
+                                <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
+                                <option value="20" {% if per_page == 20 %}selected{% endif %}>20</option>
+                                <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+                                <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">&nbsp;</label>
+                            <button type="button" class="btn btn-outline-secondary w-100" id="clearButton">
+                                <i class="fas fa-times me-2"></i>Limpiar Filtros
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lista de Exámenes -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card shadow">
+                <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-list"></i> Lista de Exámenes
+                    </h6>
+                    <div>
+                        <span class="badge bg-primary" id="examCount">
+                            {% if pagination %}
+                                {{ pagination.total }} exámenes (página {{ current_page }} de {{ pagination.pages }})
+                            {% else %}
+                                {{ exams|count }} exámenes
+                            {% endif %}
+                        </span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% if exams %}
+                        <div class="table-responsive">
+                            <table class="table table-hover" id="examsTable">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Código</th>
+                                        <th>Nombre</th>
+                                        <th>Categoría</th>
+                                        <th>Precio Base</th>
+                                        <th>Precio Urgente</th>
+                                        <th>Tiempo Entrega</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for exam in exams %}
+                                    <tr data-category="{{ exam.category }}" data-status="{{ 'active' if exam.is_active else 'inactive' }}">
+                                        <td>
+                                            <span class="badge bg-primary">{{ exam.exam_code }}</span>
+                                        </td>
+                                        <td>
+                                            <div>
+                                                <strong>{{ exam.name_es }}</strong>
+                                                <br>
+                                                <small class="text-muted">{{ exam.name_en }}</small>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            {% if exam.category %}
+                                                <span class="badge bg-secondary">{{ exam.category }}</span>
+                                                {% if exam.subcategory %}
+                                                    <br><small class="text-muted">{{ exam.subcategory }}</small>
+                                                {% endif %}
+                                            {% else %}
+                                                <span class="text-muted">Sin categoría</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <span class="text-success font-weight-bold">
+                                                ${{ "%.2f"|format(exam.base_price) }}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            {% if exam.urgent_price %}
+                                                <span class="text-warning font-weight-bold">
+                                                    ${{ "%.2f"|format(exam.urgent_price) }}
+                                                </span>
+                                            {% else %}
+                                                <span class="text-muted">-</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <div>
+                                                <small class="text-muted">Estándar: {{ exam.delivery_time_hours }}h</small>
+                                                {% if exam.urgent_delivery_hours %}
+                                                    <br><small class="text-warning">Urgente: {{ exam.urgent_delivery_hours }}h</small>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            {% if exam.is_active %}
+                                                <span class="badge bg-success">Activo</span>
+                                            {% else %}
+                                                <span class="badge bg-danger">Inactivo</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <div class="btn-group" role="group">
+                                                <a href="{{ url_for('laboratory.show_exam', id=exam.id) }}" 
+                                                   class="btn btn-sm btn-outline-primary" title="Ver">
+                                                    <i class="fas fa-eye"></i>
+                                                </a>
+                                                <a href="{{ url_for('laboratory.edit_exam', id=exam.id) }}" 
+                                                   class="btn btn-sm btn-outline-warning" title="Editar">
+                                                    <i class="fas fa-edit"></i>
+                                                </a>
+                                                <button type="button" class="btn btn-sm btn-outline-info" 
+                                                        onclick="showProviderPrices({{ exam.id }})" title="Ver precios">
+                                                    <i class="fas fa-dollar-sign"></i>
+                                                </button>
+                                                <a href="{{ url_for('laboratory.exam_provider_prices', exam_id=exam.id) }}" 
+                                                   class="btn btn-sm btn-outline-success" title="Asignar tarifas por proveedor">
+                                                    <i class="fas fa-cogs"></i>
+                                                </a>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        
+                        <!-- Paginación -->
+                        {% if pagination and pagination.pages > 1 %}
+                        <div class="d-flex justify-content-between align-items-center mt-4">
+                            <div class="text-muted">
+                                Mostrando {{ ((current_page - 1) * per_page) + 1 }} a 
+                                {{ current_page * per_page if current_page * per_page < pagination.total else pagination.total }} 
+                                de {{ pagination.total }} exámenes
+                            </div>
+                            <nav aria-label="Paginación de exámenes">
+                                <ul class="pagination pagination-sm mb-0">
+                                    <!-- Botón Anterior -->
+                                    {% if pagination.has_prev %}
+                                        <li class="page-item">
+                                            <a class="page-link" href="{{ url_for('laboratory.exams_index', page=pagination.prev_num, per_page=per_page, search=search, category=category) }}" aria-label="Anterior">
+                                                <span aria-hidden="true">«</span>
+                                            </a>
+                                        </li>
+                                    {% else %}
+                                        <li class="page-item disabled">
+                                            <span class="page-link" aria-label="Anterior">
+                                                <span aria-hidden="true">«</span>
+                                            </span>
+                                        </li>
+                                    {% endif %}
+                                    
+                                    <!-- Números de página -->
+                                    {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
+                                        {% if page_num %}
+                                            {% if page_num != pagination.page %}
+                                                <li class="page-item">
+                                                    <a class="page-link" href="{{ url_for('laboratory.exams_index', page=page_num, per_page=per_page, search=search, category=category) }}">
+                                                        {{ page_num }}
+                                                    </a>
+                                                </li>
+                                            {% else %}
+                                                <li class="page-item active">
+                                                    <span class="page-link">{{ page_num }}</span>
+                                                </li>
+                                            {% endif %}
+                                        {% else %}
+                                            <li class="page-item disabled">
+                                                <span class="page-link">...</span>
+                                            </li>
+                                        {% endif %}
+                                    {% endfor %}
+                                    
+                                    <!-- Botón Siguiente -->
+                                    {% if pagination.has_next %}
+                                        <li class="page-item">
+                                            <a class="page-link" href="{{ url_for('laboratory.exams_index', page=pagination.next_num, per_page=per_page, search=search, category=category) }}" aria-label="Siguiente">
+                                                <span aria-hidden="true">»</span>
+                                            </a>
+                                        </li>
+                                    {% else %}
+                                        <li class="page-item disabled">
+                                            <span class="page-link" aria-label="Siguiente">
+                                                <span aria-hidden="true">»</span>
+                                            </span>
+                                        </li>
+                                    {% endif %}
+                                </ul>
+                            </nav>
+                        </div>
+                        {% endif %}
+                    {% else %}
+                        <div class="text-center py-5">
+                            <i class="fas fa-microscope fa-3x text-muted mb-3"></i>
+                            <h5 class="text-muted">No hay exámenes registrados</h5>
+                            <p class="text-muted">Comienza creando tu primer examen de laboratorio</p>
+                            <a href="{{ url_for('laboratory.new_exam') }}" class="btn btn-primary">
+                                <i class="fas fa-plus"></i> Crear Primer Examen
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Precios de Proveedores -->
+<div class="modal fade" id="providerPricesModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-dollar-sign"></i> Precios de Proveedores
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="providerPricesContent">
+                <div class="text-center">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Cargando...</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+$(document).ready(function() {
+    // Filtros en tiempo real
+    const form = document.querySelector('form[method="GET"]');
+    const searchInput = document.querySelector('input[name="search"]');
+    const categorySelect = document.querySelector('select[name="category"]');
+    const perPageSelect = document.querySelector('select[name="per_page"]');
+    const clearButton = document.getElementById('clearButton');
+    
+    // Función para enviar el formulario automáticamente
+    function submitForm() {
+        form.submit();
+    }
+    
+    // Función para limpiar todos los filtros
+    function clearFilters() {
+        if (searchInput) searchInput.value = '';
+        if (categorySelect) categorySelect.value = '';
+        if (perPageSelect) perPageSelect.value = '20';
+        
+        // Redirigir a la página sin filtros
+        const url = new URL(window.location);
+        url.search = '?per_page=20'; // Mantener solo el per_page por defecto
+        window.location.href = url.toString();
+    }
+    
+    // Event listener para el campo de búsqueda con debounce
+    let searchTimeout;
+    if (searchInput) {
+        searchInput.addEventListener('input', function() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(submitForm, 500); // Esperar 500ms después del último cambio
+        });
+    }
+    
+    // Event listeners para los selects (inmediato)
+    if (categorySelect) {
+        categorySelect.addEventListener('change', submitForm);
+    }
+    
+    if (perPageSelect) {
+        perPageSelect.addEventListener('change', submitForm);
+    }
+    
+    // Event listener para el botón limpiar
+    if (clearButton) {
+        clearButton.addEventListener('click', clearFilters);
+    }
+    
+    // Inicializar tooltips
+    $('[title]').tooltip();
+});
+
+
+function showProviderPrices(examId) {
+    $('#providerPricesModal').modal('show');
+    $('#providerPricesContent').html(`
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Cargando...</span>
+            </div>
+        </div>
+    `);
+    
+    $.get(`/laboratory/api/exams/${examId}/providers`, function(data) {
+        if (data.success) {
+            let html = `
+                <h6 class="mb-3">${data.exam.name_es}</h6>
+            `;
+            
+            if (data.providers.length > 0) {
+                html += `
+                    <div class="table-responsive">
+                        <table class="table table-sm">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Proveedor</th>
+                                    <th>Precio Normal</th>
+                                    <th>Precio Urgente</th>
+                                    <th>Tiempo Entrega</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                `;
+                
+                data.providers.forEach(function(provider) {
+                    html += `
+                        <tr>
+                            <td>${provider.name_es}</td>
+                            <td>$${provider.cost_price}</td>
+                            <td>${provider.urgent_cost_price ? '$' + provider.urgent_cost_price : '-'}</td>
+                            <td>${provider.delivery_time_hours}h</td>
+                        </tr>
+                    `;
+                });
+                
+                html += `
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            } else {
+                html += `
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle"></i>
+                        No hay precios de proveedores configurados para este examen.
+                    </div>
+                `;
+            }
+            
+            $('#providerPricesContent').html(html);
+        } else {
+            $('#providerPricesContent').html(`
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    Error al cargar los precios de proveedores: ${data.message}
+                </div>
+            `);
+        }
+    }).fail(function() {
+        $('#providerPricesContent').html(`
+            <div class="alert alert-danger">
+                <i class="fas fa-exclamation-triangle"></i>
+                Error al cargar los precios de proveedores.
+            </div>
+        `);
+    });
+}
+
+// Funciones de exportación
+function exportToExcel() {
+    // Mostrar loading
+    const exportBtn = document.querySelector('button[onclick="exportToExcel()"]');
+    const originalText = exportBtn.innerHTML;
+    exportBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Exportando...';
+    exportBtn.disabled = true;
+    
+    // Hacer petición al servidor
+    fetch('/laboratory/exams/export/excel', {
+        method: 'GET',
+        headers: {
+            'Accept': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        }
+    })
+    .then(response => {
+
+        // Si hay error, intentar obtener el mensaje de error del servidor
+        if (!response.ok) {
+            return response.text().then(text => {
+                try {
+                    const errorData = JSON.parse(text);
+                    throw new Error(errorData.message || `Error ${response.status}: ${response.statusText}`);
+                } catch (e) {
+                    if (e.message) throw e;
+                    throw new Error(`Error ${response.status}: ${response.statusText}`);
+                }
+            });
+        }
+        
+        // Verificar que el content-type sea correcto
+        const contentType = response.headers.get('content-type');
+        if (!contentType || !contentType.includes('spreadsheetml')) {
+            throw new Error(`Content-Type incorrecto: ${contentType}. Se esperaba un archivo Excel.`);
+        }
+        
+        return response.blob();
+    })
+    .then(blob => {
+
+        // Verificar que el blob no esté vacío
+        if (blob.size === 0) {
+            throw new Error('El archivo Excel está vacío');
+        }
+        
+        // Crear URL para descargar el archivo
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = `examenes_laboratorio_${new Date().toISOString().split('T')[0]}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        
+        // Limpiar después de un delay
+        setTimeout(() => {
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        }, 100);
+        
+        // Mostrar mensaje de éxito
+        showAlert('success', 'Archivo Excel exportado exitosamente');
+    })
+    .catch(error => {
+        showAlert('danger', 'Error al exportar exámenes Excel: ' + error.message);
+    })
+    .finally(() => {
+        // Restaurar botón
+        exportBtn.innerHTML = originalText;
+        exportBtn.disabled = false;
+    });
+}
+
+function exportToCSV() {
+    // Mostrar loading
+    const exportBtn = document.querySelector('button[onclick="exportToCSV()"]');
+    const originalText = exportBtn.innerHTML;
+    exportBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Exportando...';
+    exportBtn.disabled = true;
+    
+    // Hacer petición al servidor
+    fetch('/laboratory/exams/export/csv', {
+        method: 'GET',
+        headers: {
+            'Accept': 'text/csv',
+        }
+    })
+    .then(response => {
+
+        // Si hay error, intentar obtener el mensaje de error del servidor
+        if (!response.ok) {
+            return response.text().then(text => {
+                try {
+                    const errorData = JSON.parse(text);
+                    throw new Error(errorData.message || `Error ${response.status}: ${response.statusText}`);
+                } catch (e) {
+                    if (e.message) throw e;
+                    throw new Error(`Error ${response.status}: ${response.statusText}`);
+                }
+            });
+        }
+        
+        // Verificar que el content-type sea correcto
+        const contentType = response.headers.get('content-type');
+        if (!contentType || !contentType.includes('text/csv')) {
+            throw new Error(`Content-Type incorrecto: ${contentType}. Se esperaba un archivo CSV.`);
+        }
+        
+        return response.blob();
+    })
+    .then(blob => {
+
+        // Verificar que el blob no esté vacío
+        if (blob.size === 0) {
+            throw new Error('El archivo CSV está vacío');
+        }
+        
+        // Crear URL para descargar el archivo
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = `examenes_laboratorio_${new Date().toISOString().split('T')[0]}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        
+        // Limpiar después de un delay
+        setTimeout(() => {
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        }, 100);
+        
+        // Mostrar mensaje de éxito
+        showAlert('success', 'Archivo CSV exportado exitosamente');
+    })
+    .catch(error => {
+        showAlert('danger', 'Error al exportar exámenes CSV: ' + error.message);
+    })
+    .finally(() => {
+        // Restaurar botón
+        exportBtn.innerHTML = originalText;
+        exportBtn.disabled = false;
+    });
+}
+
+// Función para mostrar alertas
+function showAlert(type, message) {
+    // Buscar el contenedor de alertas o crear uno
+    let alertContainer = document.querySelector('.alert-container');
+    if (!alertContainer) {
+        alertContainer = document.createElement('div');
+        alertContainer.className = 'alert-container';
+        alertContainer.style.position = 'fixed';
+        alertContainer.style.top = '20px';
+        alertContainer.style.right = '20px';
+        alertContainer.style.zIndex = '9999';
+        document.body.appendChild(alertContainer);
+    }
+    
+    const alertId = 'alert-' + Date.now();
+    const alertHtml = `
+        <div class="alert alert-${type} alert-dismissible fade show" role="alert" id="${alertId}">
+            <i class="fas fa-${type === 'success' ? 'check-circle' : 'exclamation-triangle'} me-2"></i>
+            ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    `;
+    
+    alertContainer.insertAdjacentHTML('beforeend', alertHtml);
+    
+    // Auto-remover después de 5 segundos
+    setTimeout(() => {
+        const alert = document.getElementById(alertId);
+        if (alert) {
+            alert.remove();
+        }
+    }, 5000);
+}
+</script>
+{% endblock %}
+
+

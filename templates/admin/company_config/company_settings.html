@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+
+{% block title %}Configuración de Empresa{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2><i class="fas fa-building me-2"></i>Configuración de Empresa</h2>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item"><a href="{{ url_for('main.dashboard') }}">Inicio</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('admin.admin_dashboard') }}">Administración</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('company_config.index') }}">Configuración de Empresa</a></li>
+                        <li class="breadcrumb-item active">Datos de la Empresa</li>
+                    </ol>
+                </nav>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-edit me-2"></i>
+                        {% if company %}Editar{% else %}Configurar{% endif %} Datos de la Empresa
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST">
+                        <div class="row">
+                            <!-- Información Básica -->
+                            <div class="col-12">
+                                <h6 class="text-primary mb-3">
+                                    <i class="fas fa-info-circle me-1"></i>Información Básica
+                                </h6>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="business_name" class="form-label">Razón Social <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="business_name" name="business_name" 
+                                       value="{{ company.business_name if company else '' }}" required>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="ruc" class="form-label">RUC <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="ruc" name="ruc" 
+                                       value="{{ company.ruc if company else '' }}" required>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="website" class="form-label">Sitio Web</label>
+                                <input type="url" class="form-control" id="website" name="website" 
+                                       value="{{ company.website if company else '' }}">
+                            </div>
+                            
+                            <!-- Información de Contacto -->
+                            <div class="col-12 mt-4">
+                                <h6 class="text-primary mb-3">
+                                    <i class="fas fa-phone me-1"></i>Información de Contacto
+                                </h6>
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="address" class="form-label">Dirección <span class="text-danger">*</span></label>
+                                <textarea class="form-control" id="address" name="address" rows="3" required>{{ company.address if company else '' }}</textarea>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="phone" class="form-label">Teléfono <span class="text-danger">*</span></label>
+                                <input type="tel" class="form-control" id="phone" name="phone" 
+                                       value="{{ company.phone if company else '' }}" required>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="email" class="form-label">Email <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="email" name="email" 
+                                       value="{{ company.email if company else '' }}" required
+                                       placeholder="correo@ejemplo.com o www.sitio.com"
+                                       title="Ingrese un email válido (ejemplo@correo.com) o una URL (www.sitio.com)">
+                            </div>
+                            
+                            <!-- Representante Legal -->
+                            <div class="col-12 mt-4">
+                                <h6 class="text-primary mb-3">
+                                    <i class="fas fa-user-tie me-1"></i>Representante Legal
+                                </h6>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="legal_representative" class="form-label">Nombre Completo <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="legal_representative" name="legal_representative" 
+                                       value="{{ company.legal_representative if company else '' }}" required>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="legal_representative_dni" class="form-label">DNI</label>
+                                <input type="text" class="form-control" id="legal_representative_dni" name="legal_representative_dni" 
+                                       value="{{ company.legal_representative_dni if company else '' }}">
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="legal_representative_position" class="form-label">Cargo</label>
+                                <input type="text" class="form-control" id="legal_representative_position" name="legal_representative_position" 
+                                       value="{{ company.legal_representative_position if company else '' }}">
+                            </div>
+                            
+                            <!-- Configuración de Reportes -->
+                            <div class="col-12 mt-4">
+                                <h6 class="text-primary mb-3">
+                                    <i class="fas fa-file-pdf me-1"></i>Configuración de Reportes
+                                </h6>
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="report_footer_text" class="form-label">Texto del Pie de Página para Reportes</label>
+                                <textarea class="form-control" id="report_footer_text" name="report_footer_text" rows="3" 
+                                          placeholder="Ej: Este documento es válido por 30 días desde su emisión">{{ company.report_footer_text if company else '' }}</textarea>
+                            </div>
+                        </div>
+                        
+                        <div class="d-flex justify-content-between mt-4">
+                            <a href="{{ url_for('company_config.index') }}" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left me-1"></i>Volver
+                            </a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save me-1"></i>
+                                {% if company %}Actualizar{% else %}Guardar{% endif %} Configuración
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Información Adicional -->
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header bg-info text-white">
+                    <h6 class="card-title mb-0">
+                        <i class="fas fa-info-circle me-1"></i>Información
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <p class="small text-muted">
+                        <strong>Razón Social:</strong> Nombre legal de la empresa registrado en SUNAT.
+                    </p>
+                    <p class="small text-muted">
+                        <strong>RUC:</strong> Registro Único de Contribuyentes de la empresa.
+                    </p>
+                    <p class="small text-muted">
+                        <strong>Email:</strong> Email principal de contacto o sitio web (ej: info@empresa.com o www.empresa.com).
+                    </p>
+                    <p class="small text-muted">
+                        <strong>Representante Legal:</strong> Persona autorizada para representar a la empresa legalmente.
+                    </p>
+                    <hr>
+                    <p class="small text-muted">
+                        <i class="fas fa-lightbulb me-1"></i>
+                        <strong>Tip:</strong> Esta información se utilizará automáticamente en todos los reportes PDF generados por el sistema.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const emailInput = document.getElementById('email');
+    
+    emailInput.addEventListener('input', function() {
+        const value = this.value.trim();
+        
+        // Validación más simple: solo verificar que no esté vacío
+        if (value.length === 0) {
+            this.setCustomValidity('Este campo es requerido');
+        } else {
+            this.setCustomValidity('');
+        }
+    });
+    
+    // Validación inicial
+    if (emailInput.value.trim().length === 0) {
+        emailInput.setCustomValidity('Este campo es requerido');
+    }
+});
+</script>
+{% endblock %}

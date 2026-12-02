@@ -1,0 +1,834 @@
+{% extends "base.html" %}
+
+{% block title %}Egreso por Lotes - Inventario{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/inventory_realtime.js') }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">
+            <i class="fas fa-boxes text-primary"></i>
+            Egreso por Lotes
+        </h1>
+        <div class="d-flex flex-wrap gap-2 justify-content-end">
+            <button type="button" class="btn btn-warning btn-sm" onclick="MergeLotesModal.open(null)" title="Unir filas duplicadas del mismo lote en bodega">
+                <i class="fas fa-object-group"></i> Unificar lotes
+            </button>
+            <a href="{{ url_for('inventory_movements.index') }}" class="btn btn-secondary btn-sm">
+                <i class="fas fa-arrow-left"></i> Volver a Movimientos
+            </a>
+        </div>
+    </div>
+
+    <form id="batchEgressForm">
+        <div class="row">
+            <!-- Información General -->
+            <div class="col-lg-4">
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-white">
+                            <i class="fas fa-info-circle"></i> Información del Egreso
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <!-- Fecha del Egreso -->
+                        <div class="mb-3">
+                            <label for="movement_date" class="form-label">
+                                Fecha del Egreso <span class="text-danger">*</span>
+                            </label>
+                            <input type="date" name="movement_date" id="movement_date" class="form-control" 
+                                   value="{{ current_date }}" required>
+                        </div>
+
+                        <!-- Motivo -->
+                        <div class="mb-3">
+                            <label for="notes" class="form-label">Motivo del Egreso</label>
+                            <textarea name="notes" id="notes" class="form-control" rows="3" 
+                                      placeholder="Descripción del egreso..."></textarea>
+                        </div>
+
+                        <!-- Número de Referencia -->
+                        <div class="mb-3">
+                            <label for="invoice_number" class="form-label">Número de Referencia</label>
+                            <input type="text" name="invoice_number" id="invoice_number" class="form-control" 
+                                   placeholder="Número de orden, prescripción, factura paciente, etc...">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Resumen -->
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-white">
+                            <i class="fas fa-calculator"></i> Resumen del Egreso
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-12">
+                                <p><strong>Total de Items:</strong> <span id="totalItems">0</span></p>
+                                <p><strong>Total de Cantidades:</strong> <span id="totalQuantities">0</span></p>
+                                <p><strong>Items Únicos:</strong> <span id="uniqueItems">0</span></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Items del Egreso -->
+            <div class="col-lg-8">
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-white">
+                            <i class="fas fa-boxes"></i> Items del Egreso
+                        </h6>
+                        <button type="button" class="btn btn-primary btn-sm" id="addItemBtn">
+                            <i class="fas fa-plus"></i> Agregar Item
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="itemsContainer">
+                            <!-- Los items se agregarán dinámicamente aquí -->
+                        </div>
+                        
+                        <div class="text-center mt-3" id="noItemsMessage">
+                            <i class="fas fa-boxes fa-2x text-gray-300 mb-2"></i>
+                            <p class="text-muted">No hay items agregados</p>
+                            <p class="text-muted">Haz clic en "Agregar Item" para comenzar</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botones de Acción -->
+                <div class="card shadow">
+                    <div class="card-body text-center">
+                        <button type="button" class="btn btn-secondary me-2" onclick="resetForm()">
+                            <i class="fas fa-undo"></i> Limpiar Formulario
+                        </button>
+                        <button type="submit" class="btn btn-success" id="submitBtn" disabled>
+                            <i class="fas fa-save"></i> Procesar Egreso
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+{% include 'inventory/partials/merge_lotes_modal.html' %}
+
+<!-- Modal para seleccionar item -->
+<div class="modal fade" id="itemModal" tabindex="-1" aria-labelledby="itemModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="itemModalLabel">Seleccionar Item</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="itemSearch" class="form-label">Buscar Item</label>
+                    <input type="text" id="itemSearch" class="form-control" 
+                           placeholder="Buscar por nombre o código...">
+                </div>
+                <div id="itemsList" class="list-group" style="max-height: 400px; overflow-y: auto;">
+                    <!-- Los items se cargarán aquí -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Prevenir recarga accidental de la página
+let formChanged = false;
+let formSubmitting = false;
+
+// Prevenir recarga accidental
+window.addEventListener('beforeunload', function(e) {
+    // Solo mostrar advertencia si el formulario ha sido modificado y no se está enviando
+    if (formChanged && !formSubmitting) {
+        // Mensaje estándar (los navegadores modernos muestran su propio mensaje)
+        e.preventDefault();
+        e.returnValue = '¿Estás seguro de que quieres salir? Los datos ingresados se perderán.';
+        return e.returnValue;
+    }
+});
+
+let itemCounter = 0;
+let selectedItems = new Set();
+
+function addItem() {
+    const modal = new bootstrap.Modal(document.getElementById('itemModal'));
+    modal.show();
+    loadItems();
+    formChanged = true; // Marcar que el formulario ha cambiado
+}
+
+function loadItems() {
+    const searchTerm = document.getElementById('itemSearch').value;
+    const itemsList = document.getElementById('itemsList');
+    
+    // Usar fetchNoCache global para evitar caché y obtener stock actualizado
+    const fetchFn = window.fetchNoCache || fetch;
+    const url = `/inventory/movements/api/items/search?q=${encodeURIComponent(searchTerm)}`;
+    
+    fetchFn(url, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        }
+    })
+        .then(response => response.json())
+        .then(items => {
+            itemsList.innerHTML = '';
+            
+            if (items.length === 0) {
+                itemsList.innerHTML = '<div class="text-center text-muted py-3">No se encontraron items</div>';
+                return;
+            }
+            
+            items.forEach(item => {
+                const itemElement = document.createElement('div');
+                itemElement.className = 'list-group-item list-group-item-action';
+                itemElement.innerHTML = `
+                    <div class="d-flex w-100 justify-content-between">
+                        <h6 class="mb-1">${item.name}</h6>
+                        <small>Stock: ${item.current_stock} ${item.unit_measure}</small>
+                    </div>
+                    <p class="mb-1">
+                        <span class="badge bg-secondary">${item.item_code}</span>
+                    </p>
+                `;
+                itemElement.onclick = () => selectItem(item);
+                itemsList.appendChild(itemElement);
+            });
+        })
+        .catch(error => {
+            itemsList.innerHTML = '<div class="text-center text-danger py-3">Error al cargar items</div>';
+        });
+}
+
+function selectItem(item) {
+    if (selectedItems.has(item.id)) {
+        alert('Este item ya ha sido agregado al egreso');
+        return;
+    }
+    
+    selectedItems.add(item.id);
+    
+    const itemHtml = `
+        <div class="card mb-3" id="item-${itemCounter}">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 text-white">
+                    <i class="fas fa-box"></i> ${item.name}
+                    <small class="text-white-50">(${item.item_code})</small>
+                </h6>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeItem(${itemCounter})">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="card-body">
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Cantidad Total a Egresar <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control item-total-quantity" 
+                               name="items[${itemCounter}][total_quantity]" 
+                               id="total-quantity-${itemCounter}"
+                               value="0" 
+                               min="0" 
+                               max="${item.current_stock}" 
+                               required
+                               readonly
+                               style="background-color: #f8f9fa; cursor: not-allowed;">
+                        <div class="form-text">Calculado automáticamente según los lotes seleccionados. Stock disponible: ${item.current_stock} ${item.unit_measure}</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Stock Actual</label>
+                        <input type="text" class="form-control" value="${item.current_stock} ${item.unit_measure}" readonly>
+                    </div>
+                </div>
+                
+                <div class="mb-3">
+                    <label class="form-label">Distribución por Lotes</label>
+                    <div id="batches-${itemCounter}" class="batches-container">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando lotes disponibles...
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="alert alert-info" id="summary-${itemCounter}" style="display: none;">
+                    <strong>Resumen:</strong> <span id="summary-text-${itemCounter}"></span>
+                </div>
+                
+                <input type="hidden" name="items[${itemCounter}][item_id]" value="${item.id}">
+            </div>
+        </div>
+    `;
+    
+    // Guardar el contador actual antes de incrementarlo
+    const currentCounter = itemCounter;
+    
+    document.getElementById('itemsContainer').insertAdjacentHTML('beforeend', itemHtml);
+    document.getElementById('noItemsMessage').style.display = 'none';
+    
+    // Incrementar el contador después de insertar el HTML
+    itemCounter++;
+    updateSummary();
+    
+    // Esperar un momento para asegurar que el DOM esté listo y verificar que el contenedor existe
+    setTimeout(() => {
+        const batchesContainer = document.getElementById(`batches-${currentCounter}`);
+        if (batchesContainer) {
+            // Cargar lotes del item con datos FRESCOS (sin caché)
+            // Forzar recarga inmediata sin usar el módulo para evitar caché
+            loadItemBatchesFresh(item.id, currentCounter);
+        } else {
+            console.error(`Contenedor batches-${currentCounter} no encontrado después de insertar HTML`);
+            // Intentar nuevamente después de un poco más de tiempo
+            setTimeout(() => {
+                const retryContainer = document.getElementById(`batches-${currentCounter}`);
+                if (retryContainer) {
+                    loadItemBatchesFresh(item.id, currentCounter);
+                } else {
+                    console.error(`Contenedor batches-${currentCounter} aún no encontrado en segundo intento`);
+                }
+            }, 200);
+        }
+    }, 150);
+    
+    // Cerrar modal
+    const modal = bootstrap.Modal.getInstance(document.getElementById('itemModal'));
+    modal.hide();
+}
+
+// Función para cargar lotes con datos FRESCOS (sin caché) - usada cuando se selecciona un item
+function loadItemBatchesFresh(itemId, counter) {
+    console.log(`🆕 Cargando lotes FRESCOS para item ${itemId}, counter ${counter}`);
+    
+    const batchesContainer = document.getElementById(`batches-${counter}`);
+    if (!batchesContainer) {
+        console.error(`No se encontró el contenedor batches-${counter}`);
+        return;
+    }
+    
+    // Mostrar loading
+    batchesContainer.innerHTML = '<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin"></i> Cargando lotes disponibles...</div>';
+    
+    // Usar fetch sin caché con timestamp para forzar datos frescos
+    const url = `/inventory/movements/api/items/${itemId}/batches?_t=${Date.now()}&_fresh=true`;
+    const fetchFn = (window.realtimeUpdates && window.realtimeUpdates.fetchNoCache) || fetch;
+    
+    fetchFn(url, {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        }
+    })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (!data || !data.batches) {
+                throw new Error('Respuesta inválida del servidor');
+            }
+            
+            console.log(`✅ Lotes FRESCOS recibidos para item ${itemId}:`, data.batches.length, 'lotes');
+            
+            // Actualizar stock mostrado
+            if (data.item && data.item.current_stock !== undefined) {
+                const stockInput = document.querySelector(`#item-${counter} .item-total-quantity`);
+                const stockDisplay = document.querySelector(`#item-${counter} .col-md-6:last-child input[readonly]`);
+                const stockText = document.querySelector(`#item-${counter} .form-text`);
+                
+                if (stockInput) {
+                    stockInput.setAttribute('max', data.item.current_stock);
+                }
+                if (stockDisplay) {
+                    stockDisplay.value = `${data.item.current_stock} ${data.item.unit_measure}`;
+                }
+                if (stockText) {
+                    stockText.textContent = `Calculado automáticamente según los lotes seleccionados. Stock disponible: ${data.item.current_stock} ${data.item.unit_measure}`;
+                }
+            }
+            
+            // Renderizar lotes usando la función del módulo si está disponible
+            if (window.inventoryRealtime && window.inventoryRealtime.renderBatchesTable) {
+                window.inventoryRealtime.renderBatchesTable(batchesContainer, data.batches, data.item, counter, {});
+            } else {
+                // Fallback: renderizar manualmente
+                renderBatchesTableFallback(batchesContainer, data.batches, data.item, counter);
+            }
+        })
+        .catch(error => {
+            console.error('Error al cargar lotes:', error);
+            batchesContainer.innerHTML = `<div class="text-center text-danger py-3">
+                <i class="fas fa-exclamation-triangle"></i> Error al cargar lotes: ${error.message}
+            </div>`;
+        });
+}
+
+// Función fallback para renderizar tabla de lotes
+function renderBatchesTableFallback(container, batches, item, counter) {
+    if (batches.length === 0) {
+        container.innerHTML = '<div class="text-center text-muted py-3">No hay lotes disponibles para este item</div>';
+        return;
+    }
+    
+    let batchesHtml = '<div class="table-responsive"><table class="table table-sm table-bordered">';
+    batchesHtml += '<thead class="table-light"><tr><th>Lote</th><th>Fabricante</th><th>Vencimiento</th><th>Disponible</th><th>Cantidad a Egresar</th></tr></thead><tbody>';
+    
+        batches.forEach(batch => {
+        const batchNumber = batch.batch_number || 'SIN_LOTE';
+        const displayBatchNumber = batch.batch_number ? batch.batch_number : '<span class="text-muted fst-italic">Sin lote</span>';
+        const manufacturer = batch.manufacturer || '';
+        let expiryText = batch.expiry_date ? new Date(batch.expiry_date).toLocaleDateString('es-ES') : 'N/A';
+        let rowClass = '';
+        
+        if (batch.is_expired) {
+            rowClass = 'table-danger';
+            expiryText += ' <span class="badge bg-danger">Vencido</span>';
+        } else if (batch.days_to_expiry && batch.days_to_expiry <= 30) {
+            rowClass = 'table-warning';
+            expiryText += ` <span class="badge bg-warning">${batch.days_to_expiry} días</span>`;
+        }
+        
+        batchesHtml += `
+            <tr class="${rowClass}">
+                <td><strong>${displayBatchNumber}</strong></td>
+                <td>${batch.manufacturer || 'N/A'}</td>
+                <td>${expiryText}</td>
+                <td>${batch.available_quantity} ${item.unit_measure}</td>
+                <td>
+                    <input type="number" 
+                           class="form-control form-control-sm batch-quantity" 
+                           data-batch="${batchNumber}"
+                           data-manufacturer="${manufacturer}"
+                           data-available="${batch.available_quantity}"
+                           value="0"
+                           min="0" 
+                           max="${batch.available_quantity}"
+                           onchange="validateAndUpdateBatchQuantity(this, ${counter})"
+                           oninput="validateBatchQuantityInput(this)"
+                           style="width: 100px;">
+                </td>
+            </tr>
+        `;
+    });
+    
+    batchesHtml += '</tbody></table></div>';
+    container.innerHTML = batchesHtml;
+}
+
+function loadItemBatches(itemId, counter, preserveQuantities = false) {
+    // Usar la función del módulo de tiempo real si está disponible (para actualizaciones periódicas)
+    if (window.inventoryRealtime && window.inventoryRealtime.refreshItemBatches) {
+        window.inventoryRealtime.refreshItemBatches(itemId, counter, preserveQuantities);
+        return;
+    }
+    
+    // Fallback: usar función fresh
+    loadItemBatchesFresh(itemId, counter);
+}
+
+function updateItemSummary(counter) {
+    const totalQuantityInput = document.querySelector(`#item-${counter} .item-total-quantity`);
+    const batchInputs = document.querySelectorAll(`#item-${counter} .batch-quantity`);
+    const summaryDiv = document.getElementById(`summary-${counter}`);
+    const summaryText = document.getElementById(`summary-text-${counter}`);
+    const stockAvailable = parseInt(totalQuantityInput.getAttribute('max')) || 0;
+    
+    // Calcular total de lotes (ahora es la fuente de verdad)
+    let batchTotal = 0;
+    let batchDetails = [];
+    let hasErrors = false;
+    
+    batchInputs.forEach(input => {
+        const quantity = parseInt(input.value) || 0;
+        const batch = input.dataset.batch;
+        const available = parseInt(input.dataset.available);
+        
+        if (quantity > 0) {
+            batchTotal += quantity;
+            batchDetails.push(`${quantity} del lote ${batch}`);
+            
+            // Validar que no exceda el lote disponible
+            if (quantity > available) {
+                hasErrors = true;
+                input.classList.add('is-invalid');
+            } else {
+                input.classList.remove('is-invalid');
+            }
+        } else {
+            input.classList.remove('is-invalid');
+        }
+    });
+    
+    // Actualizar el campo de cantidad total con la suma de lotes
+    totalQuantityInput.value = batchTotal;
+    
+    // Validar que no exceda el stock total
+    if (batchTotal > stockAvailable) {
+        totalQuantityInput.classList.add('is-invalid');
+        hasErrors = true;
+    } else {
+        totalQuantityInput.classList.remove('is-invalid');
+    }
+    
+    // Mostrar resumen
+    if (batchTotal > 0) {
+        summaryDiv.style.display = 'block';
+        
+        let summaryContent = `Total a egresar: ${batchTotal}`;
+        if (batchDetails.length > 0) {
+            summaryContent += ` | ${batchDetails.join(', ')}`;
+        }
+        
+        // Agregar alertas de validación
+        if (hasErrors) {
+            summaryContent += ` <span class="text-danger">⚠️ Excede el stock disponible</span>`;
+        } else if (batchTotal > 0) {
+            summaryContent += ` <span class="text-success">✅ Cantidades correctas</span>`;
+        }
+        
+        summaryText.innerHTML = summaryContent;
+    } else {
+        summaryDiv.style.display = 'none';
+    }
+    
+    updateSummary();
+}
+
+// Función para validar el input mientras se escribe
+function validateBatchQuantityInput(input) {
+    const maxValue = parseInt(input.getAttribute('max')) || 0;
+    const currentValue = parseInt(input.value) || 0;
+    
+    if (currentValue > maxValue) {
+        input.value = maxValue;
+    }
+    
+    if (currentValue < 0) {
+        input.value = 0;
+    }
+}
+
+// Función para validar y actualizar la cantidad total cuando se cambien las cantidades por lote
+function validateAndUpdateBatchQuantity(input, counter) {
+    const maxValue = parseInt(input.getAttribute('max')) || 0;
+    const currentValue = parseInt(input.value) || 0;
+    
+    // Ajustar el valor si excede el máximo
+    if (currentValue > maxValue) {
+        input.value = maxValue;
+        input.classList.add('is-invalid');
+        setTimeout(() => {
+            input.classList.remove('is-invalid');
+        }, 2000);
+    } else if (currentValue < 0) {
+        input.value = 0;
+    } else {
+        input.classList.remove('is-invalid');
+    }
+    
+    // Actualizar la cantidad total
+    updateTotalQuantityFromBatches(counter);
+}
+
+// Función para actualizar automáticamente la cantidad total cuando se cambien las cantidades por lote
+function updateTotalQuantityFromBatches(counter) {
+    const totalQuantityInput = document.querySelector(`#item-${counter} .item-total-quantity`);
+    const batchInputs = document.querySelectorAll(`#item-${counter} .batch-quantity`);
+    
+    if (!totalQuantityInput) {
+        console.error(`No se encontró el input de cantidad total para el item ${counter}`);
+        return;
+    }
+    
+    let batchTotal = 0;
+    batchInputs.forEach(input => {
+        const quantity = parseInt(input.value) || 0;
+        const available = parseInt(input.dataset.available) || 0;
+        
+        // Validar que no exceda el disponible
+        if (quantity > available) {
+            input.classList.add('is-invalid');
+        } else {
+            input.classList.remove('is-invalid');
+        }
+        
+        batchTotal += quantity;
+    });
+    
+    // Actualizar la cantidad total con la suma de lotes
+    totalQuantityInput.value = batchTotal;
+    
+    // Actualizar el resumen
+    updateItemSummary(counter);
+}
+
+function removeItem(counter) {
+    const itemElement = document.getElementById(`item-${counter}`);
+    const itemId = itemElement.querySelector('input[name*="[item_id]"]').value;
+    
+    selectedItems.delete(parseInt(itemId));
+    itemElement.remove();
+    
+    if (document.getElementById('itemsContainer').children.length === 0) {
+        document.getElementById('noItemsMessage').style.display = 'block';
+    }
+    
+    formChanged = true; // Marcar que el formulario ha cambiado
+    updateSummary();
+}
+
+function updateSummary() {
+    const items = document.querySelectorAll('.item-total-quantity');
+    
+    let totalItems = items.length;
+    let totalQuantities = 0;
+    let uniqueItems = new Set();
+    
+    items.forEach((quantityInput) => {
+        const quantity = parseInt(quantityInput.value) || 0;
+        totalQuantities += quantity;
+        
+        const itemId = quantityInput.closest('.card').querySelector('input[name*="[item_id]"]').value;
+        uniqueItems.add(itemId);
+    });
+    
+    document.getElementById('totalItems').textContent = totalItems;
+    document.getElementById('totalQuantities').textContent = totalQuantities;
+    document.getElementById('uniqueItems').textContent = uniqueItems.size;
+    
+    // Habilitar/deshabilitar botón de envío
+    const submitBtn = document.getElementById('submitBtn');
+    submitBtn.disabled = totalItems === 0;
+}
+
+function resetForm() {
+    if (confirm('¿Estás seguro de que deseas limpiar el formulario?')) {
+        document.getElementById('batchEgressForm').reset();
+        document.getElementById('itemsContainer').innerHTML = '';
+        document.getElementById('noItemsMessage').style.display = 'block';
+        document.getElementById('movement_date').value = '{{ current_date }}';
+        itemCounter = 0;
+        selectedItems.clear();
+        updateSummary();
+    }
+}
+
+// Búsqueda de items en tiempo real
+document.getElementById('itemSearch').addEventListener('input', function() {
+    clearTimeout(this.searchTimeout);
+    this.searchTimeout = setTimeout(() => {
+        loadItems();
+    }, 300);
+});
+
+// Sistema de actualización en tiempo real - Usa el módulo inventory_realtime.js
+// Las funciones están definidas en static/js/inventory_realtime.js
+
+// Funciones wrapper para compatibilidad con código existente
+function refreshItemBatches(itemId) {
+    if (window.inventoryRealtime && window.inventoryRealtime.refreshItemBatches) {
+        // Buscar todos los contadores que corresponden a este itemId
+        const itemCards = document.querySelectorAll('#itemsContainer .card');
+        itemCards.forEach(card => {
+            const cardItemId = card.querySelector('input[name*="[item_id]"]').value;
+            if (parseInt(cardItemId) === parseInt(itemId)) {
+                const cardId = card.id;
+                const counter = parseInt(cardId.replace('item-', ''));
+                if (!isNaN(counter)) {
+                    window.inventoryRealtime.refreshItemBatches(itemId, counter, true);
+                }
+            }
+        });
+    }
+}
+
+function refreshAllItemBatches(force) {
+    if (window.inventoryRealtime && window.inventoryRealtime.refreshAllItemBatches) {
+        window.inventoryRealtime.refreshAllItemBatches(force || false);
+    }
+}
+
+function handleInventoryChange(itemId) {
+    if (window.inventoryRealtime && window.inventoryRealtime.handleInventoryChange) {
+        window.inventoryRealtime.handleInventoryChange(itemId);
+    }
+}
+
+// Tras unificar lotes, refrescar tablas de lotes en el formulario de egreso
+window.onMergeLotesSuccess = function() {
+    refreshAllItemBatches(true);
+};
+
+// Inicializar detección de cambios en el formulario
+document.addEventListener('DOMContentLoaded', function() {
+    // Asignar evento al botón de agregar item
+    const addItemBtn = document.getElementById('addItemBtn');
+    if (addItemBtn) {
+        addItemBtn.addEventListener('click', function() {
+            addItem();
+        });
+    }
+    
+    // Detectar cambios en el formulario para prevenir recarga accidental
+    const form = document.getElementById('batchEgressForm');
+    if (form) {
+        // Detectar cambios en todos los campos del formulario
+        const inputs = form.querySelectorAll('input, select, textarea');
+        inputs.forEach(input => {
+            // Detectar cambios al escribir o modificar
+            input.addEventListener('input', function() {
+                formChanged = true;
+            });
+            
+            input.addEventListener('change', function() {
+                formChanged = true;
+            });
+        });
+        
+        // Envío del formulario
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            // Marcar que el formulario se está enviando
+            formSubmitting = true;
+            formChanged = false;
+            
+            const formData = new FormData(form);
+            const data = {
+                movement_date: formData.get('movement_date'),
+                notes: formData.get('notes'),
+                invoice_number: formData.get('invoice_number'),
+                items: []
+            };
+            
+            // Recopilar datos de items
+            const itemCards = document.querySelectorAll('#itemsContainer .card');
+            itemCards.forEach(card => {
+                const itemId = card.querySelector('input[name*="[item_id]"]').value;
+                const totalQuantity = card.querySelector('input[name*="[total_quantity]"]').value;
+                const batches = [];
+                
+                // Recopilar datos de lotes
+                const batchInputs = card.querySelectorAll('.batch-quantity');
+                batchInputs.forEach(input => {
+                    const quantity = parseInt(input.value) || 0;
+                    if (quantity > 0) {
+                        batches.push({
+                            batch_number: input.dataset.batch,
+                            manufacturer: input.dataset.manufacturer || null,
+                            quantity: quantity
+                        });
+                    }
+                });
+                
+                data.items.push({
+                    item_id: itemId,
+                    total_quantity: totalQuantity,
+                    batches: batches
+                });
+            });
+            
+            // Enviar datos
+            fetch('/inventory/movements/create-batch-egress', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(data)
+            })
+            .then(response => response.json())
+            .then(result => {
+                if (result.success) {
+                    console.log('✅ Egreso creado exitosamente, notificando cambios...');
+                    
+                    // Notificar a otras pestañas sobre el movimiento creado
+                    const itemIds = data.items.map(item => item.item_id);
+                    const uniqueItemIds = [...new Set(itemIds)]; // Eliminar duplicados
+                    
+                    console.log('📢 Notificando cambios para items:', uniqueItemIds);
+                    
+                    uniqueItemIds.forEach(itemId => {
+                        const notificationData = {
+                            item_id: parseInt(itemId),
+                            timestamp: Date.now(),
+                            movement_type: 'egreso'
+                        };
+                        
+                        // Notificar mediante localStorage (para otras pestañas)
+                        localStorage.setItem('inventory_movement_created', JSON.stringify(notificationData));
+                        
+                        // Notificar mediante evento (para la misma pestaña)
+                        window.dispatchEvent(new CustomEvent('inventoryMovementCreated', {
+                            detail: notificationData
+                        }));
+                        
+                        console.log(`📢 Notificación enviada para item ${itemId}`);
+                    });
+                    
+                    // Limpiar el evento después de más tiempo para que otras pestañas lo detecten
+                    setTimeout(() => {
+                        localStorage.removeItem('inventory_movement_created');
+                    }, 3000);
+                    
+                    // Pequeño delay antes de redirigir para asegurar que las notificaciones se procesen
+                    setTimeout(() => {
+                        alert('Egreso por lotes creado exitosamente: ' + result.message);
+                        window.location.href = '/inventory/movements/';
+                    }, 500);
+                } else {
+                    if (window.MergeLotesModal && MergeLotesModal.promptAfterError(result)) {
+                        /* usuario abrió unificar lotes */
+                    } else {
+                        alert('Error: ' + (result.message || 'desconocido'));
+                    }
+                }
+            })
+            .catch(error => {
+                alert('Error al crear el egreso por lotes');
+            });
+        });
+    }
+    
+    // Prevenir navegación cuando hay cambios en el formulario (botones Volver, etc.)
+    const cancelLinks = document.querySelectorAll('a[href*="movements"]');
+    cancelLinks.forEach(link => {
+        link.addEventListener('click', function(e) {
+            if (formChanged && !formSubmitting) {
+                const confirmLeave = confirm('¿Estás seguro de que quieres salir? Los datos ingresados se perderán.');
+                if (!confirmLeave) {
+                    e.preventDefault();
+                    return false;
+                } else {
+                    formSubmitting = true; // Permitir la navegación
+                }
+            }
+        });
+    });
+});
+
+// Limpiar intervalo cuando se sale de la página
+// El módulo inventory_realtime.js maneja su propio cleanup automáticamente
+</script>
+{% endblock %}

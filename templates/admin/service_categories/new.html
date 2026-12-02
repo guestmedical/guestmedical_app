@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+
+{% block title %}Nueva Categoría de Servicio - Administración{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-plus me-2"></i>
+                Nueva Categoría de Servicio
+            </h1>
+            <p class="text-muted">Crea una nueva categoría de servicio para hoteles</p>
+        </div>
+        <a href="{{ url_for('admin_service_categories.index') }}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left me-2"></i>
+            Volver
+        </a>
+    </div>
+
+    <!-- Alertas -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- Formulario -->
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-edit me-2"></i>
+                        Información de la Categoría
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="name" class="form-label">
+                                    <i class="fas fa-tag me-2"></i>
+                                    Nombre de la Categoría <span class="text-danger">*</span>
+                                </label>
+                                <input type="text" class="form-control" id="name" name="name" 
+                                       value="{{ request.form.get('name', '') }}" required>
+                                <div class="form-text">Ej: Categoría 1 (Hoteles Premium), Categoría 2 (Hoteles Estándar)</div>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="price_multiplier" class="form-label">
+                                    <i class="fas fa-dollar-sign me-2"></i>
+                                    Multiplicador de Precio
+                                </label>
+                                <input type="number" class="form-control" id="price_multiplier" name="price_multiplier" 
+                                       value="{{ request.form.get('price_multiplier', '1.0') }}" 
+                                       step="0.1" min="0.1" required>
+                                <div class="form-text">Factor por el que se multiplicará el precio base del servicio</div>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="description" class="form-label">
+                                <i class="fas fa-align-left me-2"></i>
+                                Descripción
+                            </label>
+                            <textarea class="form-control" id="description" name="description" rows="4" 
+                                      placeholder="Describe los servicios incluidos en esta categoría...">{{ request.form.get('description', '') }}</textarea>
+                            <div class="form-text">Descripción opcional de la categoría y sus características</div>
+                        </div>
+                        
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                            <a href="{{ url_for('admin_service_categories.index') }}" class="btn btn-secondary me-md-2">
+                                <i class="fas fa-times me-2"></i>
+                                Cancelar
+                            </a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save me-2"></i>
+                                Crear Categoría
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            
+            <!-- Información adicional -->
+            <div class="card shadow mt-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-info-circle me-2"></i>
+                        Información sobre Categorías de Servicios
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-lightbulb me-2"></i>¿Qué son las Categorías de Servicios?</h6>
+                            <p class="text-muted small">
+                                Las categorías de servicios permiten organizar los hoteles por nivel de servicio y precio. 
+                                Cada categoría puede tener un multiplicador de precio diferente.
+                            </p>
+                        </div>
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-example me-2"></i>Ejemplos de Categorías</h6>
+                            <ul class="text-muted small">
+                                <li><strong>Categoría 1:</strong> Hoteles Premium (5 estrellas)</li>
+                                <li><strong>Categoría 2:</strong> Hoteles Estándar (3-4 estrellas)</li>
+                                <li><strong>Categoría 3:</strong> Hoteles Económicos (1-2 estrellas)</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Scripts -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Auto-hide alerts after 5 seconds
+    setTimeout(function() {
+        const alerts = document.querySelectorAll('.alert');
+        alerts.forEach(function(alert) {
+            const bsAlert = new bootstrap.Alert(alert);
+            bsAlert.close();
+        });
+    }, 5000);
+    
+    // Form validation
+    const form = document.querySelector('form');
+    form.addEventListener('submit', function(e) {
+        const name = document.getElementById('name').value.trim();
+        if (!name) {
+            e.preventDefault();
+            alert('El nombre de la categoría es obligatorio');
+            document.getElementById('name').focus();
+        }
+    });
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

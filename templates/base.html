@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}GUEST MEDICAL ASSISTANCE{% endblock %}</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Custom CSS con paleta de colores GUESTMEDICAL -->
+    <style>
+        :root {
+            --gma-blue-dark: #1E3A8A;
+            --gma-blue-turquoise: #0EA5E9;
+            --gma-white: #FFFFFF;
+            --gma-gray-light: #F8FAFC;
+            --gma-black: #000000;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--gma-gray-light);
+            padding-top: 0 !important;
+            margin-top: 0 !important;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        html {
+            height: 100%;
+            overflow-x: hidden;
+        }
+        
+        /* Asegurar que el navbar esté siempre en la parte superior */
+        .navbar {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            z-index: 1030 !important;
+            width: 100% !important;
+        }
+        
+        .navbar-brand {
+            color: var(--gma-blue-dark) !important;
+            font-weight: bold;
+            font-size: 1.5rem;
+        }
+        
+        .navbar-brand img {
+            transition: transform 0.3s ease;
+        }
+        
+        .navbar-brand:hover img {
+            transform: scale(1.05);
+        }
+        
+        .navbar {
+            background-color: var(--gma-white) !important;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            z-index: 1030 !important;
+            position: fixed !important;
+            top: 0 !important;
+            right: 0 !important;
+            left: 0 !important;
+            width: 100% !important;
+            padding: 0.5rem 0;
+        }
+        
+        .navbar.fixed-top {
+            position: fixed !important;
+            top: 0 !important;
+            right: 0 !important;
+            left: 0 !important;
+            z-index: 1030 !important;
+            width: 100% !important;
+        }
+        
+        .btn-primary {
+            background-color: var(--gma-blue-dark);
+            border-color: var(--gma-blue-dark);
+        }
+        
+        .btn-primary:hover {
+            background-color: var(--gma-blue-turquoise);
+            border-color: var(--gma-blue-turquoise);
+        }
+        
+        .card {
+            border: none;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            border-radius: 10px;
+        }
+        
+        .card-header {
+            background-color: var(--gma-blue-dark);
+            color: var(--gma-white);
+            border-radius: 10px 10px 0 0 !important;
+        }
+        
+        .sidebar {
+            background-color: var(--gma-white);
+            min-height: 100vh;
+            box-shadow: 2px 0 4px rgba(0,0,0,0.1);
+            position: fixed;
+            top: 70px; /* Debajo del navbar más pequeño */
+            left: 0;
+            z-index: 1000;
+            overflow-y: auto;
+            max-height: calc(100vh - 70px);
+        }
+        
+        .sidebar .nav-link {
+            color: var(--gma-blue-dark);
+            padding: 0.75rem 1rem;
+            border-radius: 5px;
+            margin: 0.25rem 0;
+            white-space: normal;
+            word-wrap: break-word;
+            line-height: 1.4;
+            display: flex;
+            align-items: center;
+        }
+        
+        .sidebar .nav-link:hover,
+        .sidebar .nav-link.active {
+            background-color: var(--gma-blue-turquoise);
+            color: var(--gma-white);
+        }
+        
+        .main-content {
+            padding: 2rem;
+            margin-top: 70px; /* Espacio para navbar fijo más compacto */
+            min-height: calc(100vh - 70px);
+            overflow-y: auto;
+            position: relative;
+        }
+        
+        /* Para la página principal, no aplicar margin-top */
+        .home-page .main-content {
+            margin-top: 0;
+            padding: 0;
+            min-height: 100vh;
+        }
+        
+        /* Asegurar que el contenido de la página principal esté debajo del navbar */
+        .home-page .container-fluid {
+            margin-top: 0;
+            padding-top: 0;
+        }
+        
+        /* Centrar mejor el contenido de la página principal */
+        .home-page .main-content {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        
+        
+        
+        
+        
+        /* Asegurar que los modales estén por encima del navbar */
+        .modal {
+            z-index: 1055 !important;
+        }
+        
+        .modal-backdrop {
+            z-index: 1050 !important;
+        }
+        
+        .offcanvas {
+            background-color: var(--gma-white);
+            z-index: 1045 !important;
+            width: 280px !important;
+        }
+        
+        .offcanvas-backdrop {
+            z-index: 1040 !important;
+        }
+        
+        .offcanvas-header {
+            background-color: var(--gma-blue-dark);
+            color: var(--gma-white);
+            padding: 1rem;
+        }
+        
+        .offcanvas .nav-link {
+            color: var(--gma-blue-dark);
+            padding: 1rem 1.5rem;
+            border-radius: 5px;
+            margin: 0.25rem 0.5rem;
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+        }
+        
+        .offcanvas .nav-link:hover {
+            background-color: var(--gma-blue-turquoise);
+            color: var(--gma-white);
+        }
+        
+        .offcanvas .nav-link i {
+            font-size: 1.2rem;
+            width: 24px;
+        }
+        
+        /* Responsive adjustments para pantallas extra pequeñas */
+        @media (max-width: 575.98px) {
+            .main-content {
+                padding: 0.25rem;
+                margin-top: 65px;
+                min-height: calc(100vh - 65px);
+            }
+            
+            .navbar-brand img {
+                height: 30px;
+            }
+            
+            .navbar {
+                padding: 0.25rem 0.5rem;
+            }
+            
+            .navbar-toggler {
+                padding: 0.2rem 0.4rem;
+                font-size: 0.9rem;
+            }
+            
+            .offcanvas .nav-link {
+                padding: 1rem 1.25rem;
+                font-size: 1rem;
+            }
+            
+            .footer p {
+                font-size: 0.75rem;
+            }
+        }
+        
+        /* Responsive adjustments */
+        @media (max-width: 767.98px) {
+            .main-content {
+                padding: 0.5rem;
+                margin-top: 70px;
+                margin-left: 0 !important;
+                min-height: calc(100vh - 70px);
+            }
+            
+            .navbar-brand img {
+                height: 35px;
+            }
+            
+            .navbar-brand span {
+                font-size: 0.9rem;
+            }
+            
+            /* Asegurar que el sidebar no interfiera en móviles */
+            .sidebar {
+                display: none !important;
+            }
+            
+            /* Mejorar el navbar en móviles */
+            .navbar {
+                padding: 0.5rem 1rem;
+            }
+            
+            .navbar-toggler {
+                padding: 0.25rem 0.5rem;
+                font-size: 1rem;
+            }
+            
+            /* Ajustar el footer para móviles */
+            .footer {
+                margin-left: 0;
+                padding: 0.75rem 0;
+            }
+            
+            .footer .container {
+                padding: 0 1rem;
+            }
+            
+            .footer p {
+                font-size: 0.8rem;
+            }
+            
+            /* Mejorar el offcanvas para móviles */
+            .offcanvas {
+                width: 100% !important;
+            }
+            
+            .offcanvas .nav-link {
+                padding: 1.25rem 1.5rem;
+                font-size: 1.1rem;
+            }
+            
+            /* Asegurar que el botón del menú móvil sea visible */
+            .navbar-toggler {
+                border: 2px solid var(--gma-blue-dark);
+                padding: 0.5rem 0.75rem;
+                border-radius: 0.375rem;
+                background-color: var(--gma-white);
+                color: var(--gma-blue-dark);
+                font-size: 1.2rem;
+                transition: all 0.3s ease;
+            }
+            
+            .navbar-toggler:hover {
+                background-color: var(--gma-blue-turquoise);
+                color: var(--gma-white);
+                border-color: var(--gma-blue-turquoise);
+            }
+            
+            .navbar-toggler:focus {
+                box-shadow: 0 0 0 0.2rem rgba(14, 165, 233, 0.25);
+                outline: none;
+            }
+            
+            .navbar-toggler:active {
+                background-color: var(--gma-blue-dark);
+                color: var(--gma-white);
+            }
+        }
+        
+        @media (min-width: 768px) and (max-width: 1199.98px) {
+            .main-content {
+                margin-top: 70px; /* Solo navbar simple */
+                margin-left: 0 !important;
+                padding: 1rem;
+                min-height: calc(100vh - 70px);
+            }
+            
+            /* Ocultar sidebar en tablets */
+            .sidebar {
+                display: none !important;
+            }
+            
+            /* Ajustar footer para tablets */
+            .footer {
+                margin-left: 0;
+            }
+            
+            /* Asegurar que el botón del menú sea visible en tablets */
+            .navbar-toggler {
+                display: block !important;
+                visibility: visible !important;
+            }
+        }
+        
+        @media (min-width: 1400px) {
+            .main-content {
+                margin-top: 70px; /* Solo navbar principal con logo más pequeño */
+                min-height: calc(100vh - 70px);
+                margin-left: 280px; /* Margen para el sidebar */
+            }
+            
+            .sidebar {
+                top: 70px; /* Debajo del navbar en desktop */
+                max-height: calc(100vh - 70px);
+            }
+            
+            /* Ocultar botón del menú en desktop real */
+            .navbar-toggler {
+                display: none !important;
+            }
+        }
+        
+        /* iPad horizontal y pantallas similares - comportarse como tablet */
+        @media (min-width: 1200px) and (max-width: 1399px) {
+            .main-content {
+                margin-top: 70px; /* Solo navbar simple */
+                margin-left: 0 !important;
+                padding: 1rem;
+                min-height: calc(100vh - 70px);
+                width: 100% !important;
+            }
+            
+            /* Ocultar sidebar en iPad horizontal */
+            .sidebar {
+                display: none !important;
+            }
+            
+            /* Ajustar footer para iPad horizontal */
+            .footer {
+                margin-left: 0;
+            }
+            
+            /* Asegurar que el contenido use todo el ancho */
+            .container-fluid {
+                padding-left: 1rem;
+                padding-right: 1rem;
+            }
+            
+            /* Ajustar el menú del usuario para iPad horizontal */
+            .navbar .navbar-nav .nav-item.dropdown .nav-link {
+                padding: 0.5rem 0.75rem;
+            }
+            
+            /* Asegurar que el botón del menú sea visible en iPad horizontal */
+            .navbar-toggler {
+                display: block !important;
+                visibility: visible !important;
+            }
+        }
+        
+        
+        .footer {
+            background-color: var(--gma-blue-dark);
+            color: var(--gma-white);
+            padding: 1rem 0;
+            margin-top: auto;
+            position: relative;
+            z-index: 1001;
+            width: 100%;
+            margin-left: 0;
+        }
+        
+        /* Asegurar que no haya elementos que interfieran con el navbar */
+        * {
+            box-sizing: border-box;
+        }
+        
+        html {
+            scroll-padding-top: 70px;
+        }
+        
+        /* Navbar por encima del sidebar (1000) pero por debajo de modales Bootstrap (1055+).
+           z-index 9999 rompía modales: quedaban detrás de la barra y no respondían al clic. */
+        .navbar.navbar-expand-lg {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            z-index: 1030 !important;
+            width: 100% !important;
+        }
+    </style>
+    
+    {% block extra_css %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+    <!-- Navbar Unificado -->
+    <nav class="navbar navbar-expand-lg navbar-light fixed-top">
+        <div class="container-fluid d-flex justify-content-between align-items-center">
+            <!-- Logo y título -->
+            <a class="navbar-brand d-flex align-items-center" href="{{ url_for('main.index') }}">
+                <img src="{{ url_for('static', filename='img/Recurso 17.png') }}" alt="GUESTMEDICAL" height="50" class="me-3" style="margin-left: 15px;">
+            </a>
+            
+            {% if current_user.is_authenticated %}
+                <!-- Botón menú móvil y tablet -->
+                <button class="navbar-toggler d-xxl-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarOffcanvas" aria-controls="sidebarOffcanvas" aria-expanded="false" aria-label="Abrir menú" id="mobileMenuToggle">
+                    <i class="fas fa-bars"></i>
+                </button>
+                
+                <!-- Botón de respaldo para móviles y tablets -->
+                <button class="btn btn-outline-primary d-xxl-none ms-2" type="button" id="backupMobileMenu" style="display: none;">
+                    <i class="fas fa-bars me-1"></i>Menú
+                </button>
+                
+                <!-- Menú del usuario para tablets y desktop -->
+                <div class="d-none d-lg-block">
+                    <div class="navbar-nav">
+                        <div class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown">
+                                <i class="fas fa-user me-1"></i>
+                                <span class="d-none d-xl-inline">{{ current_user.get_full_name() }}</span>
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}">
+                                    <i class="fas fa-user-cog me-2"></i>Perfil
+                                </a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('auth.change_password') }}">
+                                    <i class="fas fa-key me-2"></i>Cambiar Contraseña
+                                </a></li>
+                                {% if current_user.is_authenticated and current_user.operational_role_id is defined and current_user.operational_role_id %}
+                                <li><hr class="dropdown-divider"></li>
+                                <li class="dropdown-header">
+                                    <i class="fas fa-exchange-alt me-2"></i>Modo de Perfil
+                                </li>
+                                {% set current_mode = session.get('user_mode', 'administrative') %}
+                                {% if current_mode == 'administrative' %}
+                                <li>
+                                    <form method="POST" action="{{ url_for('auth.switch_mode') }}" class="mb-0" id="form-mode-operational">
+                                        <input type="hidden" name="mode" value="operational">
+                                        <button type="submit" class="dropdown-item">
+                                            <i class="fas fa-stethoscope me-2 text-success"></i>
+                                            <span>Cambiar a Modo Operativo</span>
+                                            <small class="text-muted d-block ms-4">({{ current_user.operational_role_obj.name if current_user.operational_role_obj else 'Operativo' }})</small>
+                                        </button>
+                                    </form>
+                                </li>
+                                {% else %}
+                                <li>
+                                    <form method="POST" action="{{ url_for('auth.switch_mode') }}" class="mb-0" id="form-mode-administrative">
+                                        <input type="hidden" name="mode" value="administrative">
+                                        <button type="submit" class="dropdown-item">
+                                            <i class="fas fa-user-tie me-2 text-primary"></i>
+                                            <span>Cambiar a Modo Administrativo</span>
+                                            <small class="text-muted d-block ms-4">({{ current_user.role_obj.name if current_user.role_obj else 'Administrativo' }})</small>
+                                        </button>
+                                    </form>
+                                </li>
+                                {% endif %}
+                                <li class="px-3 py-1">
+                                    <small class="text-muted">
+                                        <i class="fas fa-info-circle me-1"></i>
+                                        Modo actual: <strong>{% if current_mode == 'operational' %}Operativo{% else %}Administrativo{% endif %}</strong>
+                                    </small>
+                                </li>
+                                {% endif %}
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}">
+                                    <i class="fas fa-sign-out-alt me-2"></i>Cerrar Sesión
+                                </a></li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                
+            {% else %}
+                <div class="navbar-nav">
+                    {# FIX HOSTING (2026-07-10): /acceso en lugar de /auth/login (Apache 404) #}
+                    <a class="nav-link" href="{{ url_for('auth.acceso') }}">
+                        <i class="fas fa-sign-in-alt me-1"></i>Iniciar Sesión
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </nav>
+
+
+    <!-- Sidebar Offcanvas para móviles -->
+    {% if current_user.is_authenticated %}
+    <div class="offcanvas offcanvas-start" tabindex="-1" id="sidebarOffcanvas" aria-labelledby="sidebarOffcanvasLabel">
+        <div class="offcanvas-header">
+            <h5 class="offcanvas-title" id="sidebarOffcanvasLabel">
+                <i class="fas fa-bars me-2"></i>Menú
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body">
+            <nav class="nav flex-column">
+                <!-- Dashboard - Siempre visible para usuarios autenticados -->
+                <a class="nav-link" href="/dashboard">
+                    <i class="fas fa-tachometer-alt me-2"></i>
+                    Dashboard
+                </a>
+                
+                <!-- Pacientes -->
+                {% if current_user.has_permission('patients', 'view') %}
+                <a class="nav-link" href="/patients/">
+                    <i class="fas fa-user-injured me-2"></i>
+                    Pacientes
+                </a>
+                {% endif %}
+                
+                <!-- Atención Médica -->
+                {% if current_user.has_permission('medical_attention', 'view') %}
+                <a class="nav-link" href="/medical/">
+                    <i class="fas fa-stethoscope me-2"></i>
+                    Atención Médica
+                </a>
+                {% endif %}
+                
+                <!-- Laboratorio -->
+                {% if current_user.has_permission('laboratory', 'view') %}
+                <a class="nav-link" href="/laboratory/">
+                    <i class="fas fa-flask me-2"></i>
+                    Examenes Complementarios
+                </a>
+                {% endif %}
+                
+                <!-- Inventario -->
+                {% if current_user.has_permission('inventory', 'view') %}
+                <a class="nav-link" href="/inventory/">
+                    <i class="fas fa-boxes me-2"></i>
+                    Inventario
+                </a>
+                {% endif %}
+                
+               
+                
+                <!-- Fórmulas -->
+                {% if current_user.has_permission('formulas', 'view') %}
+                <a class="nav-link" href="/formulas/">
+                    <i class="fas fa-prescription-bottle me-2"></i>
+                    Kit
+                </a>
+                {% endif %}
+                
+                <!-- Prescripciones -->
+                {% if current_user.has_permission('prescriptions', 'view') %}
+                <a class="nav-link" href="/prescriptions/">
+                    <i class="fas fa-prescription me-2"></i>
+                    Prescripciones
+                </a>
+                {% endif %}
+                
+                <!-- Hospitalización -->
+                {% if current_user.has_permission('hospitalization', 'view') %}
+                <a class="nav-link" href="/hospitalization/">
+                    <i class="fas fa-bed me-2"></i>
+                    Hospitalización
+                </a>
+                {% endif %}
+                
+                <!-- Administración -->
+                {% if current_user.has_permission('admin', 'view') %}
+                <a class="nav-link" href="/admin/">
+                    <i class="fas fa-cog me-2"></i>
+                    Administración
+                </a>
+                {% endif %}
+                
+                <!-- Reportes -->
+                {% if current_user.has_permission('reports', 'view') %}
+                <a class="nav-link" href="/reports/">
+                    <i class="fas fa-file-pdf me-2"></i>
+                    Reportes PDF
+                </a>
+                {% endif %}
+                
+                <!-- Separador -->
+                <hr class="my-3">
+                
+                <!-- Perfil del usuario -->
+                <div class="px-3 mb-3">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <i class="fas fa-user-circle fa-2x text-primary"></i>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h6 class="mb-0">{{ current_user.get_full_name() }}</h6>
+                            <small class="text-muted">{{ current_user.get_role_name() }}</small>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Opciones de usuario -->
+                <a class="nav-link" href="{{ url_for('auth.profile') }}">
+                    <i class="fas fa-user-cog me-2"></i>
+                    Mi Perfil
+                </a>
+                
+                <a class="nav-link" href="{{ url_for('auth.change_password') }}">
+                    <i class="fas fa-key me-2"></i>
+                    Cambiar Contraseña
+                </a>
+                
+                {% if current_user.is_authenticated and current_user.operational_role_id is defined and current_user.operational_role_id %}
+                <!-- Separador -->
+                <hr class="my-3">
+                
+                <!-- Cambio de Modo -->
+                <div class="px-3 mb-3">
+                    <h6 class="text-muted small mb-2">
+                        <i class="fas fa-exchange-alt me-2"></i>Modo de Perfil
+                    </h6>
+                    {% set current_mode = session.get('user_mode', 'administrative') %}
+                    {% if current_mode == 'administrative' %}
+                    <form method="POST" action="{{ url_for('auth.switch_mode') }}" class="mb-2">
+                        <input type="hidden" name="mode" value="operational">
+                        <button type="submit" class="nav-link btn btn-link text-start p-0 w-100">
+                            <i class="fas fa-stethoscope me-2 text-success"></i>
+                            <span>Cambiar a Modo Operativo</span>
+                            <br>
+                            <small class="text-muted ms-4">({{ current_user.operational_role_obj.name if current_user.operational_role_obj else 'Operativo' }})</small>
+                        </button>
+                    </form>
+                    {% else %}
+                    <form method="POST" action="{{ url_for('auth.switch_mode') }}" class="mb-2">
+                        <input type="hidden" name="mode" value="administrative">
+                        <button type="submit" class="nav-link btn btn-link text-start p-0 w-100">
+                            <i class="fas fa-user-tie me-2 text-primary"></i>
+                            <span>Cambiar a Modo Administrativo</span>
+                            <br>
+                            <small class="text-muted ms-4">({{ current_user.role_obj.name if current_user.role_obj else 'Administrativo' }})</small>
+                        </button>
+                    </form>
+                    {% endif %}
+                    <div class="mt-2">
+                        <small class="text-muted">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Modo actual: <strong>{% if current_mode == 'operational' %}Operativo{% else %}Administrativo{% endif %}</strong>
+                        </small>
+                    </div>
+                </div>
+                {% endif %}
+                
+                <!-- Separador -->
+                <hr class="my-3">
+                
+                <!-- Logout -->
+                <a class="nav-link text-danger" href="{{ url_for('auth.logout') }}" onclick="return confirm('¿Estás seguro de que quieres cerrar sesión?')">
+                    <i class="fas fa-sign-out-alt me-2"></i>
+                    Cerrar Sesión
+                </a>
+            </nav>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Sidebar fijo para pantallas grandes (solo desktop real) -->
+    {% if current_user.is_authenticated %}
+    <div class="d-none d-xxl-block sidebar" style="width: 280px;">
+        <div class="p-3" style="padding-top: 1rem !important;">
+                        <nav class="nav flex-column">
+                            <!-- Dashboard - Siempre visible para usuarios autenticados -->
+                            <a class="nav-link" href="/dashboard">
+                                <i class="fas fa-tachometer-alt me-2"></i>
+                                Dashboard
+                            </a>
+                            
+                            <!-- Pacientes -->
+                            {% if current_user.has_permission('patients', 'view') %}
+                            <a class="nav-link" href="/patients/">
+                                <i class="fas fa-user-injured me-2"></i>
+                                Pacientes
+                            </a>
+                            {% endif %}
+                            
+                            <!-- Atención Médica -->
+                            {% if current_user.has_permission('medical_attention', 'view') %}
+                            <a class="nav-link" href="/medical/">
+                                <i class="fas fa-stethoscope me-2"></i>
+                                Atención Médica
+                            </a>
+                            {% endif %}
+                            
+                            <!-- Laboratorio -->
+                            {% if current_user.has_permission('laboratory', 'view') %}
+                            <a class="nav-link" href="/laboratory/">
+                                <i class="fas fa-flask me-2"></i>
+                                Examenes Complementarios
+                            </a>
+                            {% endif %}
+                            
+                            <!-- Inventario -->
+                            {% if current_user.has_permission('inventory', 'view') %}
+                            <a class="nav-link" href="/inventory/">
+                                <i class="fas fa-boxes me-2"></i>
+                                Inventario
+                            </a>
+                            {% endif %}
+                            
+                            <!-- Fórmulas -->
+                            {% if current_user.has_permission('formulas', 'view') %}
+                            <a class="nav-link" href="/formulas/">
+                                <i class="fas fa-prescription-bottle me-2"></i>
+                                Kit
+                            </a>
+                            {% endif %}
+                            
+                            <!-- Prescripciones -->
+                            {% if current_user.has_permission('prescriptions', 'view') %}
+                            <a class="nav-link" href="/prescriptions/">
+                                <i class="fas fa-prescription me-2"></i>
+                                Prescripciones
+                            </a>
+                            {% endif %}
+                            
+                            <!-- Hospitalización -->
+                            {% if current_user.has_permission('hospitalization', 'view') %}
+                            <a class="nav-link" href="/hospitalization/">
+                                <i class="fas fa-bed me-2"></i>
+                                Hospitalización
+                            </a>
+                            {% endif %}
+                            
+                            <!-- Administración -->
+                            {% if current_user.has_permission('admin', 'view') %}
+                            <a class="nav-link" href="/admin/">
+                                <i class="fas fa-cog me-2"></i>
+                                Administración
+                            </a>
+                            {% endif %}
+                        </nav>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Main Content -->
+    <div class="container-fluid" style="min-height: calc(100vh - 70px);">
+        <div class="row">
+            {% if current_user.is_authenticated %}
+                <!-- Main Content Area -->
+                <main class="col-xxl-10 col-12 main-content" style="min-height: calc(100vh - 70px);">
+            {% else %}
+                <main class="col-12 main-content" style="min-height: calc(100vh - 70px);">
+            {% endif %}
+                
+                <!-- Flash Messages -->
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show" role="alert">
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+                
+                <!-- Page Content -->
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer text-center">
+        <div class="container">
+            <p class="mb-0">&copy; 2025 GUEST MEDICAL ASSISTANCE. Todos los derechos reservados.</p>
+        </div>
+    </footer>
+
+    <!-- Bootstrap 5 JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- jQuery (necesario para algunos componentes) -->
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    
+    <!-- Custom JS -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Verificar que Bootstrap esté cargado
+            if (typeof bootstrap === 'undefined') {
+                return;
+            }
+            
+            // Inicializar tooltips para navbar horizontal
+            var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+            var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+                return new bootstrap.Tooltip(tooltipTriggerEl);
+            });
+            
+            // Configurar menú móvil - versión simplificada
+            var offcanvasElement = document.getElementById('sidebarOffcanvas');
+            var toggleButton = document.getElementById('mobileMenuToggle');
+            var backupButton = document.getElementById('backupMobileMenu');
+            
+            if (offcanvasElement && toggleButton) {
+                // Verificar enlaces del menú
+                var menuLinks = offcanvasElement.querySelectorAll('.nav-link[data-bs-dismiss="offcanvas"]');
+                
+                // Bootstrap maneja todo automáticamente
+                
+                // Manejar clics en enlaces del menú
+                menuLinks.forEach(function(link) {
+                    link.addEventListener('click', function(e) {
+                        
+                        // Cerrar el menú después de un pequeño delay para permitir la navegación
+                        setTimeout(function() {
+                            var offcanvasInstance = bootstrap.Offcanvas.getInstance(offcanvasElement);
+                            if (offcanvasInstance) {
+                                offcanvasInstance.hide();
+                            }
+                        }, 100);
+                    });
+                });
+                
+            } else {
+                // Elementos del menú móvil no encontrados - no hacer nada
+            }
+        });
+    </script>
+    
+    {% block extra_js %}{% endblock %}
+    
+    <!-- Utilidades para actualizaciones en tiempo real -->
+    <script src="{{ url_for('static', filename='js/realtime_updates.js') }}"></script>
+    
+    <!-- Page Scripts -->
+    {% block scripts %}{% endblock %}
+</body>
+</html>
+
+

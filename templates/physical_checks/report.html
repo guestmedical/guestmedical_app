@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+
+{% block title %}Reporte de Constatación Física - {{ check.check_code }}{% endblock %}
+
+{% block extra_css %}
+<style>
+@media print {
+    .no-print {
+        display: none !important;
+    }
+    .card {
+        border: none !important;
+        box-shadow: none !important;
+    }
+}
+.report-header {
+    border-bottom: 3px solid #0d6efd;
+    padding-bottom: 20px;
+    margin-bottom: 30px;
+}
+.difference-positive {
+    color: #198754;
+    font-weight: bold;
+}
+.difference-negative {
+    color: #dc3545;
+    font-weight: bold;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header con botón de impresión -->
+    <div class="d-flex justify-content-between align-items-center mb-4 no-print">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-file-pdf me-2"></i>Reporte de Constatación Física
+            </h1>
+            <p class="text-muted mb-0">Código: <strong>{{ check.check_code }}</strong></p>
+        </div>
+        <div>
+            <button onclick="window.print()" class="btn btn-primary">
+                <i class="fas fa-print me-2"></i>Imprimir
+            </button>
+            <a href="{{ url_for('physical_checks.show', check_id=check.id) }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Encabezado del Reporte -->
+    <div class="card mb-4">
+        <div class="card-body report-header">
+            <div class="row">
+                <div class="col-md-6">
+                    <h2 class="mb-3">Constatación Física de Inventario</h2>
+                    <p class="mb-1"><strong>Código:</strong> {{ check.check_code }}</p>
+                    <p class="mb-1"><strong>Fecha:</strong> {{ check.check_date.strftime('%d/%m/%Y %H:%M') if check.check_date else 'N/A' }}</p>
+                    <p class="mb-1"><strong>Ubicación:</strong> {{ location_name }} ({{ location_code }})</p>
+                    <p class="mb-1"><strong>Tipo:</strong> 
+                        {% if check.location_type == 'BODEGA' %}
+                            Bodega
+                        {% else %}
+                            Maleta de Emergencia
+                        {% endif %}
+                    </p>
+                </div>
+                <div class="col-md-6 text-end">
+                    <p class="mb-1"><strong>Estado:</strong> 
+                        {% if check.status == 'finalizada' %}
+                            <span class="badge bg-success">Finalizada</span>
+                        {% endif %}
+                    </p>
+                    <p class="mb-1"><strong>Creado por:</strong> {{ check.creator.get_full_name() if check.creator else 'N/A' }}</p>
+                    {% if check.finalized_at %}
+                    <p class="mb-1"><strong>Finalizada por:</strong> {{ check.finalizer.get_full_name() if check.finalizer else 'N/A' }}</p>
+                    <p class="mb-1"><strong>Fecha de finalización:</strong> {{ check.finalized_at.strftime('%d/%m/%Y %H:%M') if check.finalized_at else 'N/A' }}</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Resumen de Diferencias -->
+    <div class="card mb-4">
+        <div class="card-header bg-warning text-dark">
+            <h5 class="mb-0">
+                <i class="fas fa-exclamation-triangle me-2"></i>Resumen de Diferencias
+            </h5>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-3">
+                    <div class="text-center">
+                        <h3 class="text-warning">{{ differences_summary.total_items_with_diff }}</h3>
+                        <p class="mb-0"><strong>Items con diferencias</strong></p>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="text-center">
+                        <h3 class="text-success">+{{ differences_summary.positive_differences }}</h3>
+                        <p class="mb-0"><strong>Diferencias positivas</strong></p>
+                        <small class="text-muted">(Más de lo registrado)</small>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="text-center">
+                        <h3 class="text-danger">-{{ differences_summary.negative_differences }}</h3>
+                        <p class="mb-0"><strong>Diferencias negativas</strong></p>
+                        <small class="text-muted">(Menos de lo registrado)</small>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="text-center">
+                        <h3 class="text-primary">{{ differences_summary.total_differences }}</h3>
+                        <p class="mb-0"><strong>Total diferencias</strong></p>
+                        <small class="text-muted">(Valor absoluto)</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Items con Diferencias -->
+    <div class="card">
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">
+                <i class="fas fa-list me-2"></i>Items con Diferencias
+            </h5>
+        </div>
+        <div class="card-body">
+            {% if items %}
+            <div class="table-responsive">
+                <table class="table table-bordered">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Código</th>
+                            <th>Producto</th>
+                            <th>Lote</th>
+                            <th>Vencimiento</th>
+                            <th class="text-end">Cantidad Registrada</th>
+                            <th class="text-end">Cantidad Física</th>
+                            <th class="text-end">Diferencia</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item_data in items %}
+                        {% set item = item_data.item %}
+                        {% set diff = item.get_difference() %}
+                        <tr>
+                            <td><strong>{{ item_data.inventory_item.item_code }}</strong></td>
+                            <td>
+                                <strong>{{ item_data.inventory_item.name }}</strong>
+                                {% if item_data.inventory_item.description %}
+                                <br><small class="text-muted">{{ item_data.inventory_item.description }}</small>
+                                {% endif %}
+                            </td>
+                            <td>{{ item.batch_number or 'SIN_LOTE' }}</td>
+                            <td>
+                                {% if item.expiry_date %}
+                                    {{ item.expiry_date.strftime('%d/%m/%Y') }}
+                                {% else %}
+                                    <span class="text-muted">N/A</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                {{ item.initial_quantity }} {{ item_data.inventory_item.unit_measure or 'UNIDADES' }}
+                            </td>
+                            <td class="text-end">
+                                {{ item.physical_quantity }} {{ item_data.inventory_item.unit_measure or 'UNIDADES' }}
+                            </td>
+                            <td class="text-end">
+                                {% if diff > 0 %}
+                                    <span class="difference-positive">+{{ diff }}</span>
+                                {% elif diff < 0 %}
+                                    <span class="difference-negative">{{ diff }}</span>
+                                {% else %}
+                                    <span>0</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="alert alert-success">
+                <i class="fas fa-check-circle me-2"></i>
+                <strong>Sin diferencias:</strong> Todos los items coinciden con las cantidades registradas.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Observaciones -->
+    {% if check.notes %}
+    <div class="card mt-4">
+        <div class="card-header">
+            <h5 class="mb-0">
+                <i class="fas fa-comment me-2"></i>Observaciones Generales
+            </h5>
+        </div>
+        <div class="card-body">
+            <p class="mb-0">{{ check.notes }}</p>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Pie de Página -->
+    <div class="text-center mt-4 no-print">
+        <p class="text-muted">
+            <small>Reporte generado el {{ check.finalized_at.strftime('%d/%m/%Y %H:%M') if check.finalized_at else check.updated_at.strftime('%d/%m/%Y %H:%M') if check.updated_at else 'N/A' }}</small>
+        </p>
+    </div>
+</div>
+{% endblock %}
+

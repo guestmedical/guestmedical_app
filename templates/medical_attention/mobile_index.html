@@ -1,0 +1,603 @@
+{% extends "base.html" %}
+
+{% block title %}Mis Atenciones - {{ user_role|title }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-2">
+    <!-- Header Móvil -->
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h1 class="h4 mb-0 text-primary">
+                <i class="fas fa-user-md me-2"></i>Mis Atenciones
+            </h1>
+            <p class="text-muted mb-0">{{ user_role|title }}: {{ employee.first_name }} {{ employee.last_name }}</p>
+        </div>
+               <div class="text-end">
+                   {% set status_text = request.args.get('status', 'en_proceso') %}
+                   {% if status_text == 'en_proceso' %}
+                       <span class="badge bg-warning fs-6">{{ attentions|length }} en progreso</span>
+                   {% elif status_text == 'completada' %}
+                       <span class="badge bg-success fs-6">{{ attentions|length }} completadas</span>
+                   {% elif status_text == 'cancelada' %}
+                       <span class="badge bg-danger fs-6">{{ attentions|length }} canceladas</span>
+                   {% else %}
+                       <span class="badge bg-primary fs-6">{{ attentions|length }} total</span>
+                   {% endif %}
+               </div>
+    </div>
+
+    <!-- Botón de Atención de Emergencia -->
+    <div class="row mb-3">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm" style="background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);">
+                <div class="card-body text-center py-3">
+                    <button class="btn btn-light btn-lg w-100" onclick="openEmergencyModal()" style="border-radius: 10px;">
+                        <i class="fas fa-bolt fa-2x me-3 text-danger"></i>
+                        <div class="d-inline-block text-start">
+                            <h5 class="mb-1 text-danger">Atención de Inicio Rápido</h5>
+                            <small class="text-muted">Iniciar atención rápida sin ficha completa</small>
+                        </div>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filtro Rápido -->
+    <div class="row mb-3">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body py-2">
+                           <div class="d-flex align-items-center">
+                               <i class="fas fa-filter text-muted me-2"></i>
+                               <select class="form-select form-select-sm" id="statusFilter" onchange="filterByStatus()">
+                                   <option value="en_proceso" {% if request.args.get('status', 'en_proceso') == 'en_proceso' %}selected{% endif %}>En Progreso</option>
+                                   <option value="verificado" {% if request.args.get('status') == 'verificado' %}selected{% endif %}>Verificadas</option>
+                               </select>
+                           </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cards de Atenciones -->
+    {% if attentions %}
+    <div class="row" id="attentionsContainer">
+        {% for attention in attentions %}
+        <div class="col-12 mb-5 attention-card" data-status="{{ attention.status }}">
+            <div class="card border-0 shadow-lg h-100" onclick="openAttention({{ attention.id }})" style="cursor: pointer; border-radius: 12px; transition: all 0.3s ease; background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%); border: 1px solid rgba(0,123,255,0.1) !important;" onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.15)'; this.style.borderColor='rgba(0,123,255,0.2)'" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 6px rgba(0,0,0,0.1)'; this.style.borderColor='rgba(0,123,255,0.1)'">
+                <div class="card-body p-4">
+                    <!-- Header de la Card -->
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div>
+                            <h6 class="card-title mb-1 text-primary">
+                                <i class="fas fa-stethoscope me-1"></i>
+                                {{ attention.attention_code }}
+                            </h6>
+                            <small class="text-muted">
+                                <i class="fas fa-user me-1"></i>
+                                {{ attention.patient.first_name }} {{ attention.patient.last_name }}
+                            </small>
+                            <!-- Rol del usuario en esta atención -->
+                            {% if attention.user_role_in_attention %}
+                            <br><small class="text-info">
+                                <i class="fas fa-user-tag me-1"></i>
+                                {% if attention.user_role_in_attention == 'doctor_principal' %}
+                                    <span class="badge bg-primary">Doctor Principal</span>
+                                {% elif attention.user_role_in_attention == 'enfermera_principal' %}
+                                    <span class="badge bg-success">Enfermera Principal</span>
+                                {% elif attention.user_role_in_attention == 'colaborador_adicional' %}
+                                    <span class="badge bg-info">Colaborador</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">{{ attention.user_role_in_attention|title }}</span>
+                                {% endif %}
+                            </small>
+                            {% endif %}
+                        </div>
+                        <div class="text-end">
+                            {% if attention.status == 'en_proceso' %}
+                                <span class="badge bg-warning">
+                                    <i class="fas fa-clock me-1"></i>En Progreso
+                                </span>
+                            {% elif attention.status == 'completada' %}
+                                <span class="badge bg-success">
+                                    <i class="fas fa-check me-1"></i>Completada
+                                </span>
+                            {% elif attention.status == 'cancelada' %}
+                                <span class="badge bg-danger">
+                                    <i class="fas fa-times me-1"></i>Cancelada
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Información Principal -->
+                    <div class="row mb-3 p-2" style="background-color: rgba(0,123,255,0.05); border-radius: 8px;">
+                        <div class="col-6">
+                            <small class="text-muted d-block">
+                                <i class="fas fa-calendar me-1"></i>Fecha
+                            </small>
+                            <strong class="text-dark">
+                                {{ attention.start_datetime.strftime('%d/%m/%Y') }}
+                            </strong>
+                        </div>
+                        <div class="col-6">
+                            <small class="text-muted d-block">
+                                <i class="fas fa-clock me-1"></i>Hora
+                            </small>
+                            <strong class="text-dark">
+                                {{ attention.start_datetime.strftime('%H:%M') }}
+                            </strong>
+                        </div>
+                    </div>
+
+                    <!-- Ubicación y Tipo -->
+                    <div class="row mb-3">
+                        <div class="col-8">
+                            <div class="p-2" style="background-color: rgba(40,167,69,0.05); border-radius: 8px;">
+                                <small class="text-muted d-block">
+                                    <i class="fas fa-map-marker-alt me-1"></i>Ubicación
+                                </small>
+                                <strong class="text-dark">{{ attention.location_name }}</strong>
+                                {% if attention.location_category %}
+                                <br><small class="text-info">{{ attention.location_category }}</small>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2 text-center" style="background-color: rgba(23,162,184,0.05); border-radius: 8px;">
+                                <small class="text-muted d-block">
+                                    <i class="fas fa-tag me-1"></i>Tipo
+                                </small>
+                                <span class="badge bg-info">{{ attention.attention_type|title }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Información del Paciente -->
+                    <div class="border-top pt-3 mt-3">
+                        <div class="row">
+                            <div class="col-6">
+                                <div class="p-2" style="background-color: rgba(108,117,125,0.05); border-radius: 8px;">
+                                    <small class="text-muted d-block">ID Paciente</small>
+                                    <strong class="text-dark">
+                                        {% if attention.patient %}
+                                        <a href="{{ url_for('patients.show', patient_id=attention.patient.id) }}" 
+                                           class="text-primary text-decoration-none" 
+                                           title="Ver detalles del paciente">
+                                            <i class="fas fa-external-link-alt me-1"></i>{{ attention.patient.identification }}
+                                        </a>
+                                        {% else %}
+                                        N/A
+                                        {% endif %}
+                                    </strong>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-2" style="background-color: rgba(108,117,125,0.05); border-radius: 8px;">
+                                    <small class="text-muted d-block">Teléfono</small>
+                                    <strong class="text-dark">{{ attention.patient.phone or 'N/A' }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Información del Equipo Médico -->
+                    <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+                        <div class="flex-grow-1">
+                            <div class="p-2" style="background-color: rgba(255,193,7,0.05); border-radius: 8px;">
+                                <small class="text-muted d-block">
+                                    <i class="fas fa-user-md me-1"></i>Doctor
+                                </small>
+                                <strong class="text-dark">
+                                    Dr. {{ attention.doctor.first_name }} {{ attention.doctor.last_name }}
+                                </strong>
+                                {% if attention.nurse %}
+                                <br><small class="text-muted">
+                                    <i class="fas fa-user-nurse me-1"></i>Enfermera
+                                </small>
+                                <br><strong class="text-dark">
+                                    Enf. {{ attention.nurse.first_name }} {{ attention.nurse.last_name }}
+                                </strong>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="ms-3">
+                            <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                                <i class="fas fa-chevron-right"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+       <!-- Estado Vacío -->
+       <div class="text-center py-5">
+           <div class="mb-4">
+               <i class="fas fa-clipboard-list fa-4x text-muted"></i>
+           </div>
+           {% set status_text = request.args.get('status', 'en_proceso') %}
+           {% if status_text == 'en_proceso' %}
+               <h5 class="text-muted mb-2">No tienes atenciones en progreso</h5>
+               <p class="text-muted mb-4">
+                   No hay atenciones médicas en progreso asignadas a ti en este momento.
+               </p>
+           {% elif status_text == 'completada' %}
+               <h5 class="text-muted mb-2">No tienes atenciones completadas</h5>
+               <p class="text-muted mb-4">
+                   No hay atenciones médicas completadas asignadas a ti.
+               </p>
+           {% elif status_text == 'cancelada' %}
+               <h5 class="text-muted mb-2">No tienes atenciones canceladas</h5>
+               <p class="text-muted mb-4">
+                   No hay atenciones médicas canceladas asignadas a ti.
+               </p>
+           {% else %}
+               <h5 class="text-muted mb-2">No tienes atenciones</h5>
+               <p class="text-muted mb-4">
+                   No hay atenciones médicas asignadas a ti.
+               </p>
+           {% endif %}
+           <div class="d-flex justify-content-center gap-2">
+               <button class="btn btn-outline-primary btn-sm" onclick="location.reload()">
+                   <i class="fas fa-sync-alt me-1"></i>Actualizar
+               </button>
+           </div>
+       </div>
+    {% endif %}
+</div>
+
+<!-- Modal de Atención de Emergencia -->
+<div class="modal fade" id="emergencyModal" tabindex="-1" aria-labelledby="emergencyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title" id="emergencyModalLabel">
+                    <i class="fas fa-bolt me-2"></i>Atención de Inicio Rápido
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning">
+                    <i class="fas fa-bolt me-2"></i>
+                    <strong>Modo de Inicio Rápido:</strong> Se creará una atención temporal que podrás completar después con todos los datos del paciente.
+                </div>
+                
+                <form id="emergencyForm">
+                    <div class="mb-3">
+                        <label for="serviceSearch" class="form-label">Buscar Servicio *</label>
+                        <div class="position-relative">
+                            <input type="text" class="form-control" id="serviceSearch" 
+                                   placeholder="Escriba para buscar un servicio..." autocomplete="off">
+                            <div id="serviceDropdown" class="dropdown-menu w-100" style="display: none; max-height: 200px; overflow-y: auto; position: absolute; top: 100%; left: 0; z-index: 1000;">
+                                <!-- Los resultados se cargarán aquí -->
+                            </div>
+                        </div>
+                        <input type="hidden" id="selectedServiceId" name="service_id">
+                        <small class="text-muted">Seleccione un servicio de la cartera médica</small>
+                    </div>
+                    
+                    <div id="selectedServiceInfo" class="alert alert-info" style="display: none;">
+                        <strong>Servicio seleccionado:</strong>
+                        <div id="selectedServiceName"></div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="noBagCheckbox" name="no_bag">
+                            <label class="form-check-label" for="noBagCheckbox">
+                                <strong>Atención sin maleta</strong>
+                                <small class="text-muted d-block">Esta atención no requiere maleta de insumos</small>
+                            </label>
+                        </div>
+                        
+                        <label for="emergencyBagSelect" class="form-label">
+                            Maleta de Insumos <span id="bagRequired" class="text-danger">*</span>
+                        </label>
+                        <select class="form-select" id="emergencyBagSelect" name="emergency_bag_id">
+                            <option value="">Seleccionar maleta...</option>
+                            {% if emergency_bags %}
+                                {% for bag in emergency_bags %}
+                                    {% if not bag.is_occupied %}
+                                    <option value="{{ bag.id }}" 
+                                            data-status="available"
+                                            data-location="{{ bag.current_location }}">
+                                        {{ bag.name }} 
+                                        {% if bag.bag_code %}({{ bag.bag_code }}){% endif %}
+                                        - Disponible
+                                    </option>
+                                    {% else %}
+                                    <option value="{{ bag.id }}" disabled style="color: #999;">
+                                        {{ bag.name }}
+                                        {% if bag.bag_code %}({{ bag.bag_code }}){% endif %}
+                                        - Ocupada
+                                    </option>
+                                    {% endif %}
+                                {% endfor %}
+                            {% endif %}
+                        </select>
+                        <small class="text-muted" id="bagHelpText">Seleccione la maleta de insumos para esta emergencia</small>
+                        {% if not emergency_bags %}
+                        <div class="alert alert-warning mt-2">
+                            <i class="fas fa-exclamation-triangle me-1"></i>
+                            No hay maletas de emergencia disponibles.
+                        </div>
+                        {% endif %}
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" id="createEmergencyBtn" onclick="createEmergencyAttention()" disabled>
+                    <i class="fas fa-play me-1"></i>Iniciar Atención de Inicio Rápido
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Botón Flotante de Actualización -->
+<div class="position-fixed bottom-0 end-0 p-3">
+    <button class="btn btn-primary rounded-circle shadow" onclick="location.reload()" 
+            style="width: 56px; height: 56px;" title="Actualizar">
+        <i class="fas fa-sync-alt"></i>
+    </button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Función para abrir atención médica
+function openAttention(attentionId) {
+    window.location.href = `/medical/${attentionId}`;
+}
+
+// Función para abrir modal de emergencia
+function openEmergencyModal() {
+    const modal = new bootstrap.Modal(document.getElementById('emergencyModal'));
+    modal.show();
+    
+    // Limpiar formulario
+    document.getElementById('emergencyForm').reset();
+    document.getElementById('selectedServiceInfo').style.display = 'none';
+    document.getElementById('createEmergencyBtn').disabled = true;
+    document.getElementById('serviceDropdown').style.display = 'none';
+    
+    // Resetear estado del checkbox y select de maleta
+    const noBagCheckbox = document.getElementById('noBagCheckbox');
+    const bagSelect = document.getElementById('emergencyBagSelect');
+    const bagRequired = document.getElementById('bagRequired');
+    const bagHelpText = document.getElementById('bagHelpText');
+    
+    if (noBagCheckbox) {
+        noBagCheckbox.checked = false;
+    }
+    if (bagSelect) {
+        bagSelect.disabled = false;
+        bagSelect.setAttribute('required', 'required');
+    }
+    if (bagRequired) {
+        bagRequired.style.display = 'inline';
+    }
+    if (bagHelpText) {
+        bagHelpText.textContent = 'Seleccione la maleta de insumos para esta emergencia';
+    }
+}
+
+// Función para buscar servicios
+function searchServices() {
+    const query = document.getElementById('serviceSearch').value.trim();
+    const dropdown = document.getElementById('serviceDropdown');
+    
+    if (query.length < 2) {
+        dropdown.style.display = 'none';
+        return;
+    }
+    
+    fetchNoCache(`/medical/emergency/search-services?q=${encodeURIComponent(query)}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success && data.services.length > 0) {
+                displayServiceResults(data.services);
+            } else {
+                dropdown.innerHTML = '<div class="dropdown-item text-muted">No se encontraron servicios</div>';
+                dropdown.style.display = 'block';
+            }
+        })
+        .catch(error => {
+            dropdown.innerHTML = '<div class="dropdown-item text-danger">Error en la búsqueda</div>';
+            dropdown.style.display = 'block';
+        });
+}
+
+// Función para mostrar resultados de servicios
+function displayServiceResults(services) {
+    const dropdown = document.getElementById('serviceDropdown');
+    dropdown.innerHTML = '';
+    
+    services.forEach(service => {
+        const item = document.createElement('div');
+        item.className = 'dropdown-item';
+        item.style.cursor = 'pointer';
+        item.innerHTML = `
+            <div>
+                <strong>${service.name_es}</strong>
+                ${service.code ? `<br><small class="text-muted">Código: ${service.code}</small>` : ''}
+            </div>
+        `;
+        
+        item.addEventListener('click', () => selectService(service));
+        dropdown.appendChild(item);
+    });
+    
+    dropdown.style.display = 'block';
+}
+
+// Función para seleccionar un servicio
+function selectService(service) {
+    document.getElementById('serviceSearch').value = service.name_es;
+    document.getElementById('selectedServiceId').value = service.id;
+    document.getElementById('selectedServiceName').textContent = service.name_es;
+    document.getElementById('selectedServiceInfo').style.display = 'block';
+    validateEmergencyForm();
+    document.getElementById('serviceDropdown').style.display = 'none';
+}
+
+// Función para validar el formulario de emergencia
+function validateEmergencyForm() {
+    const serviceSelected = document.getElementById('selectedServiceId').value;
+    const bagSelected = document.getElementById('emergencyBagSelect').value;
+    const noBagChecked = document.getElementById('noBagCheckbox').checked;
+    const submitBtn = document.getElementById('createEmergencyBtn');
+    
+    // Validar: servicio es obligatorio, maleta es obligatoria solo si no está marcado "sin maleta"
+    const isValid = serviceSelected && (bagSelected || noBagChecked);
+    submitBtn.disabled = !isValid;
+}
+
+// Event listeners
+document.addEventListener('DOMContentLoaded', function() {
+    const serviceSearch = document.getElementById('serviceSearch');
+    const serviceDropdown = document.getElementById('serviceDropdown');
+    
+    if (serviceSearch) {
+        let searchTimeout;
+        serviceSearch.addEventListener('input', function() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(searchServices, 300);
+        });
+        
+        // Ocultar dropdown al hacer clic fuera
+        document.addEventListener('click', function(e) {
+            if (!serviceSearch.contains(e.target) && !serviceDropdown.contains(e.target)) {
+                serviceDropdown.style.display = 'none';
+            }
+        });
+    }
+    
+    // Event listener para la selección de maleta
+    const emergencyBagSelect = document.getElementById('emergencyBagSelect');
+    if (emergencyBagSelect) {
+        emergencyBagSelect.addEventListener('change', validateEmergencyForm);
+    }
+    
+    // Event listener para el checkbox "sin maleta"
+    const noBagCheckbox = document.getElementById('noBagCheckbox');
+    if (noBagCheckbox) {
+        noBagCheckbox.addEventListener('change', function() {
+            const bagSelect = document.getElementById('emergencyBagSelect');
+            const bagRequired = document.getElementById('bagRequired');
+            const bagHelpText = document.getElementById('bagHelpText');
+            
+            if (this.checked) {
+                // Deshabilitar y limpiar el select de maleta
+                bagSelect.disabled = true;
+                bagSelect.value = '';
+                bagSelect.removeAttribute('required');
+                if (bagRequired) bagRequired.style.display = 'none';
+                if (bagHelpText) bagHelpText.textContent = 'Esta atención no requiere maleta de insumos';
+            } else {
+                // Habilitar el select de maleta
+                bagSelect.disabled = false;
+                bagSelect.setAttribute('required', 'required');
+                if (bagRequired) bagRequired.style.display = 'inline';
+                if (bagHelpText) bagHelpText.textContent = 'Seleccione la maleta de insumos para esta emergencia';
+            }
+            validateEmergencyForm();
+        });
+    }
+});
+
+// Función para crear atención de emergencia
+function createEmergencyAttention() {
+    const serviceId = document.getElementById('selectedServiceId').value;
+    const serviceName = document.getElementById('serviceSearch').value.trim();
+    
+    // Validar que se haya seleccionado un servicio
+    if (!serviceId || !serviceName) {
+        alert('Por favor selecciona un servicio de la lista');
+        return;
+    }
+    
+    // Mostrar loading
+    const submitBtn = document.getElementById('createEmergencyBtn');
+    const originalText = submitBtn.innerHTML;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Creando...';
+    submitBtn.disabled = true;
+    
+    // Obtener maleta (puede ser null si está marcado "sin maleta")
+    const noBagChecked = document.getElementById('noBagCheckbox').checked;
+    const emergencyBagId = noBagChecked ? null : document.getElementById('emergencyBagSelect').value;
+    
+    // Crear atención de emergencia
+    fetchNoCache('/medical/emergency/create', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            service_id: serviceId,
+            service_name: serviceName,
+            emergency_bag_id: emergencyBagId || null
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('emergencyModal'));
+            modal.hide();
+            
+            // Redirigir a la atención creada
+            window.location.href = `/medical/${data.attention_id}`;
+        } else {
+            alert('Error al crear atención de emergencia: ' + data.message);
+        }
+    })
+    .catch(error => {
+        alert('Error al crear atención de emergencia');
+    })
+    .finally(() => {
+        // Restaurar botón
+        submitBtn.innerHTML = originalText;
+        submitBtn.disabled = false;
+    });
+}
+
+       // Función para filtrar por estado
+       function filterByStatus() {
+           const selectedStatus = document.getElementById('statusFilter').value;
+           
+           // Construir URL con el filtro seleccionado
+           let url = '/medical/';
+           if (selectedStatus) {
+               url += `?status=${selectedStatus}`;
+           }
+           
+           // Redirigir a la nueva URL
+           window.location.href = url;
+       }
+
+// Auto-actualizar deshabilitado - el usuario puede usar el botón de actualización manual
+
+// Efecto de pulso para cards nuevas
+document.addEventListener('DOMContentLoaded', function() {
+    const cards = document.querySelectorAll('.attention-card');
+    cards.forEach((card, index) => {
+        setTimeout(() => {
+            card.style.opacity = '0';
+            card.style.transform = 'translateY(20px)';
+            card.style.transition = 'all 0.3s ease';
+            
+            setTimeout(() => {
+                card.style.opacity = '1';
+                card.style.transform = 'translateY(0)';
+            }, 100);
+        }, index * 100);
+    });
+});
+</script>
+{% endblock %}

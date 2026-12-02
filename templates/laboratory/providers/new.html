@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+
+{% block title %}Nuevo Proveedor de Laboratorio - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-plus text-dark"></i>
+                Nuevo Proveedor de Laboratorio
+            </h1>
+            <p class="text-muted">Crear un nuevo proveedor de servicios de laboratorio</p>
+        </div>
+        <div>
+            <a href="{{ url_for('laboratory.providers_index') }}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Formulario -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-building text-white"></i> Información del Proveedor
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST" id="providerForm">
+                        <!-- Información Básica -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-primary mb-3">
+                                    <i class="fas fa-info-circle"></i> Información Básica
+                                </h5>
+                            </div>
+                            
+                            <div class="col-md-4 mb-3">
+                                <label for="provider_code" class="form-label">
+                                    <i class="fas fa-barcode"></i> Código del Proveedor
+                                </label>
+                                <input type="text" class="form-control" id="provider_code" name="provider_code" 
+                                       readonly placeholder="Se generará automáticamente">
+                                <div class="form-text">Código único que se genera automáticamente</div>
+                            </div>
+                            
+                            <div class="col-md-4 mb-3">
+                                <label for="name_es" class="form-label">
+                                    <i class="fas fa-language"></i> Nombre en Español *
+                                </label>
+                                <input type="text" class="form-control" id="name_es" name="name_es" 
+                                       required maxlength="200" placeholder="Ej: Laboratorio Central">
+                            </div>
+                            
+                            <div class="col-md-4 mb-3">
+                                <label for="name_en" class="form-label">
+                                    <i class="fas fa-language"></i> Nombre en Inglés *
+                                </label>
+                                <input type="text" class="form-control" id="name_en" name="name_en" 
+                                       required maxlength="200" placeholder="Ej: Central Laboratory">
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="description_es" class="form-label">
+                                    <i class="fas fa-align-left"></i> Descripción en Español
+                                </label>
+                                <textarea class="form-control" id="description_es" name="description_es" 
+                                          rows="3" placeholder="Descripción detallada del proveedor en español"></textarea>
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="description_en" class="form-label">
+                                    <i class="fas fa-align-left"></i> Descripción en Inglés
+                                </label>
+                                <textarea class="form-control" id="description_en" name="description_en" 
+                                          rows="3" placeholder="Descripción detallada del proveedor en inglés"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Información de Contacto -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-success mb-3">
+                                    <i class="fas fa-address-book"></i> Información de Contacto
+                                </h5>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="contact_person" class="form-label">
+                                    <i class="fas fa-user"></i> Persona de Contacto
+                                </label>
+                                <input type="text" class="form-control" id="contact_person" name="contact_person" 
+                                       maxlength="100" placeholder="Ej: Dr. Juan Pérez">
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="phone" class="form-label">
+                                    <i class="fas fa-phone"></i> Teléfono
+                                </label>
+                                <input type="tel" class="form-control" id="phone" name="phone" 
+                                       maxlength="20" placeholder="Ej: +57 300 123 4567">
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="email" class="form-label">
+                                    <i class="fas fa-envelope"></i> Correo Electrónico
+                                </label>
+                                <input type="email" class="form-control" id="email" name="email" 
+                                       maxlength="100" placeholder="Ej: contacto@laboratorio.com">
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="tax_id" class="form-label">
+                                    <i class="fas fa-id-card"></i> RUC
+                                </label>
+                                <input type="text" class="form-control" id="tax_id" name="tax_id" 
+                                       maxlength="50" placeholder="Ej: 900.123.456-7">
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="address" class="form-label">
+                                    <i class="fas fa-map-marker-alt"></i> Dirección
+                                </label>
+                                <textarea class="form-control" id="address" name="address" 
+                                          rows="2" placeholder="Dirección completa del proveedor"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Condiciones Comerciales -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-info mb-3">
+                                    <i class="fas fa-handshake"></i> Condiciones Comerciales
+                                </h5>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="payment_terms" class="form-label">
+                                    <i class="fas fa-calendar-alt"></i> Condiciones de Pago
+                                </label>
+                                <input type="text" class="form-control" id="payment_terms" name="payment_terms" 
+                                       maxlength="100" placeholder="Ej: 30 días, Contado, etc.">
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="delivery_time_hours" class="form-label">
+                                    <i class="fas fa-clock"></i> Tiempo de Entrega Estándar (horas)
+                                </label>
+                                <input type="number" class="form-control" id="delivery_time_hours" name="delivery_time_hours" 
+                                       min="1" value="24" placeholder="24">
+                            </div>
+                        </div>
+
+                        <!-- Estado -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-warning mb-3">
+                                    <i class="fas fa-toggle-on"></i> Estado
+                                </h5>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="is_active" name="is_active" checked>
+                                    <label class="form-check-label" for="is_active">
+                                        <i class="fas fa-check-circle"></i> Proveedor Activo
+                                    </label>
+                                    <div class="form-text">Desmarca para desactivar el proveedor</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Botones de Acción -->
+                        <div class="row">
+                            <div class="col-12">
+                                <hr>
+                                <div class="d-flex justify-content-end gap-2">
+                                    <a href="{{ url_for('laboratory.providers_index') }}" class="btn btn-secondary">
+                                        <i class="fas fa-times"></i> Cancelar
+                                    </a>
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fas fa-save"></i> Crear Proveedor
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+$(document).ready(function() {
+    // Validación del formulario
+    $('#providerForm').on('submit', function(e) {
+        const nameEs = $('#name_es').val().trim();
+        const nameEn = $('#name_en').val().trim();
+        const email = $('#email').val().trim();
+        
+        if (!nameEs) {
+            alert('Por favor ingrese el nombre en español');
+            $('#name_es').focus();
+            e.preventDefault();
+            return false;
+        }
+        
+        if (!nameEn) {
+            alert('Por favor ingrese el nombre en inglés');
+            $('#name_en').focus();
+            e.preventDefault();
+            return false;
+        }
+        
+        // Validar email si se proporciona
+        if (email && !isValidEmail(email)) {
+            alert('Por favor ingrese un email válido');
+            $('#email').focus();
+            e.preventDefault();
+            return false;
+        }
+    });
+});
+
+function isValidEmail(email) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(email);
+}
+</script>
+{% endblock %}

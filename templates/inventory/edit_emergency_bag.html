@@ -1,0 +1,1652 @@
+{% extends "base.html" %}
+
+{% block title %}Editar Maleta Médica{% endblock %}
+
+{% block extra_css %}
+<style>
+    .product-card {
+        transition: transform 0.2s;
+    }
+    .product-card:hover {
+        transform: translateY(-2px);
+    }
+    .batch-item {
+        border-left: 4px solid #007bff;
+    }
+    .batch-item.expired {
+        border-left-color: #dc3545;
+    }
+    .batch-item.expiring-soon {
+        border-left-color: #ffc107;
+    }
+    
+    /* Fix para modales en esta vista */
+    #batchSelectionModal {
+        position: fixed !important;
+        z-index: 9999 !important;
+    }
+    
+    #batchSelectionModal .modal-dialog {
+        margin-top: 120px;
+    }
+    
+    #batchSelectionModal.show {
+        position: fixed !important;
+        z-index: 9999 !important;
+    }
+    
+    #editQuantityModal,
+    #deleteConfirmModal,
+    #transferBetweenBagsModal,
+    #mergeLotesModal {
+        position: fixed !important;
+        z-index: 10000 !important;
+    }
+    
+    #editQuantityModal.show,
+    #deleteConfirmModal.show,
+    #transferBetweenBagsModal.show,
+    #mergeLotesModal.show {
+        position: fixed !important;
+        z-index: 10000 !important;
+    }
+    
+    #mergeLotesModal .modal-dialog {
+        margin-top: 80px;
+    }
+    
+    /* Debajo de los modales de esta página (9999–10000), encima del resto del layout */
+    .modal-backdrop.show {
+        z-index: 9998 !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 id="editBagPageTitle"><i class="fas fa-briefcase-medical me-2"></i>Editar Maleta Médica <span class="text-primary bag-title-name">{{ bag.name }}</span></h2>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-warning" onclick="MergeLotesModal.open(null)" title="Unir en bodega las filas duplicadas del mismo lote">
+                        <i class="fas fa-object-group me-1"></i>Unificar lotes (bodega)
+                    </button>
+                    <button onclick="history.back()" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left me-1"></i>Volver
+                    </button>
+                </div>
+            </div>
+
+            <!-- Información de la Maleta -->
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title mb-0">
+                                <i class="fas fa-info-circle me-2"></i>Información de la Maleta
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row mb-3">
+                                <div class="col-12">
+                                    <label for="bagNameInput" class="form-label mb-1"><strong>Nombre de la maleta</strong></label>
+                                    <div class="input-group input-group-sm flex-nowrap">
+                                        <input type="text" class="form-control" id="bagNameInput" name="bag_name" maxlength="100" value="{{ bag.name }}" autocomplete="off" aria-describedby="bagNameSaveFeedback">
+                                        <button type="button" class="btn btn-primary" id="saveBagNameBtn" title="Guardar nombre">
+                                            <i class="fas fa-save me-1"></i>Guardar
+                                        </button>
+                                    </div>
+                                    <small id="bagNameSaveFeedback" class="mt-1 d-none" role="status"></small>
+                                </div>
+                            </div>
+                            <hr class="my-2">
+                            <div class="row">
+                                <div class="col-6">
+                                    <strong>Código:</strong><br>
+                                    <span class="badge bg-primary">{{ bag.bag_code }}</span>
+                                </div>
+                                <div class="col-6">
+                                    <strong>Estado:</strong><br>
+                                    {% if bag.is_occupied %}
+                                        <span class="badge bg-danger">Ocupada</span>
+                                    {% else %}
+                                        <span class="badge bg-success">Disponible</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <hr>
+                            <div class="row">
+                                <div class="col-12">
+                                    <strong>Descripción:</strong><br>
+                                    {{ bag.description or 'Sin descripción' }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title mb-0">
+                                <i class="fas fa-chart-pie me-2"></i>Resumen
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row text-center">
+                                <div class="col-4">
+                                    <h4 class="text-primary">{{ total_products }}</h4>
+                                    <small class="text-muted">Productos</small>
+                                </div>
+                                <div class="col-4">
+                                    <h4 class="text-success">{{ total_items }}</h4>
+                                    <small class="text-muted">Total Items</small>
+                                </div>
+                                <div class="col-4">
+                                    <h4 class="text-info">{{ total_types }}</h4>
+                                    <small class="text-muted">Tipos</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Filtros de Búsqueda -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card border-success">
+                        <div class="card-body">
+                            <form id="searchForm" class="mb-0">
+                                <div class="row g-3 align-items-end">
+                                    <div class="col-md-5">
+                                        <label for="searchTerm" class="form-label">Buscar producto</label>
+                                        <input type="text" class="form-control" id="searchTerm" name="search" placeholder="Nombre del producto..." value="{{ search }}">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="categoryFilter" class="form-label">Categoría</label>
+                                        <select class="form-control" id="categoryFilter" name="category">
+                                            <option value="">Todas las categorías</option>
+                                            {% for category in categories %}
+                                            <option value="{{ category.name }}" {% if category_filter == category.name %}selected{% endif %}>
+                                                {{ category.name }} ({{ category.code }})
+                                            </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label for="perPageSelect" class="form-label">Items por página</label>
+                                        <select class="form-control" id="perPageSelect" name="per_page">
+                                            <option value="50" selected>50</option>
+                                            <option value="100">100</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-1">
+                                        <button type="button" class="btn btn-outline-secondary w-100" id="clearFiltersBtn" title="Limpiar filtros">
+                                            <i class="fas fa-undo"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pestañas de productos -->
+            <ul class="nav nav-tabs mb-3" id="bagProductsTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="bag-products-tab" data-bs-toggle="tab" data-bs-target="#bag-products" type="button" role="tab" aria-controls="bag-products" aria-selected="true">
+                        <i class="fas fa-briefcase-medical me-1"></i>Productos en la maleta
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="warehouse-products-tab" data-bs-toggle="tab" data-bs-target="#warehouse-products" type="button" role="tab" aria-controls="warehouse-products" aria-selected="false">
+                        <i class="fas fa-warehouse me-1"></i>Productos en bodega
+                    </button>
+                </li>
+            </ul>
+
+            <div class="tab-content" id="bagProductsTabsContent">
+                <div class="tab-pane fade show active" id="bag-products" role="tabpanel" aria-labelledby="bag-products-tab">
+                    <div class="card border-primary mb-4">
+               <div class="card-header bg-primary text-white">
+                   <div class="d-flex justify-content-between align-items-center">
+                       <h5 class="card-title mb-0">
+                                    <i class="fas fa-boxes me-2"></i>Productos en la maleta
+                       </h5>
+                       <a href="{{ url_for('inventory.sync_all_emergency_bags', bag_id=bag.id) }}" 
+                          class="btn btn-light btn-sm" 
+                          title="Sincronizar con ubicaciones">
+                           <i class="fas fa-sync-alt me-1"></i>Sincronizar
+                       </a>
+                   </div>
+               </div>
+                        <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-striped table-hover">
+                                        <thead class="table-dark">
+                                            <tr>
+                                                <th width="120">Código</th>
+                                                <th>Producto</th>
+                                                <th width="120">Lote</th>
+                                                <th width="100">Cantidad</th>
+                                                <th width="100">Unidad</th>
+                                                <th width="120">Categoría</th>
+                                                <th width="150">Acciones</th>
+                                            </tr>
+                                        </thead>
+                                    <tbody id="bagProductsBody">
+                                        <!-- Contenido generado dinámicamente -->
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                            <nav aria-label="Paginación de productos en maleta" id="bagPaginationNav" style="display: none;">
+                                <ul class="pagination justify-content-center" id="bagPaginationList"></ul>
+                            </nav>
+
+                            <div id="bagNoResultsMessage" class="text-center py-4" style="display: none;">
+                                    <i class="fas fa-box-open fa-3x text-muted mb-3"></i>
+                                    <h5 class="text-muted">No hay productos en esta maleta</h5>
+                                <p class="text-muted">Usa la búsqueda para agregar productos</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+                <div class="tab-pane fade" id="warehouse-products" role="tabpanel" aria-labelledby="warehouse-products-tab">
+                    <div class="card border-success mb-4">
+                        <div class="card-header bg-success text-white">
+                            <h5 class="card-title mb-0">
+                                <i class="fas fa-plus-circle me-2"></i>Productos disponibles en bodega
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            <div id="availableProductsTable">
+                                <div class="table-responsive">
+                                    <table class="table table-striped table-hover">
+                                        <thead class="table-dark">
+                                            <tr>
+                                                <th>Código</th>
+                                                <th>Producto</th>
+                                                <th>Stock</th>
+                                                <th>Categoría</th>
+                                                <th>Acciones</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="availableProductsBody">
+                                            <!-- Los productos se cargarán aquí dinámicamente -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                                
+                                <nav aria-label="Paginación de productos" id="paginationNav" style="display: none;">
+                                    <ul class="pagination justify-content-center" id="paginationList">
+                                        <!-- La paginación se cargará aquí dinámicamente -->
+                                    </ul>
+                                </nav>
+                                
+                                <div id="loadingSpinner" class="text-center py-4" style="display: none;">
+                                    <div class="spinner-border text-primary" role="status">
+                                        <span class="visually-hidden">Cargando...</span>
+                                    </div>
+                                    <p class="mt-2 text-muted">Buscando productos...</p>
+                                </div>
+                                
+                                <div id="noResultsMessage" class="text-center py-4" style="display: none;">
+                                    <i class="fas fa-search fa-3x text-muted mb-3"></i>
+                                    <h5 class="text-muted">No se encontraron productos</h5>
+                                    <p class="text-muted">Intenta con otros términos de búsqueda</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Edición de Cantidad -->
+<div class="modal fade" id="editQuantityModal" tabindex="-1" aria-labelledby="editQuantityModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editQuantityModalLabel">Editar Cantidad</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="editQuantityForm">
+                    <input type="hidden" id="editProductId" name="product_id">
+                    <div class="mb-3">
+                        <label for="editProductName" class="form-label">Producto:</label>
+                        <input type="text" class="form-control" id="editProductName" readonly>
+                    </div>
+                    <div class="mb-3">
+                        <label for="editQuantity" class="form-label">Nueva Cantidad:</label>
+                        <input type="number" class="form-control" id="editQuantity" name="quantity" min="1" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="saveQuantityBtn">Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación de Eliminación -->
+<div class="modal fade" id="deleteConfirmModal" tabindex="-1" aria-labelledby="deleteConfirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deleteConfirmModalLabel">Eliminar Producto de la Maleta</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>Selecciona la cantidad a eliminar de <strong id="deleteProductName"></strong></p>
+                <p class="text-muted">El producto será transferido de vuelta a la bodega principal.</p>
+                
+                <div id="deleteBatchesContainer" class="mt-3">
+                    <!-- Los lotes se cargarán aquí dinámicamente -->
+                </div>
+                
+                <div class="mt-3">
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Total a eliminar: <span id="deleteTotalQuantity">0</span></strong>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" id="confirmDeleteBtn" disabled>Eliminar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Mover entre maletas -->
+<div class="modal fade" id="transferBetweenBagsModal" tabindex="-1" aria-labelledby="transferBetweenBagsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="transferBetweenBagsModalLabel"><i class="fas fa-exchange-alt me-2"></i>Mover a otra maleta</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>Producto: <strong id="transferProductName"></strong></p>
+                <p class="text-muted">Se transferirá directamente a la maleta elegida (no pasa por bodega).</p>
+                <div class="mb-3">
+                    <label for="transferDestBagSelect" class="form-label">Maleta destino</label>
+                    <select class="form-select" id="transferDestBagSelect">
+                        <option value="">-- Seleccione maleta --</option>
+                        {% for ob in other_bags|default([]) %}
+                        <option value="{{ ob.id }}">{{ ob.name }} ({{ ob.bag_code }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div id="transferBatchesContainer" class="mt-3">
+                    <!-- Lotes se cargan aquí -->
+                </div>
+                <div class="mt-3">
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Total a transferir: <span id="transferTotalQuantity">0</span></strong>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="confirmTransferBtn" disabled><i class="fas fa-exchange-alt me-1"></i>Transferir</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Selección de Lotes -->
+<div class="modal fade" id="batchSelectionModal" tabindex="-1" aria-labelledby="batchSelectionModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="batchSelectionModalLabel">Seleccionar Lotes</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="batchSelectionContent">
+                    <!-- El contenido se cargará aquí -->
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="confirmBatchSelection">Agregar Seleccionados</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% include 'inventory/partials/merge_lotes_modal.html' %}
+
+<script type="application/json" id="bagProductsDataJson">{{ current_products|tojson|safe }}</script>
+
+<script>
+// Variables globales
+let currentProductId = null;
+let currentProductName = null;
+let currentProductData = null;
+
+const bagProductsDataElement = document.getElementById('bagProductsDataJson');
+const bagProductsData = bagProductsDataElement ? JSON.parse(bagProductsDataElement.textContent || '[]') : [];
+const bagProducts = Array.isArray(bagProductsData) ? bagProductsData : [];
+
+window.onMergeLotesSuccess = function() {
+    location.reload();
+};
+let bagCurrentPage = 1;
+let warehouseCurrentPage = 1;
+let searchTimeout = null;
+
+function escapeHtml(text) {
+    if (typeof text !== 'string') {
+        return text === undefined || text === null ? '' : String(text);
+    }
+    return text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// Función para editar cantidad de producto
+function editProductQuantity(button) {
+    const productId = button.getAttribute('data-product-id');
+    const productName = button.getAttribute('data-product-name');
+    const currentQuantity = button.getAttribute('data-product-quantity');
+    
+    currentProductId = productId;
+    currentProductName = productName;
+    
+    // Llenar el modal
+    document.getElementById('editProductId').value = productId;
+    document.getElementById('editProductName').value = productName;
+    document.getElementById('editQuantity').value = currentQuantity;
+    
+    // Mostrar modal
+    const modal = new bootstrap.Modal(document.getElementById('editQuantityModal'));
+    modal.show();
+}
+
+// Función para eliminar producto
+// Función para agregar producto a la maleta
+function addProductToBag(productId, productCode, productName, stock, unit, category) {
+    // Crear movimiento de transferencia
+    const formData = new FormData();
+    formData.append('product_id', productId);
+    formData.append('quantity', 1);
+    formData.append('movement_type', 'transferencia');
+    formData.append('from_location_id', 1); // Bodega principal
+    formData.append('to_location_id', 4); // Caja de hospitalización
+    
+    fetch('/inventory/emergency-bags/{{ bag.id }}/add-batch-product', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache'
+        },
+        body: JSON.stringify({
+            inventory_item_id: productId,
+            batch_assignments: [{
+                batch_number: '1', // Por defecto, debería venir del modal
+                quantity: 1
+            }]
+        }),
+        cache: 'no-store'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Actualizar valores en tiempo real sin recargar toda la página
+            updateStockAfterChange(data);
+            
+            // Recargar solo las tablas de productos
+            updateBagProducts(bagCurrentPage);
+            searchProducts(getCurrentSearchTerm(), getCurrentCategory(), warehouseCurrentPage);
+        } else {
+            alert('Error al agregar producto: ' + (data.error || data.message));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al agregar producto: ' + error.message);
+    });
+}
+
+// Variables globales para el modal de lotes
+let currentProductForBatch = null;
+
+// Función para abrir modal de selección de lotes
+function openBatchSelectionModal(productId, productCode, productName, stock, unit, category) {
+    currentProductForBatch = {
+        id: productId,
+        code: productCode,
+        name: productName,
+        stock: stock,
+        unit: unit,
+        category: category
+    };
+    
+    // Cargar lotes disponibles
+    loadAvailableBatches(productId);
+    
+    // Mostrar modal
+    const modal = new bootstrap.Modal(document.getElementById('batchSelectionModal'));
+    modal.show();
+}
+
+// Función para cargar lotes disponibles (sin caché para ver datos en tiempo real)
+function loadAvailableBatches(productId) {
+    const url = '/inventory/api/bag-batches/' + productId + '?_t=' + Date.now();
+    fetch(url, {
+        method: 'GET',
+        headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate, max-age=0',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            displayBatches(data.batches, data.product);
+        } else {
+            alert('Error al cargar lotes: ' + data.error);
+        }
+    })
+    .catch(error => {
+        alert('Error al cargar lotes');
+    });
+}
+
+// Función para mostrar lotes
+function displayBatches(batches, product) {
+    const content = document.getElementById('batchSelectionContent');
+    
+    if (batches.length === 0) {
+        content.innerHTML = '<div class="alert alert-warning">No hay lotes disponibles para este producto.</div>';
+        return;
+    }
+    
+    let html = '<div class="mb-3">';
+    html += '<h6>Producto: <strong>' + product.name + '</strong></h6>';
+    html += '<p class="text-muted">Código: ' + product.item_code + ' | Stock disponible: ' + product.current_stock + '</p>';
+    html += '</div>';
+    
+    html += '<div class="table-responsive"><table class="table table-striped">';
+    html += '<thead><tr><th>Lote</th><th>Fabricante</th><th>Stock</th><th>Vencimiento</th><th>Proveedor</th><th>Cantidad</th></tr></thead>';
+    html += '<tbody>';
+    
+    batches.forEach(batch => {
+        const manufacturer = batch.manufacturer || 'Sin fabricante';
+        html += '<tr data-manufacturer="' + escapeHtml(manufacturer) + '" data-batch-number="' + escapeHtml(batch.batch_number) + '">';
+        html += '<td>' + batch.batch_number + '</td>';
+        html += '<td>' + manufacturer + '</td>';
+        html += '<td>' + batch.quantity + '</td>';
+        html += '<td>' + batch.expiration_date + '</td>';
+        html += '<td>' + batch.supplier + '</td>';
+        html += '<td>';
+        html += '<input type="number" class="form-control form-control-sm" id="quantity_' + batch.id + '" value="0" min="0" max="' + batch.quantity + '" style="width: 80px;">';
+        html += '</td>';
+        html += '</tr>';
+    });
+    
+    html += '</tbody></table></div>';
+    content.innerHTML = html;
+}
+
+// Función para actualizar selección de lotes
+function updateBatchSelection() {
+    if (!currentProductForBatch) {
+        alert('Error: No se encontró información del producto');
+        return;
+    }
+    
+    const quantityInputs = document.querySelectorAll('#batchSelectionContent input[type="number"]');
+    let totalQuantity = 0;
+    let batchAssignments = [];
+    
+    quantityInputs.forEach(input => {
+        const quantity = parseInt(input.value) || 0;
+        if (quantity > 0) {
+            const row = input.closest('tr');
+            const batchNumber = row && row.getAttribute('data-batch-number') ? row.getAttribute('data-batch-number').trim() : (row && row.querySelector('td:first-child') ? row.querySelector('td:first-child').textContent.trim() : 'SIN_LOTE');
+            const manufacturer = row && row.getAttribute('data-manufacturer') ? row.getAttribute('data-manufacturer').trim() : null;
+            
+            batchAssignments.push({
+                batch_number: batchNumber,
+                manufacturer: manufacturer || null,
+                quantity: quantity
+            });
+            
+            totalQuantity += quantity;
+        }
+    });
+    
+    if (totalQuantity === 0) {
+        alert('Por favor ingresa una cantidad mayor a 0');
+        return;
+    }
+    
+    if (totalQuantity > currentProductForBatch.stock) {
+        alert('La cantidad total no puede superar el stock disponible (' + currentProductForBatch.stock + ')');
+        return;
+    }
+    
+    // Confirmar agregado
+    if (confirm('¿Agregar ' + totalQuantity + ' unidades de ' + currentProductForBatch.name + ' a la maleta?')) {
+        addProductToBagWithBatches(currentProductForBatch.id, batchAssignments);
+    }
+}
+
+// Función para agregar producto con lotes específicos
+function addProductToBagWithBatches(productId, batchAssignments) {
+    fetch('/inventory/emergency-bags/{{ bag.id }}/add-batch-product', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            inventory_item_id: productId,
+            batch_assignments: batchAssignments
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(data.message);
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('batchSelectionModal'));
+            modal.hide();
+            // Recargar la página para mostrar los cambios
+            location.reload();
+        } else {
+            if (window.MergeLotesModal && MergeLotesModal.promptAfterError({
+                message: data.error,
+                suggest_lote_merge: data.suggest_lote_merge,
+                inventory_item_id: data.inventory_item_id
+            })) {
+                /* usuario abrió unificar lotes */
+            } else {
+                alert('Error al agregar producto: ' + (data.error || data.message));
+            }
+        }
+    })
+    .catch(error => {
+        alert('Error al agregar producto');
+    });
+}
+
+// Funciones para gestión de productos en la maleta
+function filterBagProducts() {
+    const searchTerm = (getCurrentSearchTerm() || '').trim().toLowerCase();
+    const categoryFilter = (getCurrentCategory() || '').trim();
+
+    return bagProducts.filter(item => {
+        if (!item || (item.total_quantity || item.quantity || 0) <= 0) {
+            return false;
+        }
+
+        const matchesSearch = !searchTerm ||
+            (item.name && item.name.toLowerCase().includes(searchTerm)) ||
+            (item.description && item.description.toLowerCase().includes(searchTerm)) ||
+            (item.item_code && item.item_code.toLowerCase().includes(searchTerm));
+
+        const matchesCategory = !categoryFilter || (item.category_name === categoryFilter);
+        return matchesSearch && matchesCategory;
+    });
+}
+
+function renderBagPagination(totalPages, currentPage) {
+    const paginationNav = document.getElementById('bagPaginationNav');
+    const paginationList = document.getElementById('bagPaginationList');
+
+    if (!paginationNav || !paginationList) return;
+
+    if (totalPages <= 1) {
+        paginationList.innerHTML = '';
+        paginationNav.style.display = 'none';
+        return;
+    }
+
+    let html = '';
+
+    if (currentPage > 1) {
+        html += '<li class="page-item"><a class="page-link bag-page-link" data-page="' + (currentPage - 1) + '" href="#">Anterior</a></li>';
+    }
+ 
+    const maxPagesToShow = 7;
+    let startPage = Math.max(1, currentPage - Math.floor(maxPagesToShow / 2));
+    let endPage = Math.min(totalPages, startPage + maxPagesToShow - 1);
+
+    if (endPage - startPage + 1 < maxPagesToShow) {
+        startPage = Math.max(1, endPage - maxPagesToShow + 1);
+    }
+
+    if (startPage > 1) {
+        html += '<li class="page-item"><a class="page-link bag-page-link" data-page="1" href="#">1</a></li>';
+        if (startPage > 2) {
+            html += '<li class="page-item disabled"><span class="page-link">…</span></li>';
+        }
+    }
+
+    for (let i = startPage; i <= endPage; i++) {
+        if (i === currentPage) {
+            html += '<li class="page-item active"><span class="page-link">' + i + '</span></li>';
+        } else {
+            html += '<li class="page-item"><a class="page-link bag-page-link" data-page="' + i + '" href="#">' + i + '</a></li>';
+        }
+    }
+
+    if (endPage < totalPages) {
+        if (endPage < totalPages - 1) {
+            html += '<li class="page-item disabled"><span class="page-link">…</span></li>';
+        }
+        html += '<li class="page-item"><a class="page-link bag-page-link" data-page="' + totalPages + '" href="#">' + totalPages + '</a></li>';
+    }
+
+    paginationList.innerHTML = html;
+    paginationNav.style.display = 'block';
+
+    const links = paginationList.querySelectorAll('.bag-page-link');
+    links.forEach(link => {
+        link.addEventListener('click', function(event) {
+            event.preventDefault();
+            const page = parseInt(this.getAttribute('data-page'), 10);
+            if (!isNaN(page)) {
+                updateBagProducts(page);
+            }
+        });
+    });
+}
+
+function updateBagProducts(page = 1) {
+    const tbody = document.getElementById('bagProductsBody');
+    const noResultsMessage = document.getElementById('bagNoResultsMessage');
+    const paginationNav = document.getElementById('bagPaginationNav');
+
+    if (!tbody) {
+        return;
+    }
+
+    const perPage = parseInt(getCurrentPerPage(), 10) || 10;
+    const filtered = filterBagProducts();
+    const totalItems = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
+    const targetPage = Math.min(Math.max(page, 1), totalPages);
+
+    bagCurrentPage = targetPage;
+
+    if (totalItems === 0) {
+        tbody.innerHTML = '';
+        if (noResultsMessage) noResultsMessage.style.display = 'block';
+        if (paginationNav) paginationNav.style.display = 'none';
+        return;
+    }
+
+    const startIndex = (targetPage - 1) * perPage;
+    const pageItems = filtered.slice(startIndex, startIndex + perPage);
+
+    let rowsHtml = '';
+    pageItems.forEach(item => {
+        // Manejar compatibilidad con datos antiguos (quantity) y nuevos (total_quantity)
+        const itemQuantity = item.total_quantity != null ? item.total_quantity : (item.quantity != null ? item.quantity : 0);
+        const batches = item.batches || [];
+        
+        // Si no hay batches pero hay quantity, crear un batch por defecto para compatibilidad
+        if (batches.length === 0 && itemQuantity > 0) {
+            batches.push({
+                batch_number: item.batch_number || 'SIN LOTE',
+                quantity: itemQuantity,
+                bag_item_id: item.id
+            });
+        }
+        
+        const itemName = escapeHtml(item.name || '');
+        const itemDescription = escapeHtml(item.description || '');
+        const itemCode = escapeHtml(item.item_code || '');
+        const itemUnit = escapeHtml(item.unit || '');
+        const itemCategory = escapeHtml(item.category_name || '');
+        const buttonNameAttr = escapeHtml(item.name || '');
+        const bagItemId = item.first_bag_item_id || item.id;
+        const hasMultipleBatches = batches.length > 1;
+        
+        rowsHtml += '<tr>';
+        rowsHtml += '<td><span class="badge bg-primary">' + itemCode + '</span></td>';
+        rowsHtml += '<td><strong>' + itemName + '</strong><br><small class="text-muted">' + itemDescription + '</small></td>';
+        
+        // Columna de Lote
+        rowsHtml += '<td>';
+        if (hasMultipleBatches) {
+            // Múltiples lotes - mostrar desplegable
+            const uniqueId = 'batch-details-' + item.inventory_item_id;
+            rowsHtml += '<div class="batch-info">';
+            rowsHtml += '<button class="btn btn-sm btn-outline-info batch-toggle-btn" type="button" data-bs-toggle="collapse" data-bs-target="#' + uniqueId + '" aria-expanded="false" aria-controls="' + uniqueId + '">';
+            rowsHtml += '<i class="fas fa-chevron-down me-1"></i>Ver Lotes (' + batches.length + ')';
+            rowsHtml += '</button>';
+            rowsHtml += '<div class="collapse mt-2" id="' + uniqueId + '">';
+            rowsHtml += '<div class="card card-body p-2">';
+            batches.forEach(batch => {
+                const batchNum = escapeHtml(batch.batch_number || 'SIN LOTE');
+                const batchQty = escapeHtml(batch.quantity || 0);
+                rowsHtml += '<div class="d-flex justify-content-between align-items-center mb-1">';
+                rowsHtml += '<span><strong>Lote:</strong> ' + batchNum + '</span>';
+                rowsHtml += '<span class="badge bg-secondary">' + batchQty + '</span>';
+                rowsHtml += '</div>';
+            });
+            rowsHtml += '</div>';
+            rowsHtml += '</div>';
+            rowsHtml += '</div>';
+        } else if (batches.length === 1) {
+            // Un solo lote - mostrar directamente
+            const batchNum = escapeHtml(batches[0].batch_number || 'SIN LOTE');
+            rowsHtml += '<span class="badge bg-info">' + batchNum + '</span>';
+        } else {
+            // Sin lotes
+            rowsHtml += '<span class="text-muted">-</span>';
+        }
+        rowsHtml += '</td>';
+        
+        rowsHtml += '<td><span class="badge bg-success">' + escapeHtml(itemQuantity) + '</span></td>';
+        rowsHtml += '<td><span class="badge bg-secondary">' + itemUnit + '</span></td>';
+        rowsHtml += '<td><span class="badge bg-info">' + itemCategory + '</span></td>';
+        rowsHtml += '<td>';
+        rowsHtml += '<div class="btn-group btn-group-sm">';
+        rowsHtml += '<button type="button" class="btn btn-info btn-sm transfer-between-bags-btn" ' +
+                    'data-product-id="' + bagItemId + '" ' +
+                    'data-product-name="' + buttonNameAttr + '" ' +
+                    'data-product-data=\'' + JSON.stringify(item).replace(/'/g, "&#39;") + '\' ' +
+                    'data-bs-toggle="modal" data-bs-target="#transferBetweenBagsModal" title="Mover a otra maleta">';
+        rowsHtml += '<i class="fas fa-exchange-alt"></i>';
+        rowsHtml += '</button>';
+        rowsHtml += '<button type="button" class="btn btn-danger btn-sm delete-item-btn" ' +
+                    'data-product-id="' + bagItemId + '" ' +
+                    'data-product-name="' + buttonNameAttr + '" ' +
+                    'data-product-data=\'' + JSON.stringify(item).replace(/'/g, "&#39;") + '\' ' +
+                    'data-bs-toggle="modal" data-bs-target="#deleteConfirmModal" title="Remover producto">';
+        rowsHtml += '<i class="fas fa-trash"></i>';
+        rowsHtml += '</button>';
+        rowsHtml += '</div>';
+        rowsHtml += '</td>';
+        rowsHtml += '</tr>';
+    });
+
+    tbody.innerHTML = rowsHtml;
+    if (noResultsMessage) noResultsMessage.style.display = 'none';
+
+    renderBagPagination(totalPages, targetPage);
+}
+
+// Función para agregar producto a la maleta
+function addProductToBag(productId, quantity) {
+    fetch('/inventory/emergency-bags/{{ bag.id }}/add-batch-product', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache'
+        },
+        body: JSON.stringify({
+            inventory_item_id: productId,
+            batch_assignments: [{
+                batch_number: '1', // Por defecto, debería venir del modal
+                quantity: quantity
+            }]
+        }),
+        cache: 'no-store'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(data.message);
+            // Cerrar modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('batchSelectionModal'));
+            if (modal) modal.hide();
+            
+            // Actualizar valores en tiempo real sin recargar toda la página
+            updateStockAfterChange(data);
+            
+            // Recargar solo las tablas de productos
+            updateBagProducts(bagCurrentPage);
+            searchProducts(getCurrentSearchTerm(), getCurrentCategory(), warehouseCurrentPage);
+        } else {
+            alert('Error al agregar producto: ' + (data.error || data.message));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error al agregar producto: ' + error.message);
+    });
+}
+
+// Función para buscar productos en tiempo real
+function searchProducts(searchTerm = '', category = '', page = 1) {
+    // Mostrar loading
+    showLoading();
+    
+    // Construir URL de búsqueda (con _t para evitar caché y ver datos en tiempo real)
+    const url = new URL('/inventory/api/search-products', window.location.origin);
+    url.searchParams.set('search', searchTerm);
+    url.searchParams.set('category', category);
+    url.searchParams.set('page', page);
+    url.searchParams.set('per_page', getCurrentPerPage());
+    url.searchParams.set('_t', String(Date.now()));
+    
+    fetch(url.toString(), {
+        headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate, max-age=0',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        hideLoading();
+        
+        if (data.success) {
+            displayProducts(data.products);
+            displayPagination(data.pagination);
+            warehouseCurrentPage = page;
+        } else {
+            showNoResults();
+        }
+    })
+    .catch(error => {
+        hideLoading();
+        showNoResults();
+    });
+}
+
+// Función para mostrar productos
+function displayProducts(products) {
+    const tbody = document.getElementById('availableProductsBody');
+    const noResults = document.getElementById('noResultsMessage');
+    const paginationNav = document.getElementById('paginationNav');
+    
+    if (products.length === 0) {
+        tbody.innerHTML = '';
+        noResults.style.display = 'block';
+        paginationNav.style.display = 'none';
+        return;
+    }
+    
+    noResults.style.display = 'none';
+    paginationNav.style.display = 'block';
+    
+    let html = '';
+    let hasProducts = false;
+    products.forEach(product => {
+        const stockValue = Number(product.current_stock);
+        if (isNaN(stockValue) || stockValue <= 0) {
+            return;
+        }
+        hasProducts = true;
+        const itemCode = escapeHtml(product.item_code || '');
+        const itemName = escapeHtml(product.name || '');
+        const itemDescription = escapeHtml(product.description || '');
+        const itemStock = escapeHtml(stockValue);
+        const itemCategory = escapeHtml(product.category_name || '');
+        const itemUnit = escapeHtml(product.unit || '');
+
+        html += '<tr>';
+        html += '<td><span class="badge bg-primary">' + itemCode + '</span></td>';
+        html += '<td><strong>' + itemName + '</strong><br><small class="text-muted">' + itemDescription + '</small></td>';
+        html += '<td><span class="badge bg-success">' + itemStock + '</span></td>';
+        html += '<td><span class="badge bg-info">' + itemCategory + '</span></td>';
+        html += '<td>';
+        html += '<button type="button" class="btn btn-success btn-sm add-batch-btn" ';
+        html += 'data-product-id="' + product.id + '" ';
+        html += 'data-product-code="' + itemCode + '" ';
+        html += 'data-product-name="' + itemName + '" ';
+        html += 'data-product-stock="' + stockValue + '" ';
+        html += 'data-product-unit="' + itemUnit + '" ';
+        html += 'data-product-category="' + itemCategory + '" ';
+        html += 'title="Agregar por lotes">';
+        html += '<i class="fas fa-boxes me-1"></i>Agregar por Lotes';
+        html += '</button>';
+        html += '</td>';
+        html += '</tr>';
+    });
+    
+    tbody.innerHTML = html;
+
+    if (!hasProducts) {
+        tbody.innerHTML = '';
+        noResults.style.display = 'block';
+        paginationNav.style.display = 'none';
+        return;
+    }
+    
+    // Agregar event listeners a los botones de agregar por lotes
+    const addBatchBtns = document.querySelectorAll('.add-batch-btn');
+    addBatchBtns.forEach(btn => {
+        btn.addEventListener('click', function() {
+            const productId = this.getAttribute('data-product-id');
+            const productCode = this.getAttribute('data-product-code');
+            const productName = this.getAttribute('data-product-name');
+            const productStock = this.getAttribute('data-product-stock');
+            const productUnit = this.getAttribute('data-product-unit');
+            const productCategory = this.getAttribute('data-product-category');
+            
+            openBatchSelectionModal(productId, productCode, productName, productStock, productUnit, productCategory);
+        });
+    });
+}
+
+// Función para mostrar paginación
+function displayPagination(pagination) {
+    const paginationList = document.getElementById('paginationList');
+    const paginationNav = document.getElementById('paginationNav');
+    
+    if (pagination.pages <= 1) {
+        paginationList.innerHTML = '';
+        if (paginationNav) paginationNav.style.display = 'none';
+        return;
+    }
+
+    if (paginationNav) paginationNav.style.display = 'block';
+    
+    let html = '';
+    
+    // Botón anterior
+    if (pagination.has_prev) {
+        html += '<li class="page-item"><a class="page-link" href="#" onclick="return changeWarehousePage(' + pagination.prev_num + ');">Anterior</a></li>';
+    }
+    
+    // Números de página
+    for (let i = 1; i <= pagination.pages; i++) {
+        if (i === pagination.page) {
+            html += '<li class="page-item active"><span class="page-link">' + i + '</span></li>';
+        } else {
+            html += '<li class="page-item"><a class="page-link" href="#" onclick="return changeWarehousePage(' + i + ');">' + i + '</a></li>';
+        }
+    }
+    
+    // Botón siguiente
+    if (pagination.has_next) {
+        html += '<li class="page-item"><a class="page-link" href="#" onclick="return changeWarehousePage(' + pagination.next_num + ');">Siguiente</a></li>';
+    }
+    
+    paginationList.innerHTML = html;
+}
+
+function changeWarehousePage(page) {
+    searchProducts(getCurrentSearchTerm(), getCurrentCategory(), page);
+    return false;
+}
+
+// Funciones auxiliares para obtener valores actuales
+function getCurrentSearchTerm() {
+    return document.getElementById('searchTerm').value;
+}
+
+function getCurrentCategory() {
+    return document.getElementById('categoryFilter').value;
+}
+
+function getCurrentPerPage() {
+    const select = document.getElementById('perPageSelect');
+    return select ? parseInt(select.value, 10) || 10 : 10;
+}
+
+function applyFilters(resetPages = true) {
+    if (resetPages) {
+        bagCurrentPage = 1;
+        warehouseCurrentPage = 1;
+    }
+
+    updateBagProducts(bagCurrentPage);
+    searchProducts(getCurrentSearchTerm(), getCurrentCategory(), warehouseCurrentPage);
+}
+
+function clearFilters() {
+    const searchInput = document.getElementById('searchTerm');
+    const categorySelect = document.getElementById('categoryFilter');
+    const perPageSelect = document.getElementById('perPageSelect');
+
+    if (searchInput) searchInput.value = '';
+    if (categorySelect) categorySelect.value = '';
+    if (perPageSelect) perPageSelect.value = '50';
+
+    applyFilters(true);
+}
+
+function scheduleFilterUpdate() {
+    if (searchTimeout) {
+        clearTimeout(searchTimeout);
+    }
+    searchTimeout = setTimeout(() => applyFilters(true), 300);
+}
+
+// Funciones para mostrar/ocultar estados
+function showLoading() {
+    document.getElementById('loadingSpinner').style.display = 'block';
+    document.getElementById('availableProductsBody').innerHTML = '';
+    document.getElementById('paginationNav').style.display = 'none';
+    document.getElementById('noResultsMessage').style.display = 'none';
+}
+
+function hideLoading() {
+    document.getElementById('loadingSpinner').style.display = 'none';
+}
+
+function showNoResults() {
+    document.getElementById('noResultsMessage').style.display = 'block';
+    document.getElementById('paginationNav').style.display = 'none';
+}
+
+// Función para actualizar stock después de cambios sin recargar toda la página
+function updateStockAfterChange(data) {
+    // Actualizar stock en la tabla de productos disponibles si tenemos el inventory_item_id
+    if (data.inventory_item_id && data.bodega_stock !== undefined) {
+        // Buscar la fila del producto en la tabla de disponibles
+        const rows = document.querySelectorAll('#availableProductsBody tr');
+        rows.forEach(row => {
+            const addBtn = row.querySelector('.add-batch-btn');
+            if (addBtn && addBtn.getAttribute('data-product-id') == data.inventory_item_id) {
+                // Actualizar el stock mostrado
+                const stockBadge = row.querySelector('td:nth-child(3) .badge');
+                if (stockBadge) {
+                    stockBadge.textContent = data.bodega_stock;
+                    stockBadge.className = data.bodega_stock > 0 ? 'badge bg-success' : 'badge bg-danger';
+                }
+                // Actualizar el atributo data-product-stock
+                addBtn.setAttribute('data-product-stock', data.bodega_stock);
+            }
+        });
+    }
+    
+    // Actualizar stock en la tabla de productos de la maleta si tenemos el inventory_item_id
+    if (data.inventory_item_id && data.maleta_stock !== undefined) {
+        // Buscar la fila del producto en la tabla de la maleta
+        const bagRows = document.querySelectorAll('#bagProductsBody tr');
+        bagRows.forEach(row => {
+            const deleteBtn = row.querySelector('button[data-product-id]');
+            if (deleteBtn && deleteBtn.getAttribute('data-product-id')) {
+                // Actualizar la cantidad mostrada
+                const quantityBadge = row.querySelector('td:nth-child(3) .badge');
+                if (quantityBadge) {
+                    quantityBadge.textContent = data.maleta_stock;
+                }
+            }
+        });
+    }
+}
+
+// Event listeners
+document.addEventListener('DOMContentLoaded', function() {
+    // Inicializar tablas
+    updateBagProducts(bagCurrentPage);
+    searchProducts(getCurrentSearchTerm(), getCurrentCategory(), warehouseCurrentPage);
+    
+    const searchForm = document.getElementById('searchForm');
+    if (searchForm) {
+        searchForm.addEventListener('submit', function(event) {
+            event.preventDefault();
+        });
+    }
+    
+    // Botón de guardar cantidad
+    const saveQuantityBtn = document.getElementById('saveQuantityBtn');
+    if (saveQuantityBtn) {
+        saveQuantityBtn.addEventListener('click', function() {
+            const productId = document.getElementById('editProductId').value;
+            const newQuantity = document.getElementById('editQuantity').value;
+            
+            if (!productId || !newQuantity) {
+                alert('Por favor completa todos los campos');
+                return;
+            }
+            
+            fetch('/inventory/emergency-bags/items/' + productId + '/update', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Cache-Control': 'no-cache',
+                    'Pragma': 'no-cache'
+                },
+                body: JSON.stringify({
+                    quantity: newQuantity
+                }),
+                cache: 'no-store'
+            })
+            .then(response => {
+                // Verificar que la respuesta no viene del caché
+                if (response.headers.get('X-From-Cache')) {
+                    console.warn('Respuesta desde caché detectada');
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.success) {
+                    // Cerrar el modal
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('editQuantityModal'));
+                    if (modal) modal.hide();
+                    
+                    // Actualizar valores en tiempo real sin recargar toda la página
+                    updateStockAfterChange(data);
+                    
+                    // Recargar solo las tablas de productos
+                    updateBagProducts(bagCurrentPage);
+                    searchProducts(getCurrentSearchTerm(), getCurrentCategory(), warehouseCurrentPage);
+                    
+                    // Mostrar mensaje de éxito
+                    alert(data.message);
+                } else {
+                    alert('Error al actualizar cantidad: ' + (data.error || data.message));
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error al actualizar cantidad: ' + error.message);
+            });
+        });
+    }
+    
+    // Variable para datos del producto en modal de transferir entre maletas
+    let transferProductData = null;
+    
+    // Inicializar modal Mover entre maletas
+    const transferBetweenBagsModalEl = document.getElementById('transferBetweenBagsModal');
+    if (transferBetweenBagsModalEl) {
+        transferBetweenBagsModalEl.addEventListener('show.bs.modal', function (event) {
+            const triggerButton = event.relatedTarget;
+            if (!triggerButton || !triggerButton.classList.contains('transfer-between-bags-btn')) return;
+            const productDataStr = triggerButton.getAttribute('data-product-data');
+            try {
+                transferProductData = productDataStr ? JSON.parse(productDataStr.replace(/&#39;/g, "'")) : null;
+            } catch (e) {
+                transferProductData = null;
+            }
+            const productName = triggerButton.getAttribute('data-product-name') || '';
+            const nameEl = document.getElementById('transferProductName');
+            if (nameEl) nameEl.textContent = productName;
+            document.getElementById('transferDestBagSelect').value = '';
+            document.getElementById('transferTotalQuantity').textContent = '0';
+            document.getElementById('confirmTransferBtn').disabled = true;
+            loadTransferBatches();
+        });
+    }
+    
+    function loadTransferBatches() {
+        const container = document.getElementById('transferBatchesContainer');
+        const totalEl = document.getElementById('transferTotalQuantity');
+        const confirmBtn = document.getElementById('confirmTransferBtn');
+        if (!transferProductData || !transferProductData.batches || transferProductData.batches.length === 0) {
+            container.innerHTML = '<div class="alert alert-warning">No hay lotes disponibles.</div>';
+            if (totalEl) totalEl.textContent = '0';
+            if (confirmBtn) confirmBtn.disabled = true;
+            return;
+        }
+        let html = '<div class="table-responsive"><table class="table table-striped"><thead><tr><th>Lote</th><th>Disponible</th><th>Cantidad a transferir</th></tr></thead><tbody>';
+        transferProductData.batches.forEach((batch, index) => {
+            const batchNum = (batch.batch_number || 'SIN LOTE').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const qty = batch.quantity || 0;
+            const bagItemId = batch.bag_item_id || 0;
+            const inputId = 'transfer_quantity_' + index;
+            html += '<tr><td><strong>' + batchNum + '</strong></td><td><span class="badge bg-info">' + qty + '</span></td>';
+            html += '<td><input type="number" class="form-control transfer-quantity-input" id="' + inputId + '" data-bag-item-id="' + bagItemId + '" data-batch-number="' + batchNum + '" min="0" max="' + qty + '" value="0"></td></tr>';
+        });
+        html += '</tbody></table></div>';
+        container.innerHTML = html;
+        container.querySelectorAll('.transfer-quantity-input').forEach(input => {
+            input.addEventListener('input', updateTransferTotal);
+            input.addEventListener('change', updateTransferTotal);
+        });
+        if (totalEl) totalEl.textContent = '0';
+        if (confirmBtn) confirmBtn.disabled = true;
+    }
+    
+    function updateTransferTotal() {
+        const inputs = document.querySelectorAll('.transfer-quantity-input');
+        let total = 0;
+        inputs.forEach(input => {
+            const value = parseInt(input.value, 10) || 0;
+            const max = parseInt(input.getAttribute('max'), 10) || 0;
+            if (value > max) { input.value = max; total += max; } else { total += value; }
+        });
+        const totalEl = document.getElementById('transferTotalQuantity');
+        const confirmBtn = document.getElementById('confirmTransferBtn');
+        if (totalEl) totalEl.textContent = total;
+        const destSelect = document.getElementById('transferDestBagSelect');
+        if (confirmBtn) confirmBtn.disabled = total === 0 || !destSelect || !destSelect.value;
+    }
+    
+    const confirmTransferBtn = document.getElementById('confirmTransferBtn');
+    if (confirmTransferBtn) {
+        confirmTransferBtn.addEventListener('click', function () {
+            const destSelect = document.getElementById('transferDestBagSelect');
+            const destBagId = destSelect ? destSelect.value : '';
+            if (!destBagId) {
+                alert('Selecciona la maleta destino.');
+                return;
+            }
+            const inputs = document.querySelectorAll('.transfer-quantity-input');
+            const removals = [];
+            inputs.forEach(input => {
+                const quantity = parseInt(input.value, 10) || 0;
+                if (quantity > 0) {
+                    removals.push({
+                        bag_item_id: parseInt(input.getAttribute('data-bag-item-id'), 10),
+                        batch_number: input.getAttribute('data-batch-number') || 'SIN LOTE',
+                        quantity: quantity
+                    });
+                }
+            });
+            if (removals.length === 0) {
+                alert('Indica la cantidad a transferir en al menos un lote.');
+                return;
+            }
+            confirmTransferBtn.disabled = true;
+            fetch('/inventory/emergency-bags/items/transfer-between-bags', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    source_bag_id: {{ bag.id }},
+                    dest_bag_id: parseInt(destBagId, 10),
+                    removals: removals
+                })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    alert('✅ ' + data.message);
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('transferBetweenBagsModal'));
+                    if (modal) modal.hide();
+                    location.reload();
+                } else {
+                    alert('Error: ' + (data.error || data.message));
+                    confirmTransferBtn.disabled = false;
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Error: ' + err.message);
+                confirmTransferBtn.disabled = false;
+            });
+        });
+    }
+    
+    document.getElementById('transferDestBagSelect').addEventListener('change', updateTransferTotal);
+    
+    // Inicializar modal de eliminación
+    const deleteConfirmModalEl = document.getElementById('deleteConfirmModal');
+    if (deleteConfirmModalEl) {
+        deleteConfirmModalEl.addEventListener('show.bs.modal', function (event) {
+            const triggerButton = event.relatedTarget;
+            currentProductId = triggerButton ? triggerButton.getAttribute('data-product-id') : null;
+            currentProductName = triggerButton ? triggerButton.getAttribute('data-product-name') : null;
+            const productDataStr = triggerButton ? triggerButton.getAttribute('data-product-data') : null;
+            
+            try {
+                currentProductData = productDataStr ? JSON.parse(productDataStr.replace(/&#39;/g, "'")) : null;
+            } catch (e) {
+                console.error('Error parsing product data:', e);
+                currentProductData = null;
+            }
+            
+            const deleteProductNameEl = document.getElementById('deleteProductName');
+            if (deleteProductNameEl) {
+                deleteProductNameEl.textContent = currentProductName || '';
+            }
+            
+            // Cargar lotes en el modal
+            loadDeleteBatches();
+        });
+    }
+    
+    // Función para cargar lotes en el modal de eliminación
+    function loadDeleteBatches() {
+        const container = document.getElementById('deleteBatchesContainer');
+        const totalQuantityEl = document.getElementById('deleteTotalQuantity');
+        const confirmBtn = document.getElementById('confirmDeleteBtn');
+        
+        if (!currentProductData || !currentProductData.batches || currentProductData.batches.length === 0) {
+            container.innerHTML = '<div class="alert alert-warning">No hay lotes disponibles para este producto.</div>';
+            totalQuantityEl.textContent = '0';
+            confirmBtn.disabled = true;
+            return;
+        }
+        
+        let html = '<div class="table-responsive"><table class="table table-striped">';
+        html += '<thead><tr><th>Lote</th><th>Disponible</th><th>Cantidad a Eliminar</th></tr></thead>';
+        html += '<tbody>';
+        
+        currentProductData.batches.forEach((batch, index) => {
+            const batchNum = escapeHtml(batch.batch_number || 'SIN LOTE');
+            const batchQty = batch.quantity || 0;
+            const bagItemId = batch.bag_item_id;
+            const inputId = 'delete_quantity_' + index;
+            
+            html += '<tr>';
+            html += '<td><strong>' + batchNum + '</strong></td>';
+            html += '<td><span class="badge bg-info">' + batchQty + '</span></td>';
+            html += '<td>';
+            html += '<input type="number" class="form-control delete-quantity-input" ' +
+                    'id="' + inputId + '" ' +
+                    'data-bag-item-id="' + bagItemId + '" ' +
+                    'data-batch-number="' + batchNum + '" ' +
+                    'min="0" max="' + batchQty + '" ' +
+                    'value="0">';
+            html += '</td>';
+            html += '</tr>';
+        });
+        
+        html += '</tbody></table></div>';
+        container.innerHTML = html;
+        
+        totalQuantityEl.textContent = '0';
+        confirmBtn.disabled = true;
+        
+        // Agregar event listeners a los inputs después de insertar el HTML
+        const quantityInputs = container.querySelectorAll('.delete-quantity-input');
+        quantityInputs.forEach(input => {
+            input.addEventListener('input', updateDeleteTotal);
+            input.addEventListener('change', updateDeleteTotal);
+        });
+    }
+    
+    // Función para actualizar el total a eliminar
+    function updateDeleteTotal() {
+        const inputs = document.querySelectorAll('.delete-quantity-input');
+        let total = 0;
+        
+        inputs.forEach(input => {
+            const value = parseInt(input.value) || 0;
+            const max = parseInt(input.getAttribute('max')) || 0;
+            // Validar que no exceda el máximo
+            if (value > max) {
+                input.value = max;
+                total += max;
+            } else {
+                total += value;
+            }
+        });
+        
+        const totalQuantityEl = document.getElementById('deleteTotalQuantity');
+        const confirmBtn = document.getElementById('confirmDeleteBtn');
+        
+        if (totalQuantityEl) {
+            totalQuantityEl.textContent = total;
+        }
+        
+        if (confirmBtn) {
+            confirmBtn.disabled = total === 0;
+        }
+    }
+    
+    // Hacer la función disponible globalmente para debugging
+    window.updateDeleteTotal = updateDeleteTotal;
+    
+    // Botón de confirmar eliminación
+    const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+    if (confirmDeleteBtn) {
+        confirmDeleteBtn.addEventListener('click', function() {
+            const inputs = document.querySelectorAll('.delete-quantity-input');
+            const removals = [];
+            
+            inputs.forEach(input => {
+                const quantity = parseInt(input.value) || 0;
+                if (quantity > 0) {
+                    removals.push({
+                        bag_item_id: parseInt(input.getAttribute('data-bag-item-id')),
+                        batch_number: input.getAttribute('data-batch-number'),
+                        quantity: quantity
+                    });
+                }
+            });
+            
+            if (removals.length === 0) {
+                alert('Por favor selecciona al menos una cantidad a eliminar');
+                return;
+            }
+            
+            if (!confirm('¿Estás seguro de eliminar las cantidades seleccionadas de la maleta?')) {
+                return;
+            }
+            
+            fetch('/inventory/emergency-bags/items/remove-partial', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    removals: removals
+                })
+            })
+            .then(async response => {
+                const contentType = response.headers.get('content-type');
+                
+                if (!response.ok) {
+                    // Si la respuesta no es JSON, leer como texto
+                    if (!contentType || !contentType.includes('application/json')) {
+                        const text = await response.text();
+                        console.error('Respuesta no JSON:', text.substring(0, 500));
+                        throw new Error(`Error HTTP ${response.status}: El servidor devolvió una respuesta no válida`);
+                    }
+                    // Si es JSON, parsearlo
+                    const data = await response.json();
+                    throw new Error(data.error || data.message || `Error HTTP: ${response.status}`);
+                }
+                
+                // Verificar que la respuesta sea JSON
+                if (!contentType || !contentType.includes('application/json')) {
+                    const text = await response.text();
+                    console.error('Respuesta no JSON:', text.substring(0, 500));
+                    throw new Error('El servidor devolvió una respuesta no válida (no es JSON)');
+                }
+                
+                return response.json();
+            })
+            .then(data => {
+                if (data.success) {
+                    alert('✅ ' + data.message);
+                    location.reload();
+                } else {
+                    alert('Error al eliminar producto: ' + (data.message || data.error || 'Error desconocido'));
+                }
+            })
+            .catch(error => {
+                console.error('Error completo:', error);
+                alert('Error al eliminar producto: ' + error.message);
+            });
+        });
+    }
+    
+    // Búsqueda en tiempo real
+    const searchTerm = document.getElementById('searchTerm');
+    const categoryFilter = document.getElementById('categoryFilter');
+    const perPageSelect = document.getElementById('perPageSelect');
+    const clearFiltersBtn = document.getElementById('clearFiltersBtn');
+    
+    if (searchTerm) {
+        searchTerm.addEventListener('input', scheduleFilterUpdate);
+    }
+    
+    if (categoryFilter) {
+        categoryFilter.addEventListener('change', function() {
+            applyFilters(true);
+        });
+    }
+    
+    if (perPageSelect) {
+        perPageSelect.addEventListener('change', function() {
+            applyFilters(true);
+        });
+    }
+
+    if (clearFiltersBtn) {
+        clearFiltersBtn.addEventListener('click', clearFilters);
+    }
+    
+    // Botón de confirmar selección de lotes
+    const confirmBtn = document.getElementById('confirmBatchSelection');
+    if (confirmBtn) {
+        confirmBtn.addEventListener('click', updateBatchSelection);
+    }
+
+    const bagNameInput = document.getElementById('bagNameInput');
+    const saveBagNameBtn = document.getElementById('saveBagNameBtn');
+    const bagNameFeedback = document.getElementById('bagNameSaveFeedback');
+    if (bagNameInput && saveBagNameBtn) {
+        function setBagNameFeedback(msg, kind) {
+            if (!bagNameFeedback) return;
+            bagNameFeedback.textContent = msg || '';
+            bagNameFeedback.classList.remove('d-none', 'text-danger', 'text-success', 'text-muted');
+            if (!msg) {
+                bagNameFeedback.classList.add('d-none');
+                return;
+            }
+            if (kind === 'error') {
+                bagNameFeedback.classList.add('text-danger');
+            } else if (kind === 'ok') {
+                bagNameFeedback.classList.add('text-success');
+            } else {
+                bagNameFeedback.classList.add('text-muted');
+            }
+        }
+        saveBagNameBtn.addEventListener('click', function() {
+            const name = (bagNameInput.value || '').trim();
+            if (!name) {
+                setBagNameFeedback('Indique un nombre.', 'error');
+                bagNameInput.focus();
+                return;
+            }
+            saveBagNameBtn.disabled = true;
+            setBagNameFeedback('');
+            fetch('/inventory/emergency-bags/{{ bag.id }}/update-name', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name })
+            })
+                .then(function(r) { return r.json().then(function(j) { return { ok: r.ok, body: j }; }); })
+                .then(function(res) {
+                    saveBagNameBtn.disabled = false;
+                    if (res.body.success) {
+                        setBagNameFeedback(res.body.message || 'Guardado.', 'ok');
+                        var nameEl = document.querySelector('.bag-title-name');
+                        if (nameEl && res.body.name) {
+                            nameEl.textContent = res.body.name;
+                        }
+                    } else {
+                        setBagNameFeedback(res.body.message || 'No se pudo guardar.', 'error');
+                    }
+                })
+                .catch(function() {
+                    saveBagNameBtn.disabled = false;
+                    setBagNameFeedback('Error de red al guardar.', 'error');
+                });
+        });
+    }
+});
+</script>
+{% endblock %}

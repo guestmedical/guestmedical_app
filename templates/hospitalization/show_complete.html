@@ -1,0 +1,986 @@
+{% extends "base.html" %}
+
+{% block title %}Hospitalización {{ hospitalization.hospitalization_code }} - GUESTMEDICAL{% endblock %}
+
+{% block extra_css %}
+<style>
+    .hospitalization-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 2rem 0;
+        margin-bottom: 2rem;
+    }
+    
+    .card {
+        box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+        border: 1px solid rgba(0, 0, 0, 0.125);
+    }
+    
+    .card-header {
+        background-color: #f8f9fa;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.125);
+    }
+    
+    .loading-spinner {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 2rem;
+    }
+    
+    .journey-status {
+        background: linear-gradient(45deg, #28a745, #20c997);
+        color: white;
+        padding: 1rem;
+        border-radius: 0.5rem;
+        margin-bottom: 1rem;
+    }
+    
+    .journey-status.inactive {
+        background: linear-gradient(45deg, #dc3545, #fd7e14);
+    }
+    
+    .action-buttons {
+        position: sticky;
+        top: 20px;
+        z-index: 1000;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="hospitalization-header">
+        <div class="container">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <h1 class="mb-0">
+                        <i class="fas fa-hospital me-2"></i>
+                        Hospitalización {{ hospitalization.hospitalization_code }}
+                    </h1>
+                    <p class="mb-0 mt-2">
+                        {{ hospitalization.patient.first_name }} {{ hospitalization.patient.last_name }} - 
+                        {{ hospitalization.patient.identification }}
+                    </p>
+                </div>
+                <div class="col-md-4 text-end">
+                    <a href="{{ url_for('hospitalization.index') }}" class="btn btn-outline-light">
+                        <i class="fas fa-arrow-left me-1"></i>Volver
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Estado de Jornada -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div id="journeyStatus" class="journey-status">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <h5 class="mb-0">
+                                <i class="fas fa-user-md me-2"></i>
+                                <span id="journeyStatusText">Verificando estado de jornada...</span>
+                            </h5>
+                            <small id="journeyStatusDetails">Cargando información del turno actual</small>
+                        </div>
+                        <div class="col-md-4 text-end">
+                            <button id="journeyToggleBtn" class="btn btn-light" onclick="toggleJourney()" disabled>
+                                <i class="fas fa-spinner fa-spin me-1"></i>Cargando...
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Botones de Acción -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-tools me-2"></i>Acciones Rápidas</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-3 mb-2">
+                                <button class="btn btn-primary w-100" onclick="openAddServiceModal()" id="addServiceBtn" disabled>
+                                    <i class="fas fa-concierge-bell me-1"></i>Agregar Servicio
+                                </button>
+                            </div>
+                            <div class="col-md-3 mb-2">
+                                <button class="btn btn-success w-100" onclick="openAddMedicationModal()" id="addMedicationBtn" disabled>
+                                    <i class="fas fa-pills me-1"></i>Agregar Medicamento
+                                </button>
+                            </div>
+                            <div class="col-md-3 mb-2">
+                                <button class="btn btn-info w-100" onclick="openAddEquipmentModal()" id="addEquipmentBtn" disabled>
+                                    <i class="fas fa-stethoscope me-1"></i>Agregar Equipo
+                                </button>
+                            </div>
+                            <div class="col-md-3 mb-2">
+                                <button class="btn btn-warning w-100" onclick="openAddLaboratoryModal()" id="addLaboratoryBtn" disabled>
+                                    <i class="fas fa-flask me-1"></i>Agregar Laboratorio
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Información del Paciente -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-user me-2"></i>Información del Paciente</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-sm-4"><strong>Nombre:</strong></div>
+                            <div class="col-sm-8">{{ hospitalization.patient.first_name }} {{ hospitalization.patient.last_name }}</div>
+                            
+                            <div class="col-sm-4"><strong>Identificación:</strong></div>
+                            <div class="col-sm-8">{{ hospitalization.patient.identification }}</div>
+                            
+                            <div class="col-sm-4"><strong>Teléfono:</strong></div>
+                            <div class="col-sm-8">{{ hospitalization.patient.phone or 'No registrado' }}</div>
+                            
+                            <div class="col-sm-4"><strong>Email:</strong></div>
+                            <div class="col-sm-8">{{ hospitalization.patient.email or 'No registrado' }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-calendar me-2"></i>Información de Hospitalización</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-sm-4"><strong>Fecha Admisión:</strong></div>
+                            <div class="col-sm-8">{{ hospitalization.admission_date.strftime('%d/%m/%Y') }}</div>
+                            
+                            <div class="col-sm-4"><strong>Estado:</strong></div>
+                            <div class="col-sm-8">
+                                <span class="badge bg-success">{{ hospitalization.status }}</span>
+                            </div>
+                            
+                            <div class="col-sm-4"><strong>Dirección:</strong></div>
+                            <div class="col-sm-8">
+                                <i class="fas fa-home me-2 text-primary"></i>{{ hospitalization.address }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Contenido Principal -->
+        <div class="row">
+            <!-- Turnos -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-user-clock me-2"></i>Turnos del Personal</h5>
+                        <button class="btn btn-sm btn-outline-primary" onclick="loadShifts()">
+                            <i class="fas fa-sync me-1"></i>Actualizar
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="shiftsList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Servicios -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-concierge-bell me-2"></i>Servicios Médicos</h5>
+                        <button class="btn btn-sm btn-outline-primary" onclick="loadServices()">
+                            <i class="fas fa-sync me-1"></i>Actualizar
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="servicesList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Medicamentos -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-pills me-2"></i>Medicamentos</h5>
+                        <button class="btn btn-sm btn-outline-primary" onclick="loadMedications()">
+                            <i class="fas fa-sync me-1"></i>Actualizar
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="medicationsList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Equipos Médicos -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-stethoscope me-2"></i>Equipos Médicos</h5>
+                        <button class="btn btn-sm btn-outline-primary" onclick="loadEquipment()">
+                            <i class="fas fa-sync me-1"></i>Actualizar
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="equipmentList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Laboratorio -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-flask me-2"></i>Exámenes de Laboratorio</h5>
+                        <button class="btn btn-sm btn-outline-primary" onclick="loadLaboratory()">
+                            <i class="fas fa-sync me-1"></i>Actualizar
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="laboratoryList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Transporte -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-ambulance me-2"></i>Transporte</h5>
+                        <button class="btn btn-sm btn-outline-primary" onclick="loadTransports()">
+                            <i class="fas fa-sync me-1"></i>Actualizar
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="transportsList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Agregar Servicio -->
+<div class="modal fade" id="addServiceModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-concierge-bell me-2"></i>Agregar Servicio Médico</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addServiceForm">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Buscar Servicio</label>
+                            <input type="text" class="form-control" id="serviceSearch" placeholder="Escriba para buscar...">
+                            <div id="serviceResults" class="mt-2"></div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Cantidad</label>
+                            <input type="number" class="form-control" id="serviceQuantity" value="1" min="1">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Diagnóstico</label>
+                        <textarea class="form-control" id="serviceDiagnosis" rows="3" placeholder="Diagnóstico o motivo del servicio"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Observaciones</label>
+                        <textarea class="form-control" id="serviceObservations" rows="2" placeholder="Observaciones adicionales"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="addService()">Agregar Servicio</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Agregar Medicamento -->
+<div class="modal fade" id="addMedicationModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-pills me-2"></i>Agregar Medicamento</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addMedicationForm">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Buscar Medicamento</label>
+                            <input type="text" class="form-control" id="medicationSearch" placeholder="Escriba para buscar...">
+                            <div id="medicationResults" class="mt-2"></div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Cantidad</label>
+                            <input type="number" class="form-control" id="medicationQuantity" value="1" min="0.1" step="0.1">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Número de Lote</label>
+                            <input type="text" class="form-control" id="medicationLot" placeholder="Número de lote">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Estado</label>
+                            <select class="form-control" id="medicationStatus">
+                                <option value="pending">Pendiente</option>
+                                <option value="administered">Administrado</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Observaciones</label>
+                        <textarea class="form-control" id="medicationObservations" rows="3" placeholder="Observaciones sobre la administración"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="addMedication()">Agregar Medicamento</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Agregar Equipo -->
+<div class="modal fade" id="addEquipmentModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-stethoscope me-2"></i>Agregar Equipo Médico</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addEquipmentForm">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Buscar Equipo</label>
+                            <input type="text" class="form-control" id="equipmentSearch" placeholder="Escriba para buscar...">
+                            <div id="equipmentResults" class="mt-2"></div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Estado</label>
+                            <select class="form-control" id="equipmentStatus">
+                                <option value="in_use">En uso</option>
+                                <option value="available">Disponible</option>
+                                <option value="maintenance">Mantenimiento</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Horas de Uso Estimadas</label>
+                            <input type="number" class="form-control" id="equipmentHours" value="1" min="0.1" step="0.1">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Costo por Hora</label>
+                            <input type="number" class="form-control" id="equipmentCost" value="0" min="0" step="0.01">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Observaciones</label>
+                        <textarea class="form-control" id="equipmentObservations" rows="3" placeholder="Observaciones sobre el uso del equipo"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="addEquipment()">Agregar Equipo</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Agregar Laboratorio -->
+<div class="modal fade" id="addLaboratoryModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-flask me-2"></i>Agregar Examen de Laboratorio</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addLaboratoryForm">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Buscar Examen</label>
+                            <input type="text" class="form-control" id="laboratorySearch" placeholder="Escriba para buscar...">
+                            <div id="laboratoryResults" class="mt-2"></div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Cantidad</label>
+                            <input type="number" class="form-control" id="laboratoryQuantity" value="1" min="1">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Tipo de Precio</label>
+                            <select class="form-control" id="laboratoryPriceType">
+                                <option value="base_price">Precio Base</option>
+                                <option value="urgent_price">Precio Urgente</option>
+                                <option value="insurance_price">Precio Seguro</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Precio Unitario</label>
+                            <input type="number" class="form-control" id="laboratoryPrice" value="0" min="0" step="0.01" readonly>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Observaciones</label>
+                        <textarea class="form-control" id="laboratoryObservations" rows="3" placeholder="Observaciones sobre el examen"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="addLaboratory()">Agregar Examen</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Confirmar Fin de Jornada -->
+<div class="modal fade" id="endJourneyModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-sign-out-alt me-2"></i>Finalizar Jornada</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Está seguro de que desea finalizar su jornada actual?</p>
+                <div class="mb-3">
+                    <label class="form-label">Observaciones de fin de jornada</label>
+                    <textarea class="form-control" id="endJourneyNotes" rows="3" placeholder="Observaciones sobre el turno completado"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" onclick="confirmEndJourney()">Finalizar Jornada</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/hospitalization-show.js') }}"></script>
+<script>
+// Variables globales
+let currentJourneyStatus = null;
+let selectedService = null;
+let selectedMedication = null;
+let selectedEquipment = null;
+let selectedLaboratory = null;
+
+// Inicializar datos desde el template
+document.addEventListener('DOMContentLoaded', function() {
+    // Pasar datos del template al JavaScript
+    initializeHospitalizationData({
+        hospitalizationId: {{ hospitalization.id }},
+        isAdmin: {% if current_user.role_id in [1, 5] %}true{% else %}false{% endif %},
+        currentUserId: {{ current_user.id }}
+    });
+    
+    // Verificar estado de jornada al cargar
+    checkJourneyStatus();
+    
+    // Cargar datos iniciales
+    loadInitialData();
+});
+
+// Función para verificar estado de jornada
+function checkJourneyStatus() {
+    fetch(`/hospitalization/api/shifts?hospitalization_id=${hospitalizationId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                updateJourneyStatus(data.shifts);
+            } else {
+                showJourneyError(data.message);
+            }
+        })
+        .catch(error => {
+            showJourneyError('Error de conexión');
+        });
+}
+
+// Función para actualizar estado de jornada
+function updateJourneyStatus(shifts) {
+    const currentUserShifts = shifts.filter(shift => 
+        shift.employee_id === currentUserId && 
+        shift.shift_status === 'active'
+    );
+    
+    const journeyStatusDiv = document.getElementById('journeyStatus');
+    const journeyStatusText = document.getElementById('journeyStatusText');
+    const journeyStatusDetails = document.getElementById('journeyStatusDetails');
+    const journeyToggleBtn = document.getElementById('journeyToggleBtn');
+    
+    if (currentUserShifts.length > 0) {
+        // Usuario tiene jornada activa
+        currentJourneyStatus = 'active';
+        const shift = currentUserShifts[0];
+        
+        journeyStatusDiv.className = 'journey-status';
+        journeyStatusText.innerHTML = '<i class="fas fa-user-md me-2"></i>Jornada Activa';
+        journeyStatusDetails.textContent = `Turno iniciado: ${formatDateTime(shift.shift_start)}`;
+        journeyToggleBtn.innerHTML = '<i class="fas fa-sign-out-alt me-1"></i>Finalizar Jornada';
+        journeyToggleBtn.className = 'btn btn-warning';
+        journeyToggleBtn.onclick = () => showEndJourneyModal();
+        
+        // Habilitar botones de acción
+        enableActionButtons();
+        
+    } else {
+        // Usuario no tiene jornada activa
+        currentJourneyStatus = 'inactive';
+        
+        journeyStatusDiv.className = 'journey-status inactive';
+        journeyStatusText.innerHTML = '<i class="fas fa-user-md me-2"></i>Sin Jornada Activa';
+        journeyStatusDetails.textContent = 'No hay turno activo para este usuario';
+        journeyToggleBtn.innerHTML = '<i class="fas fa-play me-1"></i>Iniciar Jornada';
+        journeyToggleBtn.className = 'btn btn-success';
+        journeyToggleBtn.onclick = () => startJourney();
+        
+        // Deshabilitar botones de acción
+        disableActionButtons();
+    }
+    
+    journeyToggleBtn.disabled = false;
+}
+
+// Función para mostrar error de jornada
+function showJourneyError(message) {
+    const journeyStatusDiv = document.getElementById('journeyStatus');
+    const journeyStatusText = document.getElementById('journeyStatusText');
+    const journeyStatusDetails = document.getElementById('journeyStatusDetails');
+    const journeyToggleBtn = document.getElementById('journeyToggleBtn');
+    
+    journeyStatusDiv.className = 'journey-status inactive';
+    journeyStatusText.innerHTML = '<i class="fas fa-exclamation-triangle me-2"></i>Error';
+    journeyStatusDetails.textContent = message;
+    journeyToggleBtn.innerHTML = '<i class="fas fa-refresh me-1"></i>Reintentar';
+    journeyToggleBtn.className = 'btn btn-secondary';
+    journeyToggleBtn.onclick = () => checkJourneyStatus();
+    journeyToggleBtn.disabled = false;
+}
+
+// Función para iniciar jornada
+function startJourney() {
+    fetch('/hospitalization/api/start-shift', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            hospitalization_id: hospitalizationId
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('success', 'Jornada iniciada exitosamente');
+            checkJourneyStatus();
+            loadShifts();
+        } else {
+            showAlert('error', data.message);
+        }
+    })
+    .catch(error => {
+        showAlert('error', 'Error al iniciar jornada: ' + error.message);
+    });
+}
+
+// Función para mostrar modal de fin de jornada
+function showEndJourneyModal() {
+    const modal = new bootstrap.Modal(document.getElementById('endJourneyModal'));
+    modal.show();
+}
+
+// Función para confirmar fin de jornada
+function confirmEndJourney() {
+    const notes = document.getElementById('endJourneyNotes').value;
+    
+    fetch('/hospitalization/api/end-shift', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            hospitalization_id: hospitalizationId,
+            notes: notes
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('success', 'Jornada finalizada exitosamente');
+            bootstrap.Modal.getInstance(document.getElementById('endJourneyModal')).hide();
+            checkJourneyStatus();
+            loadShifts();
+        } else {
+            showAlert('error', data.message);
+        }
+    })
+    .catch(error => {
+        showAlert('error', 'Error al finalizar jornada: ' + error.message);
+    });
+}
+
+// Función para habilitar botones de acción
+function enableActionButtons() {
+    document.getElementById('addServiceBtn').disabled = false;
+    document.getElementById('addMedicationBtn').disabled = false;
+    document.getElementById('addEquipmentBtn').disabled = false;
+    document.getElementById('addLaboratoryBtn').disabled = false;
+}
+
+// Función para deshabilitar botones de acción
+function disableActionButtons() {
+    document.getElementById('addServiceBtn').disabled = true;
+    document.getElementById('addMedicationBtn').disabled = true;
+    document.getElementById('addEquipmentBtn').disabled = true;
+    document.getElementById('addLaboratoryBtn').disabled = true;
+}
+
+// Funciones para abrir modales
+function openAddServiceModal() {
+    const modal = new bootstrap.Modal(document.getElementById('addServiceModal'));
+    modal.show();
+}
+
+function openAddMedicationModal() {
+    const modal = new bootstrap.Modal(document.getElementById('addMedicationModal'));
+    modal.show();
+}
+
+function openAddEquipmentModal() {
+    const modal = new bootstrap.Modal(document.getElementById('addEquipmentModal'));
+    modal.show();
+}
+
+function openAddLaboratoryModal() {
+    const modal = new bootstrap.Modal(document.getElementById('addLaboratoryModal'));
+    modal.show();
+}
+
+// Funciones para agregar elementos
+function addService() {
+    if (!selectedService) {
+        showAlert('error', 'Por favor seleccione un servicio');
+        return;
+    }
+    
+    const quantity = document.getElementById('serviceQuantity').value;
+    const diagnosis = document.getElementById('serviceDiagnosis').value;
+    const observations = document.getElementById('serviceObservations').value;
+    
+    fetch(`/hospitalization/${hospitalizationId}/add-service`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            service_id: selectedService.id,
+            quantity: quantity,
+            diagnosis: diagnosis,
+            observations: observations
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('success', 'Servicio agregado exitosamente');
+            bootstrap.Modal.getInstance(document.getElementById('addServiceModal')).hide();
+            loadServices();
+            resetServiceForm();
+        } else {
+            showAlert('error', data.message);
+        }
+    })
+    .catch(error => {
+        showAlert('error', 'Error al agregar servicio: ' + error.message);
+    });
+}
+
+function addMedication() {
+    if (!selectedMedication) {
+        showAlert('error', 'Por favor seleccione un medicamento');
+        return;
+    }
+    
+    const quantity = document.getElementById('medicationQuantity').value;
+    const lot = document.getElementById('medicationLot').value;
+    const status = document.getElementById('medicationStatus').value;
+    const observations = document.getElementById('medicationObservations').value;
+    
+    fetch(`/hospitalization/${hospitalizationId}/add-medication`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            medication_id: selectedMedication.id,
+            quantity: quantity,
+            lot_number: lot,
+            status: status,
+            observations: observations
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('success', 'Medicamento agregado exitosamente');
+            bootstrap.Modal.getInstance(document.getElementById('addMedicationModal')).hide();
+            loadMedications();
+            resetMedicationForm();
+        } else {
+            showAlert('error', data.message);
+        }
+    })
+    .catch(error => {
+        showAlert('error', 'Error al agregar medicamento: ' + error.message);
+    });
+}
+
+function addEquipment() {
+    if (!selectedEquipment) {
+        showAlert('error', 'Por favor seleccione un equipo');
+        return;
+    }
+    
+    const status = document.getElementById('equipmentStatus').value;
+    const hours = document.getElementById('equipmentHours').value;
+    const cost = document.getElementById('equipmentCost').value;
+    const observations = document.getElementById('equipmentObservations').value;
+    
+    fetch(`/hospitalization/${hospitalizationId}/add-equipment`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            equipment_id: selectedEquipment.id,
+            status: status,
+            usage_hours: hours,
+            hourly_cost: cost,
+            observations: observations
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('success', 'Equipo agregado exitosamente');
+            bootstrap.Modal.getInstance(document.getElementById('addEquipmentModal')).hide();
+            loadEquipment();
+            resetEquipmentForm();
+        } else {
+            showAlert('error', data.message);
+        }
+    })
+    .catch(error => {
+        showAlert('error', 'Error al agregar equipo: ' + error.message);
+    });
+}
+
+function addLaboratory() {
+    if (!selectedLaboratory) {
+        showAlert('error', 'Por favor seleccione un examen');
+        return;
+    }
+    
+    const quantity = document.getElementById('laboratoryQuantity').value;
+    const priceType = document.getElementById('laboratoryPriceType').value;
+    const price = document.getElementById('laboratoryPrice').value;
+    const observations = document.getElementById('laboratoryObservations').value;
+    
+    fetch(`/hospitalization/${hospitalizationId}/add-laboratory`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            laboratory_id: selectedLaboratory.id,
+            quantity: quantity,
+            price_type: priceType,
+            unit_price: price,
+            observations: observations
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showAlert('success', 'Examen agregado exitosamente');
+            bootstrap.Modal.getInstance(document.getElementById('addLaboratoryModal')).hide();
+            loadLaboratory();
+            resetLaboratoryForm();
+        } else {
+            showAlert('error', data.message);
+        }
+    })
+    .catch(error => {
+        showAlert('error', 'Error al agregar examen: ' + error.message);
+    });
+}
+
+// Funciones para resetear formularios
+function resetServiceForm() {
+    selectedService = null;
+    document.getElementById('serviceSearch').value = '';
+    document.getElementById('serviceQuantity').value = '1';
+    document.getElementById('serviceDiagnosis').value = '';
+    document.getElementById('serviceObservations').value = '';
+    document.getElementById('serviceResults').innerHTML = '';
+}
+
+function resetMedicationForm() {
+    selectedMedication = null;
+    document.getElementById('medicationSearch').value = '';
+    document.getElementById('medicationQuantity').value = '1';
+    document.getElementById('medicationLot').value = '';
+    document.getElementById('medicationStatus').value = 'pending';
+    document.getElementById('medicationObservations').value = '';
+    document.getElementById('medicationResults').innerHTML = '';
+}
+
+function resetEquipmentForm() {
+    selectedEquipment = null;
+    document.getElementById('equipmentSearch').value = '';
+    document.getElementById('equipmentStatus').value = 'in_use';
+    document.getElementById('equipmentHours').value = '1';
+    document.getElementById('equipmentCost').value = '0';
+    document.getElementById('equipmentObservations').value = '';
+    document.getElementById('equipmentResults').innerHTML = '';
+}
+
+function resetLaboratoryForm() {
+    selectedLaboratory = null;
+    document.getElementById('laboratorySearch').value = '';
+    document.getElementById('laboratoryQuantity').value = '1';
+    document.getElementById('laboratoryPriceType').value = 'base_price';
+    document.getElementById('laboratoryPrice').value = '0';
+    document.getElementById('laboratoryObservations').value = '';
+    document.getElementById('laboratoryResults').innerHTML = '';
+}
+
+// Función para cargar datos iniciales
+function loadInitialData() {
+    // Cargar datos críticos inmediatamente
+    loadShifts();
+    loadMedications();
+    
+    // Cargar otros datos con delays escalonados
+    setTimeout(() => {
+        loadServices();
+        loadEquipment();
+    }, 200);
+    
+    setTimeout(() => {
+        loadLaboratory();
+        loadTransports();
+    }, 400);
+}
+
+// Función para mostrar alertas
+function showAlert(type, message) {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type} alert-dismissible fade show position-fixed`;
+    alertDiv.style.cssText = 'top: 20px; right: 20px; z-index: 9999; min-width: 300px;';
+    alertDiv.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    document.body.appendChild(alertDiv);
+    
+    // Auto-remove after 5 seconds
+    setTimeout(() => {
+        if (alertDiv.parentNode) {
+            alertDiv.parentNode.removeChild(alertDiv);
+        }
+    }, 5000);
+}
+
+// Función para formatear fecha y hora
+function formatDateTime(dateString) {
+    if (!dateString) return 'N/A';
+    try {
+        return new Date(dateString).toLocaleString('es-ES');
+    } catch (error) {
+        return 'N/A';
+    }
+}
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

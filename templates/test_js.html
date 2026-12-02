@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+
+{% block title %}Prueba de JavaScript - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row">
+        <div class="col-12">
+            <h1>Prueba de JavaScript</h1>
+            <p>Esta página prueba si las funciones de JavaScript están funcionando correctamente.</p>
+            
+            <div class="card">
+                <div class="card-header">
+                    <h5>Resultados de la Prueba</h5>
+                </div>
+                <div class="card-body">
+                    <div id="testResults">
+                        <div class="text-center">
+                            <div class="spinner-border" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                            <p>Ejecutando pruebas...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-3">
+                <button class="btn btn-primary" onclick="runTests()">Ejecutar Pruebas</button>
+                <button class="btn btn-secondary" onclick="testLoadShifts()">Probar loadShifts</button>
+                <button class="btn btn-info" onclick="testToggleJourney()">Probar toggleJourney</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function runTests() {
+    const resultsDiv = document.getElementById('testResults');
+    resultsDiv.innerHTML = '<div class="text-center"><div class="spinner-border" role="status"></div><p>Ejecutando pruebas...</p></div>';
+    
+    setTimeout(() => {
+        let results = '<h6>Resultados de las Pruebas:</h6><ul class="list-group">';
+        
+        // Probar loadShifts
+        try {
+            if (typeof loadShifts === 'function') {
+                results += '<li class="list-group-item list-group-item-success">✓ loadShifts está definida</li>';
+            } else {
+                results += '<li class="list-group-item list-group-item-danger">✗ loadShifts NO está definida</li>';
+            }
+        } catch (error) {
+            results += `<li class="list-group-item list-group-item-danger">✗ Error con loadShifts: ${error.message}</li>`;
+        }
+        
+        // Probar toggleJourney
+        try {
+            if (typeof toggleJourney === 'function') {
+                results += '<li class="list-group-item list-group-item-success">✓ toggleJourney está definida</li>';
+            } else {
+                results += '<li class="list-group-item list-group-item-danger">✗ toggleJourney NO está definida</li>';
+            }
+        } catch (error) {
+            results += `<li class="list-group-item list-group-item-danger">✗ Error con toggleJourney: ${error.message}</li>`;
+        }
+        
+        // Probar checkJourneyStatus
+        try {
+            if (typeof checkJourneyStatus === 'function') {
+                results += '<li class="list-group-item list-group-item-success">✓ checkJourneyStatus está definida</li>';
+            } else {
+                results += '<li class="list-group-item list-group-item-danger">✗ checkJourneyStatus NO está definida</li>';
+            }
+        } catch (error) {
+            results += `<li class="list-group-item list-group-item-danger">✗ Error con checkJourneyStatus: ${error.message}</li>`;
+        }
+        
+        results += '</ul>';
+        resultsDiv.innerHTML = results;
+    }, 1000);
+}
+
+function testLoadShifts() {
+    try {
+        if (typeof loadShifts === 'function') {
+            loadShifts();
+            alert('✓ loadShifts ejecutada correctamente');
+        } else {
+            alert('✗ loadShifts no está definida');
+        }
+    } catch (error) {
+        alert('✗ Error al ejecutar loadShifts: ' + error.message);
+    }
+}
+
+function testToggleJourney() {
+    try {
+        if (typeof toggleJourney === 'function') {
+            toggleJourney();
+            alert('✓ toggleJourney ejecutada correctamente');
+        } else {
+            alert('✗ toggleJourney no está definida');
+        }
+    } catch (error) {
+        alert('✗ Error al ejecutar toggleJourney: ' + error.message);
+    }
+}
+
+// Ejecutar pruebas automáticamente al cargar
+document.addEventListener('DOMContentLoaded', function() {
+    runTests();
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

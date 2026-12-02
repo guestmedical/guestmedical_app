@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+
+{% block title %}Hospitalización {{ hospitalization.hospitalization_code }} - GUESTMEDICAL{% endblock %}
+
+{% block extra_css %}
+<style>
+    .hospitalization-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 2rem 0;
+        margin-bottom: 2rem;
+    }
+    
+    .card {
+        box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+        border: 1px solid rgba(0, 0, 0, 0.125);
+    }
+    
+    .card-header {
+        background-color: #f8f9fa;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.125);
+    }
+    
+    .loading-spinner {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 2rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="hospitalization-header">
+        <div class="container">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <h1 class="mb-0">
+                        <i class="fas fa-hospital me-2"></i>
+                        Hospitalización {{ hospitalization.hospitalization_code }}
+                    </h1>
+                    <p class="mb-0 mt-2">
+                        {{ hospitalization.patient.first_name }} {{ hospitalization.patient.last_name }} - 
+                        {{ hospitalization.patient.identification }}
+                    </p>
+                </div>
+                <div class="col-md-4 text-end">
+                    <a href="{{ url_for('hospitalization.index') }}" class="btn btn-outline-light">
+                        <i class="fas fa-arrow-left me-1"></i>Volver
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Información del Paciente -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-user me-2"></i>Información del Paciente</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-sm-4"><strong>Nombre:</strong></div>
+                            <div class="col-sm-8">{{ hospitalization.patient.first_name }} {{ hospitalization.patient.last_name }}</div>
+                            
+                            <div class="col-sm-4"><strong>Identificación:</strong></div>
+                            <div class="col-sm-8">{{ hospitalization.patient.identification }}</div>
+                            
+                            <div class="col-sm-4"><strong>Teléfono:</strong></div>
+                            <div class="col-sm-8">{{ hospitalization.patient.phone or 'No registrado' }}</div>
+                            
+                            <div class="col-sm-4"><strong>Email:</strong></div>
+                            <div class="col-sm-8">{{ hospitalization.patient.email or 'No registrado' }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-calendar me-2"></i>Información de Hospitalización</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-sm-4"><strong>Fecha Admisión:</strong></div>
+                            <div class="col-sm-8">{{ hospitalization.admission_date.strftime('%d/%m/%Y') }}</div>
+                            
+                            <div class="col-sm-4"><strong>Estado:</strong></div>
+                            <div class="col-sm-8">
+                                <span class="badge bg-success">{{ hospitalization.status }}</span>
+                            </div>
+                            
+                            <div class="col-sm-4"><strong>Dirección:</strong></div>
+                            <div class="col-sm-8">
+                                <i class="fas fa-home me-2 text-primary"></i>{{ hospitalization.address }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Contenido Principal -->
+        <div class="row">
+            <!-- Turnos -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-user-clock me-2"></i>Turnos del Personal</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="shiftsList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Servicios -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-concierge-bell me-2"></i>Servicios Médicos</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="servicesList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Medicamentos -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-pills me-2"></i>Medicamentos</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="medicationsList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Equipos Médicos -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-stethoscope me-2"></i>Equipos Médicos</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="equipmentList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Laboratorio -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-flask me-2"></i>Exámenes de Laboratorio</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="laboratoryList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Transporte -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-ambulance me-2"></i>Transporte</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="transportsList" class="loading-spinner">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/hospitalization-show.js') }}"></script>
+<script>
+// Inicializar datos desde el template
+document.addEventListener('DOMContentLoaded', function() {
+    // Pasar datos del template al JavaScript
+    initializeHospitalizationData({
+        hospitalizationId: {{ hospitalization.id }},
+        isAdmin: {% if current_user.role_id in [1, 5] %}true{% else %}false{% endif %},
+        currentUserId: {{ current_user.id }}
+    });
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

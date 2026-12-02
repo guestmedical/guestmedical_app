@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block title %}Nuevo Hotel - {{ category.name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-plus me-2"></i>
+                Nuevo Hotel
+            </h1>
+            <p class="text-muted">
+                Agregar hotel a la categoría 
+                <span class="badge bg-primary">{{ category.name }}</span>
+            </p>
+        </div>
+        <a href="{{ url_for('admin_service_categories.show_category', category_id=category.id) }}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left me-2"></i>
+            Volver
+        </a>
+    </div>
+
+    <!-- Alertas -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- Formulario -->
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-building me-2"></i>
+                        Información del Hotel
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="name" class="form-label">
+                                    <i class="fas fa-hotel me-2"></i>
+                                    Nombre del Hotel <span class="text-danger">*</span>
+                                </label>
+                                <input type="text" class="form-control" id="name" name="name" 
+                                       value="{{ request.form.get('name', '') }}" required>
+                                <div class="form-text">Ej: Hotel Hilton Colón, Hotel del Aeropuerto</div>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="city" class="form-label">
+                                    <i class="fas fa-map-marker-alt me-2"></i>
+                                    Ciudad
+                                </label>
+                                <input type="text" class="form-control" id="city" name="city" 
+                                       value="{{ request.form.get('city', '') }}">
+                                <div class="form-text">Ciudad donde se encuentra el hotel</div>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="address" class="form-label">
+                                <i class="fas fa-map me-2"></i>
+                                Dirección
+                            </label>
+                            <textarea class="form-control" id="address" name="address" rows="3" 
+                                      placeholder="Dirección completa del hotel...">{{ request.form.get('address', '') }}</textarea>
+                            <div class="form-text">Dirección detallada del hotel</div>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="phone" class="form-label">
+                                    <i class="fas fa-phone me-2"></i>
+                                    Teléfono
+                                </label>
+                                <input type="tel" class="form-control" id="phone" name="phone" 
+                                       value="{{ request.form.get('phone', '') }}">
+                                <div class="form-text">Número de teléfono principal</div>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="email" class="form-label">
+                                    <i class="fas fa-envelope me-2"></i>
+                                    Email
+                                </label>
+                                <input type="email" class="form-control" id="email" name="email" 
+                                       value="{{ request.form.get('email', '') }}">
+                                <div class="form-text">Correo electrónico de contacto</div>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="contact_person" class="form-label">
+                                <i class="fas fa-user me-2"></i>
+                                Persona de Contacto
+                            </label>
+                            <input type="text" class="form-control" id="contact_person" name="contact_person" 
+                                   value="{{ request.form.get('contact_person', '') }}">
+                            <div class="form-text">Nombre de la persona responsable en el hotel</div>
+                        </div>
+                        
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                            <a href="{{ url_for('admin_service_categories.show_category', category_id=category.id) }}" class="btn btn-secondary me-md-2">
+                                <i class="fas fa-times me-2"></i>
+                                Cancelar
+                            </a>
+                            <button type="submit" class="btn btn-success">
+                                <i class="fas fa-save me-2"></i>
+                                Crear Hotel
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            
+            <!-- Información de la Categoría -->
+            <div class="card shadow mt-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-info-circle me-2"></i>
+                        Información de la Categoría
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-tag me-2"></i>Categoría</h6>
+                            <p class="mb-0"><strong>{{ category.name }}</strong></p>
+                            {% if category.description %}
+                                <small class="text-muted">{{ category.description }}</small>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-dollar-sign me-2"></i>Multiplicador de Precio</h6>
+                            <p class="mb-0">
+                                <span class="badge bg-info fs-6">{{ category.price_multiplier }}x</span>
+                            </p>
+                            <small class="text-muted">Los servicios en este hotel tendrán este multiplicador de precio</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Scripts -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Auto-hide alerts after 5 seconds
+    setTimeout(function() {
+        const alerts = document.querySelectorAll('.alert');
+        alerts.forEach(function(alert) {
+            const bsAlert = new bootstrap.Alert(alert);
+            bsAlert.close();
+        });
+    }, 5000);
+    
+    // Form validation
+    const form = document.querySelector('form');
+    form.addEventListener('submit', function(e) {
+        const name = document.getElementById('name').value.trim();
+        if (!name) {
+            e.preventDefault();
+            alert('El nombre del hotel es obligatorio');
+            document.getElementById('name').focus();
+        }
+    });
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

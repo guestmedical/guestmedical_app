@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+
+{% block title %}Representantes por Módulo{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2><i class="fas fa-users me-2"></i>Representantes por Módulo</h2>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item"><a href="{{ url_for('main.dashboard') }}">Inicio</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('admin.admin_dashboard') }}">Administración</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('company_config.index') }}">Configuración de Empresa</a></li>
+                        <li class="breadcrumb-item active">Representantes</li>
+                    </ol>
+                </nav>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-list me-2"></i>Lista de Representantes
+                    </h5>
+                    <a href="{{ url_for('company_config.new_representative') }}" class="btn btn-light btn-sm">
+                        <i class="fas fa-plus me-1"></i>Nuevo Representante
+                    </a>
+                </div>
+                <div class="card-body">
+                    {% if representatives %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Módulo</th>
+                                        <th>Representante</th>
+                                        <th>Cargo</th>
+                                        <th>Contacto</th>
+                                        <th>Firma</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for rep in representatives %}
+                                    <tr>
+                                        <td>
+                                            <div>
+                                                <strong>{{ rep.module_name }}</strong>
+                                                <br><small class="text-muted">{{ rep.module_code }}</small>
+                                                {% if rep.module_description %}
+                                                    <br><small class="text-info">{{ rep.module_description }}</small>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div>
+                                                <strong>{{ rep.representative_name }}</strong>
+                                                {% if rep.representative_dni %}
+                                                    <br><small class="text-muted">DNI: {{ rep.representative_dni }}</small>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                        <td>{{ rep.representative_position }}</td>
+                                        <td>
+                                            <div>
+                                                {% if rep.representative_phone %}
+                                                    <i class="fas fa-phone me-1"></i>{{ rep.representative_phone }}<br>
+                                                {% endif %}
+                                                {% if rep.representative_email %}
+                                                    <i class="fas fa-envelope me-1"></i>{{ rep.representative_email }}
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            {% if rep.can_sign_documents %}
+                                                <span class="badge bg-success">
+                                                    <i class="fas fa-check me-1"></i>Puede Firmar
+                                                </span>
+                                            {% else %}
+                                                <span class="badge bg-secondary">
+                                                    <i class="fas fa-times me-1"></i>No Puede Firmar
+                                                </span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <div class="btn-group" role="group">
+                                                <a href="{{ url_for('company_config.edit_representative', rep_id=rep.id) }}" 
+                                                   class="btn btn-sm btn-outline-primary" title="Editar">
+                                                    <i class="fas fa-edit"></i>
+                                                </a>
+                                                <button type="button" class="btn btn-sm btn-outline-danger" 
+                                                        onclick="confirmDelete({{ rep.id }}, '{{ rep.module_name }}')" title="Eliminar">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center text-muted py-5">
+                            <i class="fas fa-user-plus fa-3x mb-3"></i>
+                            <h5>No hay representantes configurados</h5>
+                            <p>Comienza agregando representantes para cada módulo del sistema.</p>
+                            <a href="{{ url_for('company_config.new_representative') }}" class="btn btn-primary">
+                                <i class="fas fa-plus me-1"></i>Agregar Primer Representante
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Información de Módulos Disponibles -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-info text-white">
+                    <h6 class="card-title mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Módulos del Sistema
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3 mb-3">
+                            <div class="border rounded p-3 text-center">
+                                <i class="fas fa-user-md fa-2x text-primary mb-2"></i>
+                                <h6>Atención Médica</h6>
+                                <small class="text-muted">Código: MEDICAL_ATTENTION</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <div class="border rounded p-3 text-center">
+                                <i class="fas fa-boxes fa-2x text-success mb-2"></i>
+                                <h6>Inventario</h6>
+                                <small class="text-muted">Código: INVENTORY</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <div class="border rounded p-3 text-center">
+                                <i class="fas fa-flask fa-2x text-warning mb-2"></i>
+                                <h6>Laboratorio</h6>
+                                <small class="text-muted">Código: LABORATORY</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <div class="border rounded p-3 text-center">
+                                <i class="fas fa-file-medical fa-2x text-info mb-2"></i>
+                                <h6>Reportes</h6>
+                                <small class="text-muted">Código: REPORTS</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirmar Eliminación</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Está seguro de que desea eliminar el representante del módulo <strong id="moduleName"></strong>?</p>
+                <p class="text-muted small">Esta acción no se puede deshacer.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form id="deleteForm" method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-danger">Eliminar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function confirmDelete(repId, moduleName) {
+    document.getElementById('moduleName').textContent = moduleName;
+    document.getElementById('deleteForm').action = '{{ url_for("company_config.delete_representative", rep_id=0) }}'.replace('0', repId);
+    new bootstrap.Modal(document.getElementById('deleteModal')).show();
+}
+</script>
+{% endblock %}
+

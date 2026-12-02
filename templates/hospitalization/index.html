@@ -1,0 +1,491 @@
+{% extends "base.html" %}
+
+{% block title %}Hospitalizaciones - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h1 class="h3 mb-1 text-dark">
+                        <i class="fas fa-bed text-primary me-2"></i>
+                        Hospitalizaciones
+                    </h1>
+                    <p class="text-muted mb-0">Gestión de hospitalizaciones y turnos de enfermería</p>
+                </div>
+                <div>
+                    <a href="{{ url_for('hospitalization.create') }}" class="btn btn-primary">
+                        <i class="fas fa-plus me-2"></i>Nueva Hospitalización
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header" style="background-color: #1e3a8a;">
+                    <h6 class="mb-0 text-white">
+                        <i class="fas fa-filter me-2"></i>Filtros
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Buscar Paciente</label>
+                            <input type="text" class="form-control" id="patientSearch" placeholder="Nombre, cédula o teléfono">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">Estado</label>
+                            <select class="form-select" id="statusFilter">
+                                <option value="">Todos</option>
+                                <option value="active" selected>Activo</option>
+                                <option value="completed">Completada</option>
+                                <option value="cancelled">Anulada</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">Dirección</label>
+                            <input type="text" class="form-control" id="addressFilter" placeholder="Buscar por dirección">
+                        </div>
+                        <div class="col-md-2 d-flex align-items-end">
+                            <button class="btn btn-outline-secondary w-100" id="clearFilters">
+                                <i class="fas fa-times me-2"></i>Limpiar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lista de Hospitalizaciones -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header" style="background-color: #1e3a8a;">
+                    <h6 class="mb-0 text-white">
+                        <i class="fas fa-list me-2"></i>Lista de Hospitalizaciones
+                    </h6>
+                </div>
+                <div class="card-body p-0">
+                    {% if hospitalizations %}
+                    <!-- Vista de escritorio (tabla) -->
+                    <div class="d-none d-lg-block">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Código</th>
+                                        <th>Paciente</th>
+                                        <th>Dirección</th>
+                                        <th>Fecha Ingreso</th>
+                                        <th>Estado</th>
+                                        <th>Turno Activo</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for hosp in hospitalizations %}
+                                    <tr class="hospitalization-row" data-hosp-status="{{ (hosp.status or '')|lower }}">
+                                        <td>
+                                            <span class="badge bg-primary">{{ hosp.hospitalization_code }}</span>
+                                        </td>
+                                        <td>
+                                            <div>
+                                                <strong>{{ hosp.patient.first_name }} {{ hosp.patient.last_name }}</strong>
+                                                <br>
+                                                <small class="text-muted">{{ hosp.patient.identification }}</small>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            {% if hosp.address %}
+                                            <div class="text-truncate" style="max-width: 200px;" title="{{ hosp.address }}">
+                                                <i class="fas fa-home me-1"></i>{{ hosp.address }}
+                                            </div>
+                                            {% else %}
+                                            <span class="text-muted">Sin dirección</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {{ hosp.admission_date.strftime('%d/%m/%Y') }}
+                                        </td>
+                                        <td>
+                                            {% if hosp.status and hosp.status|lower == 'active' %}
+                                            <span class="badge bg-success">Activa</span>
+                                            {% elif hosp.status and hosp.status|lower == 'discharged' %}
+                                            <span class="badge bg-info">Completada</span>
+                                            {% elif hosp.status and hosp.status|lower == 'completed' %}
+                                            <span class="badge bg-secondary">Completada</span>
+                                            {% elif hosp.status and hosp.status|lower == 'transferred' %}
+                                            <span class="badge bg-warning">Transferida</span>
+                                            {% elif hosp.status and hosp.status|lower == 'cancelled' %}
+                                            <span class="badge bg-danger">Anulada</span>
+                                            {% else %}
+                                            <span class="badge bg-light text-dark">{{ hosp.status or '—' }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% set active_shift = hosp.nursing_shifts.filter_by(status='active').first() %}
+                                            {% if active_shift %}
+                                            <span class="badge bg-success">
+                                                <i class="fas fa-user-nurse me-1"></i>
+                                                {{ active_shift.nurse.first_name }} {{ active_shift.nurse.last_name }}
+                                            </span>
+                                            {% else %}
+                                            <span class="badge bg-secondary">Sin turno</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <div class="btn-group" role="group">
+                                                <a href="{{ url_for('hospitalization.show', hospitalization_id=hosp.id) }}" 
+                                                   class="btn btn-sm btn-outline-primary">
+                                                    <i class="fas fa-eye"></i>
+                                                </a>
+                                                {% if current_user.role and current_user.role.name != 'nurse' %}
+                                                <a href="{{ url_for('hospitalization.show', hospitalization_id=hosp.id) }}" 
+                                                   class="btn btn-sm btn-outline-secondary">
+                                                    <i class="fas fa-edit"></i>
+                                                </a>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Vista móvil (cards) -->
+                    <div class="d-lg-none">
+                        <div class="row" id="hospitalizationsContainer">
+                            {% for hosp in hospitalizations %}
+                            <div class="col-12 mb-5 hospitalization-card" 
+                                 data-hosp-status="{{ (hosp.status or '')|lower }}"
+                                 data-patient="{{ (hosp.patient.first_name + ' ' + hosp.patient.last_name + ' ' + (hosp.patient.identification or '')).lower() }}"
+                                 data-address="{{ (hosp.address or '')|lower }}"
+                                 style="opacity: 1; transform: translateY(0px); transition: 0.3s;">
+                                <div class="card border-0 shadow-lg h-100" 
+                                     onclick="openHospitalization({{ hosp.id }})" 
+                                     style="cursor: pointer; border-radius: 12px; transition: 0.3s; background: linear-gradient(135deg, rgb(255, 255, 255) 0%, rgb(248, 249, 250) 100%); border-width: 1px !important; border-style: solid !important; border-color: rgba(0, 123, 255, 0.1); border-image: none !important; transform: translateY(0px); box-shadow: rgba(0, 0, 0, 0.1) 0px 4px 6px;" 
+                                     onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.15)'; this.style.borderColor='rgba(0,123,255,0.2)'" 
+                                     onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 6px rgba(0,0,0,0.1)'; this.style.borderColor='rgba(0,123,255,0.1)'">
+                                    <div class="card-body p-4">
+                                        <!-- Header de la Card -->
+                                        <div class="d-flex justify-content-between align-items-start mb-2">
+                                            <div>
+                                                <h6 class="card-title mb-1 text-primary">
+                                                    <i class="fas fa-bed me-1"></i>
+                                                    {{ hosp.hospitalization_code }}
+                                                </h6>
+                                                <small class="text-muted">
+                                                    <i class="fas fa-user me-1"></i>
+                                                    {{ hosp.patient.first_name }} {{ hosp.patient.last_name }}
+                                                </small>
+                                                <!-- Rol del usuario en esta hospitalización -->
+                                                <br><small class="text-info">
+                                                    <i class="fas fa-user-tag me-1"></i>
+                                                    {% if current_user.role and current_user.role.name in ['nurse', 'enfermero'] %}
+                                                        <span class="badge bg-success">Enfermero Asignado</span>
+                                                    {% elif current_user.role and current_user.role.name in ['doctor', 'medico'] %}
+                                                        <span class="badge bg-primary">Doctor Asignado</span>
+                                                    {% else %}
+                                                        <span class="badge bg-info">Administrador</span>
+                                                    {% endif %}
+                                                </small>
+                                            </div>
+                                            <div class="text-end">
+                                                {% if hosp.status and hosp.status|lower == 'active' %}
+                                                <span class="badge bg-success">Activa</span>
+                                                {% elif hosp.status and hosp.status|lower == 'discharged' %}
+                                                <span class="badge bg-info">Completada</span>
+                                                {% elif hosp.status and hosp.status|lower == 'completed' %}
+                                                <span class="badge bg-secondary">Completada</span>
+                                                {% elif hosp.status and hosp.status|lower == 'transferred' %}
+                                                <span class="badge bg-warning">Transferida</span>
+                                                {% elif hosp.status and hosp.status|lower == 'cancelled' %}
+                                                <span class="badge bg-danger">Anulada</span>
+                                                {% else %}
+                                                <span class="badge bg-light text-dark">{{ hosp.status or '—' }}</span>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+
+                                        <!-- Información Principal -->
+                                        <div class="row mb-3 p-2" style="background-color: rgba(0,123,255,0.05); border-radius: 8px;">
+                                            <div class="col-6">
+                                                <small class="text-muted d-block">
+                                                    <i class="fas fa-calendar me-1"></i>Fecha Ingreso
+                                                </small>
+                                                <strong class="text-dark">
+                                                    {{ hosp.admission_date.strftime('%d/%m/%Y') }}
+                                                </strong>
+                                            </div>
+                                            <div class="col-6">
+                                                <small class="text-muted d-block">
+                                                    <i class="fas fa-bed me-1"></i>Habitación
+                                                </small>
+                                                <strong class="text-dark">
+                                                    {% if hosp.room_number %}
+                                                        {{ hosp.room_number }}
+                                                        {% if hosp.bed_number %}- Cama {{ hosp.bed_number }}{% endif %}
+                                                    {% else %}
+                                                        Sin asignar
+                                                    {% endif %}
+                                                </strong>
+                                            </div>
+                                        </div>
+
+                                        <!-- Ubicación y Estado -->
+                                        <div class="row mb-3">
+                                            <div class="col-8">
+                                                <div class="p-2" style="background-color: rgba(40,167,69,0.05); border-radius: 8px;">
+                                                    <small class="text-muted d-block">
+                                                        <i class="fas fa-map-marker-alt me-1"></i>Paciente
+                                                    </small>
+                                                    <strong class="text-dark">{{ hosp.patient.first_name }} {{ hosp.patient.last_name }}</strong>
+                                                    <br><small class="text-info">ID: {{ hosp.patient.identification }}</small>
+                                                </div>
+                                            </div>
+                                            <div class="col-4">
+                                                <div class="p-2 text-center" style="background-color: rgba(23,162,184,0.05); border-radius: 8px;">
+                                                    <small class="text-muted d-block">
+                                                        <i class="fas fa-tag me-1"></i>Estado
+                                                    </small>
+                                                    {% if hosp.status and hosp.status|lower == 'active' %}
+                                                    <span class="badge bg-success">Activa</span>
+                                                    {% elif hosp.status and hosp.status|lower == 'discharged' %}
+                                                    <span class="badge bg-info">Completada</span>
+                                                    {% elif hosp.status and hosp.status|lower == 'completed' %}
+                                                    <span class="badge bg-secondary">Completada</span>
+                                                    {% elif hosp.status and hosp.status|lower == 'transferred' %}
+                                                    <span class="badge bg-warning">Transferida</span>
+                                                    {% elif hosp.status and hosp.status|lower == 'cancelled' %}
+                                                    <span class="badge bg-danger">Anulada</span>
+                                                    {% else %}
+                                                    <span class="badge bg-light text-dark">{{ hosp.status or '—' }}</span>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Información del Paciente -->
+                                        <div class="border-top pt-3 mt-3">
+                                            <div class="row">
+                                                <div class="col-6">
+                                                    <div class="p-2" style="background-color: rgba(108,117,125,0.05); border-radius: 8px;">
+                                                        <small class="text-muted d-block">ID Paciente</small>
+                                                        <strong class="text-dark">{{ hosp.patient.identification }}</strong>
+                                                    </div>
+                                                </div>
+                                                <div class="col-6">
+                                                    <div class="p-2" style="background-color: rgba(108,117,125,0.05); border-radius: 8px;">
+                                                        <small class="text-muted d-block">Teléfono</small>
+                                                        <strong class="text-dark">{{ hosp.patient.phone or 'N/A' }}</strong>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Información del Turno Activo -->
+                                        <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+                                            <div class="flex-grow-1">
+                                                <div class="p-2" style="background-color: rgba(255,193,7,0.05); border-radius: 8px;">
+                                                    <small class="text-muted d-block">
+                                                        <i class="fas fa-user-nurse me-1"></i>Turno Activo
+                                                    </small>
+                                                    <strong class="text-dark">
+                                                        {% set active_shift = hosp.nursing_shifts.filter_by(status='active').first() %}
+                                                        {% if active_shift %}
+                                                            {{ active_shift.nurse.first_name }} {{ active_shift.nurse.last_name }}
+                                                        {% else %}
+                                                            Sin turno activo
+                                                        {% endif %}
+                                                    </strong>
+                                                </div>
+                                            </div>
+                                            <div class="ms-3">
+                                                <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                                                    <i class="fas fa-chevron-right"></i>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="text-center py-5">
+                        <i class="fas fa-bed text-muted" style="font-size: 3rem;"></i>
+                        <h5 class="text-muted mt-3">No hay hospitalizaciones</h5>
+                        <p class="text-muted">No se encontraron hospitalizaciones con los filtros aplicados.</p>
+                        <a href="{{ url_for('hospitalization.create') }}" class="btn btn-primary">
+                            <i class="fas fa-plus me-2"></i>Crear Primera Hospitalización
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_css %}
+<style>
+    .card {
+        border-radius: 10px;
+    }
+    
+    .table th {
+        border-top: none;
+        font-weight: 600;
+        color: #495057;
+    }
+    
+    .btn-group .btn {
+        border-radius: 0.375rem;
+    }
+    
+    .btn-group .btn:not(:last-child) {
+        margin-right: 0.25rem;
+    }
+    
+    /* Estilos para cards móviles */
+    .hospitalization-card {
+        transition: all 0.3s ease;
+        border-left: 4px solid #1e3a8a;
+    }
+    
+    .hospitalization-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1) !important;
+    }
+    
+    .hospitalization-card .card-title {
+        font-size: 1.1rem;
+        font-weight: 600;
+    }
+    
+    .hospitalization-card .badge {
+        font-size: 0.75rem;
+    }
+    
+    .hospitalization-card .btn {
+        font-size: 0.9rem;
+        font-weight: 500;
+    }
+    
+    .hospitalization-card .btn-primary {
+        background: linear-gradient(135deg, #1e3a8a, #3b82f6);
+        border: none;
+    }
+    
+    .hospitalization-card .btn-primary:hover {
+        background: linear-gradient(135deg, #1e40af, #2563eb);
+        transform: translateY(-1px);
+    }
+    
+    /* Responsive adjustments */
+    @media (max-width: 768px) {
+        .hospitalization-card .card-body {
+            padding: 1rem;
+        }
+        
+        .hospitalization-card .btn {
+            font-size: 0.85rem;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const patientSearch = document.getElementById('patientSearch');
+    const statusFilter = document.getElementById('statusFilter');
+    const addressFilter = document.getElementById('addressFilter');
+    const clearFilters = document.getElementById('clearFilters');
+
+    function rowMatchesStatusFilter(rawStatus, filterValue) {
+        const s = (rawStatus || '').toLowerCase();
+        if (!filterValue) return true;
+        if (filterValue === 'active') return s === 'active';
+        if (filterValue === 'completed') return s === 'discharged' || s === 'completed';
+        if (filterValue === 'cancelled') return s === 'cancelled';
+        return true;
+    }
+
+    function applyFilters() {
+        const patientQuery = patientSearch ? patientSearch.value.toLowerCase().trim() : '';
+        const statusValue = statusFilter ? statusFilter.value : '';
+        const addressQuery = addressFilter ? addressFilter.value.toLowerCase().trim() : '';
+
+        document.querySelectorAll('tr.hospitalization-row').forEach(function (row) {
+            if (row.cells.length < 5) return;
+
+            const patientText = row.cells[1] ? row.cells[1].textContent.toLowerCase() : '';
+            const addressText = row.cells[2] ? row.cells[2].textContent.toLowerCase() : '';
+            const rawStatus = row.getAttribute('data-hosp-status') || '';
+
+            let show = true;
+            if (patientQuery && patientText.indexOf(patientQuery) === -1) show = false;
+            if (show && addressQuery && addressText.indexOf(addressQuery) === -1) show = false;
+            if (show && !rowMatchesStatusFilter(rawStatus, statusValue)) show = false;
+
+            row.style.display = show ? '' : 'none';
+        });
+
+        document.querySelectorAll('.hospitalization-card').forEach(function (card) {
+            const patientText = card.dataset.patient || '';
+            const addressText = card.dataset.address || '';
+            const rawStatus = card.getAttribute('data-hosp-status') || '';
+
+            let show = true;
+            if (patientQuery && patientText.indexOf(patientQuery) === -1) show = false;
+            if (show && addressQuery && addressText.indexOf(addressQuery) === -1) show = false;
+            if (show && !rowMatchesStatusFilter(rawStatus, statusValue)) show = false;
+
+            const col = card.closest('.col-12');
+            if (col) col.style.display = show ? '' : 'none';
+        });
+    }
+
+    if (patientSearch) patientSearch.addEventListener('input', applyFilters);
+    if (statusFilter) statusFilter.addEventListener('change', applyFilters);
+    if (addressFilter) addressFilter.addEventListener('input', applyFilters);
+
+    if (clearFilters) {
+        clearFilters.addEventListener('click', function () {
+            if (patientSearch) patientSearch.value = '';
+            if (addressFilter) addressFilter.value = '';
+            if (statusFilter) statusFilter.value = '';
+            applyFilters();
+        });
+    }
+
+    applyFilters();
+});
+
+// Función para abrir hospitalización
+function openHospitalization(hospitalizationId) {
+    // Redirigir según el rol del usuario
+    const userRole = '{{ current_user.role.name if current_user.role else "" }}';
+    
+    if (userRole === 'nurse' || userRole === 'enfermero') {
+        window.location.href = `/hospitalization/${hospitalizationId}/mobile`;
+    } else if (userRole === 'doctor' || userRole === 'medico') {
+        window.location.href = `/hospitalization/${hospitalizationId}/mobile`;
+    } else {
+        window.location.href = `/hospitalization/${hospitalizationId}`;
+    }
+}
+</script>
+{% endblock %}
+{% endblock %}

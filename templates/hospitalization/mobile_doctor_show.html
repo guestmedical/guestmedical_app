@@ -1,0 +1,876 @@
+{% extends "base.html" %}
+
+{% block title %}Hospitalización {{ hospitalization.hospitalization_code }} - Doctor{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <!-- Header Móvil -->
+    <div class="bg-primary text-white py-3 mb-3">
+        <div class="container-fluid">
+            <div class="row align-items-center">
+                <div class="col-8">
+                    <h5 class="mb-1">
+                        <i class="fas fa-bed me-2"></i>
+                        {{ hospitalization.hospitalization_code }}
+                    </h5>
+                    <small class="opacity-75">
+                        {{ hospitalization.patient.first_name }} {{ hospitalization.patient.last_name }}
+                    </small>
+                </div>
+                <div class="col-4 text-end">
+                    <a href="{{ url_for('hospitalization.index') }}" class="btn btn-outline-light btn-sm">
+                        <i class="fas fa-arrow-left"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Información del Paciente -->
+    <div class="container-fluid mb-3">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h6 class="mb-0">
+                    <i class="fas fa-user me-2"></i>Información del Paciente
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-6">
+                        <strong>Nombre:</strong><br>
+                        <small>{{ hospitalization.patient.first_name }} {{ hospitalization.patient.last_name }}</small>
+                    </div>
+                    <div class="col-6">
+                        <strong>Identificación:</strong><br>
+                        <small>{{ hospitalization.patient.identification }}</small>
+                    </div>
+                </div>
+                <div class="row mt-2">
+                    <div class="col-6">
+                        <strong>Habitación:</strong><br>
+                        <small>{{ hospitalization.room_number or 'Sin asignar' }}</small>
+                    </div>
+                    <div class="col-6">
+                        <strong>Estado:</strong><br>
+                        {% if hospitalization.status == 'active' %}
+                        <span class="badge bg-success">Activa</span>
+                        {% else %}
+                        <span class="badge bg-secondary">{{ hospitalization.status }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Botones de Acción - Inicio y Fin de Turno -->
+    {% if current_user.role and current_user.role.name in ['doctor', 'medico'] %}
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body text-center">
+            <h6 class="mb-3">Control de Turno</h6>
+            <div class="d-grid gap-2">
+                <div id="shiftControls">
+                    <!-- Se llenará dinámicamente con JavaScript -->
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Botones de Acción Principal -->
+    {% if active_shift and active_shift.doctor_id == current_user.id %}
+    <div class="container-fluid mb-3">
+        <div class="row g-2">
+            <div class="col-6">
+                <button class="btn btn-primary w-100" onclick="showPrescriptionModal()">
+                    <i class="fas fa-prescription me-2"></i>Recetas
+                </button>
+            </div>
+            <div class="col-6">
+                <button class="btn btn-info w-100" onclick="showLaboratoryOrderModal()">
+                    <i class="fas fa-vial me-2"></i>Órdenes Lab
+                </button>
+            </div>
+        </div>
+        <div class="row g-2 mt-2">
+            <div class="col-6">
+                <button class="btn btn-success w-100" onclick="showDiagnosisModal()">
+                    <i class="fas fa-stethoscope me-2"></i>Diagnóstico
+                </button>
+            </div>
+            <div class="col-6">
+                <button class="btn btn-warning w-100" onclick="showTreatmentModal()">
+                    <i class="fas fa-clipboard-list me-2"></i>Tratamiento
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Historial Médico -->
+    <div class="container-fluid mb-3">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-info text-white">
+                <h6 class="mb-0">
+                    <i class="fas fa-history me-2"></i>Historial Médico
+                </h6>
+            </div>
+            <div class="card-body">
+                <div id="medical-history">
+                    <!-- Se cargará dinámicamente -->
+                </div>
+                <button class="btn btn-outline-primary btn-sm w-100 mt-2" onclick="loadMedicalHistory()">
+                    <i class="fas fa-sync me-1"></i>Actualizar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Órdenes Pendientes -->
+    <div class="container-fluid mb-3">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-warning text-white">
+                <h6 class="mb-0">
+                    <i class="fas fa-clock me-2"></i>Órdenes Pendientes
+                </h6>
+            </div>
+            <div class="card-body">
+                <div id="pending-orders">
+                    <!-- Se cargará dinámicamente -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Signos Vitales Recientes -->
+    <div class="container-fluid mb-3">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-danger text-white">
+                <h6 class="mb-0">
+                    <i class="fas fa-heartbeat me-2"></i>Signos Vitales
+                </h6>
+            </div>
+            <div class="card-body">
+                <div id="vital-signs">
+                    <!-- Se cargará dinámicamente -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Recetas -->
+<div class="modal fade" id="prescriptionModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-prescription me-2"></i>Nueva Receta
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="prescriptionForm">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Medicamento</label>
+                        <div class="position-relative">
+                            <input type="text" class="form-control" id="prescriptionMedicationSearch" placeholder="Buscar medicamento...">
+                            <input type="hidden" id="prescriptionMedicationId">
+                            <div id="prescriptionMedicationDropdown" class="dropdown-menu w-100" style="display: none; max-height: 200px; overflow-y: auto;">
+                                <!-- Resultados de búsqueda -->
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-6 mb-3">
+                            <label class="form-label fw-bold">Cantidad</label>
+                            <input type="number" class="form-control" id="prescriptionQuantity" step="0.01" min="0.01" required>
+                        </div>
+                        <div class="col-6 mb-3">
+                            <label class="form-label fw-bold">Frecuencia</label>
+                            <select class="form-select" id="prescriptionFrequency">
+                                <option value="cada 8 horas">Cada 8 horas</option>
+                                <option value="cada 12 horas">Cada 12 horas</option>
+                                <option value="cada 24 horas">Cada 24 horas</option>
+                                <option value="según necesidad">Según necesidad</option>
+                                <option value="una vez al día">Una vez al día</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Instrucciones</label>
+                        <textarea class="form-control" id="prescriptionInstructions" rows="3" placeholder="Instrucciones específicas para el paciente..."></textarea>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Duración del Tratamiento</label>
+                        <input type="text" class="form-control" id="prescriptionDuration" placeholder="Ej: 7 días, 2 semanas...">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="addPrescription()">Crear Receta</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Órdenes de Laboratorio -->
+<div class="modal fade" id="laboratoryOrderModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-vial me-2"></i>Nueva Orden de Laboratorio
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="laboratoryOrderForm">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Tipo de Examen</label>
+                        <select class="form-select" id="labOrderType">
+                            <option value="sangre">Análisis de Sangre</option>
+                            <option value="orina">Análisis de Orina</option>
+                            <option value="heces">Análisis de Heces</option>
+                            <option value="cultivo">Cultivo</option>
+                            <option value="radiografia">Radiografía</option>
+                            <option value="ecografia">Ecografía</option>
+                            <option value="tomografia">Tomografía</option>
+                            <option value="resonancia">Resonancia Magnética</option>
+                            <option value="otro">Otro</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Exámenes Específicos</label>
+                        <textarea class="form-control" id="labOrderTests" rows="3" placeholder="Lista los exámenes específicos que necesitas..."></textarea>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Urgencia</label>
+                        <select class="form-select" id="labOrderUrgency">
+                            <option value="rutina">Rutina</option>
+                            <option value="urgente">Urgente</option>
+                            <option value="emergencia">Emergencia</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Observaciones</label>
+                        <textarea class="form-control" id="labOrderObservations" rows="3" placeholder="Observaciones adicionales..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-info" onclick="addLaboratoryOrder()">Crear Orden</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Diagnóstico -->
+<div class="modal fade" id="diagnosisModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-stethoscope me-2"></i>Diagnóstico
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="diagnosisForm">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Código CIE-10</label>
+                        <input type="text" class="form-control" id="diagnosisCode" placeholder="Ej: A41.9">
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Diagnóstico Principal</label>
+                        <textarea class="form-control" id="diagnosisDescription" rows="3" placeholder="Descripción del diagnóstico principal..." required></textarea>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Diagnósticos Secundarios</label>
+                        <textarea class="form-control" id="diagnosisSecondary" rows="3" placeholder="Diagnósticos secundarios o comorbilidades..."></textarea>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Observaciones</label>
+                        <textarea class="form-control" id="diagnosisObservations" rows="3" placeholder="Observaciones adicionales..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-success" onclick="addDiagnosis()">Guardar Diagnóstico</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Tratamiento -->
+<div class="modal fade" id="treatmentModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-clipboard-list me-2"></i>Plan de Tratamiento
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="treatmentForm">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Objetivos del Tratamiento</label>
+                        <textarea class="form-control" id="treatmentObjectives" rows="3" placeholder="Objetivos principales del tratamiento..." required></textarea>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Medidas Generales</label>
+                        <textarea class="form-control" id="treatmentMeasures" rows="3" placeholder="Medidas generales de cuidado..."></textarea>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Seguimiento</label>
+                        <textarea class="form-control" id="treatmentFollowUp" rows="3" placeholder="Plan de seguimiento..."></textarea>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Pronóstico</label>
+                        <select class="form-select" id="treatmentPrognosis">
+                            <option value="excelente">Excelente</option>
+                            <option value="bueno">Bueno</option>
+                            <option value="regular">Regular</option>
+                            <option value="reservado">Reservado</option>
+                            <option value="grave">Grave</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-warning" onclick="addTreatment()">Guardar Tratamiento</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Finalizar Turno -->
+<div class="modal fade" id="endShiftModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-stop me-2"></i>Finalizar Turno
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="endShiftForm">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Resumen del Turno</label>
+                        <textarea class="form-control" id="shiftObservations" rows="4" placeholder="Describe las actividades realizadas durante el turno..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-warning" onclick="endShift()">Finalizar Turno</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+// Variables globales
+let searchTimeout;
+
+// Funciones para control de turnos
+function startShift() {
+    fetch(`/hospitalization/{{ hospitalization.id }}/start-doctor-shift`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert(data.message);
+        }
+    });
+}
+
+function showEndShiftModal() {
+    const modal = new bootstrap.Modal(document.getElementById('endShiftModal'));
+    modal.show();
+}
+
+function endShift() {
+    const observations = document.getElementById('shiftObservations').value;
+    
+    const formData = new FormData();
+    formData.append('observations', observations);
+    
+    fetch(`/hospitalization/{{ hospitalization.id }}/end-doctor-shift`, {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert(data.message);
+        }
+    });
+}
+
+// Funciones para recetas
+function showPrescriptionModal() {
+    const modal = new bootstrap.Modal(document.getElementById('prescriptionModal'));
+    modal.show();
+}
+
+function addPrescription() {
+    const medicationId = document.getElementById('prescriptionMedicationId').value;
+    const quantity = document.getElementById('prescriptionQuantity').value;
+    const frequency = document.getElementById('prescriptionFrequency').value;
+    const instructions = document.getElementById('prescriptionInstructions').value;
+    const duration = document.getElementById('prescriptionDuration').value;
+    
+    if (!medicationId || !quantity || !instructions) {
+        alert('Por favor completa todos los campos obligatorios');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('medication_id', medicationId);
+    formData.append('quantity', quantity);
+    formData.append('frequency', frequency);
+    formData.append('instructions', instructions);
+    formData.append('duration', duration);
+    
+    fetch(`/hospitalization/{{ hospitalization.id }}/add-prescription`, {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert(data.message);
+        }
+    });
+}
+
+// Funciones para órdenes de laboratorio
+function showLaboratoryOrderModal() {
+    const modal = new bootstrap.Modal(document.getElementById('laboratoryOrderModal'));
+    modal.show();
+}
+
+function addLaboratoryOrder() {
+    const labType = document.getElementById('labOrderType').value;
+    const tests = document.getElementById('labOrderTests').value;
+    const urgency = document.getElementById('labOrderUrgency').value;
+    const observations = document.getElementById('labOrderObservations').value;
+    
+    if (!tests) {
+        alert('Por favor especifica los exámenes que necesitas');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('lab_type', labType);
+    formData.append('tests', tests);
+    formData.append('urgency', urgency);
+    formData.append('observations', observations);
+    
+    fetch(`/hospitalization/{{ hospitalization.id }}/add-laboratory-order`, {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert(data.message);
+        }
+    });
+}
+
+// Funciones para diagnóstico
+function showDiagnosisModal() {
+    const modal = new bootstrap.Modal(document.getElementById('diagnosisModal'));
+    modal.show();
+}
+
+function addDiagnosis() {
+    const code = document.getElementById('diagnosisCode').value;
+    const description = document.getElementById('diagnosisDescription').value;
+    const secondary = document.getElementById('diagnosisSecondary').value;
+    const observations = document.getElementById('diagnosisObservations').value;
+    
+    if (!description) {
+        alert('Por favor ingresa el diagnóstico principal');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('code', code);
+    formData.append('description', description);
+    formData.append('secondary', secondary);
+    formData.append('observations', observations);
+    
+    fetch(`/hospitalization/{{ hospitalization.id }}/add-diagnosis`, {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert(data.message);
+        }
+    });
+}
+
+// Funciones para tratamiento
+function showTreatmentModal() {
+    const modal = new bootstrap.Modal(document.getElementById('treatmentModal'));
+    modal.show();
+}
+
+function addTreatment() {
+    const objectives = document.getElementById('treatmentObjectives').value;
+    const measures = document.getElementById('treatmentMeasures').value;
+    const followUp = document.getElementById('treatmentFollowUp').value;
+    const prognosis = document.getElementById('treatmentPrognosis').value;
+    
+    if (!objectives) {
+        alert('Por favor ingresa los objetivos del tratamiento');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('objectives', objectives);
+    formData.append('measures', measures);
+    formData.append('follow_up', followUp);
+    formData.append('prognosis', prognosis);
+    
+    fetch(`/hospitalization/{{ hospitalization.id }}/add-treatment`, {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert(data.message);
+        }
+    });
+}
+
+// Búsqueda de medicamentos para recetas
+document.addEventListener('DOMContentLoaded', function() {
+    const medicationSearch = document.getElementById('prescriptionMedicationSearch');
+    const medicationDropdown = document.getElementById('prescriptionMedicationDropdown');
+    const medicationId = document.getElementById('prescriptionMedicationId');
+    
+    if (medicationSearch) {
+        medicationSearch.addEventListener('input', function() {
+            const query = this.value.trim();
+            
+            clearTimeout(searchTimeout);
+            
+            if (query.length < 2) {
+                medicationDropdown.style.display = 'none';
+                return;
+            }
+            
+            searchTimeout = setTimeout(() => {
+                searchMedications(query);
+            }, 300);
+        });
+    }
+    
+    function searchMedications(query) {
+        fetch(`/hospitalization/api/search-medications?q=${encodeURIComponent(query)}`)
+            .then(response => response.json())
+            .then(data => {
+                displayMedicationResults(data.medications);
+            })
+            .catch(error => {
+            });
+    }
+    
+    function displayMedicationResults(medications) {
+        if (medications.length === 0) {
+            medicationDropdown.innerHTML = '<div class="dropdown-item text-muted">No se encontraron medicamentos</div>';
+        } else {
+            medicationDropdown.innerHTML = medications.map(med => `
+                <div class="dropdown-item medication-option" data-id="${med.id}" data-name="${med.name}">
+                    <div>
+                        <strong>${med.name}</strong><br>
+                        <small class="text-muted">${med.code} - Stock: ${med.stock} ${med.unit}</small>
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        medicationDropdown.style.display = 'block';
+    }
+    
+    // Seleccionar medicamento
+    if (medicationDropdown) {
+        medicationDropdown.addEventListener('click', function(e) {
+            const option = e.target.closest('.medication-option');
+            if (option) {
+                const id = option.dataset.id;
+                const name = option.dataset.name;
+                
+                medicationId.value = id;
+                medicationSearch.value = name;
+                medicationDropdown.style.display = 'none';
+            }
+        });
+    }
+    
+    // Calcular duración del turno activo
+    function updateShiftDuration() {
+        const durationElement = document.getElementById('shift-duration');
+        if (durationElement && {{ 'true' if active_shift else 'false' }}) {
+            const startTime = new Date('{{ active_shift.shift_start.isoformat() if active_shift else "" }}');
+            const now = new Date();
+            const diffMs = now - startTime;
+            
+            const hours = Math.floor(diffMs / (1000 * 60 * 60));
+            const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+            
+            durationElement.textContent = `${hours}h ${minutes}m`;
+        }
+    }
+    
+    // Actualizar duración cada minuto
+    if (document.getElementById('shift-duration')) {
+        updateShiftDuration();
+        setInterval(updateShiftDuration, 60000);
+    }
+    
+    // Cargar datos iniciales
+    loadMedicalHistory();
+    loadPendingOrders();
+    loadVitalSigns();
+    
+    // Verificar controles de turno
+    checkShiftControls();
+});
+
+// Cargar historial médico
+function loadMedicalHistory() {
+    fetch(`/hospitalization/{{ hospitalization.id }}/api/medical-history`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayMedicalHistory(data.history);
+            }
+        });
+}
+
+function displayMedicalHistory(history) {
+    const container = document.getElementById('medical-history');
+    
+    if (history.length === 0) {
+        container.innerHTML = '<p class="text-muted text-center">No hay historial médico registrado</p>';
+        return;
+    }
+    
+    container.innerHTML = history.map(item => `
+        <div class="d-flex align-items-center mb-2 p-2 border rounded">
+            <div class="me-3">
+                <i class="fas fa-${item.icon} text-${item.color}"></i>
+            </div>
+            <div class="flex-grow-1">
+                <div class="fw-bold">${item.title}</div>
+                <small class="text-muted">${item.time} - ${item.description}</small>
+            </div>
+        </div>
+    `).join('');
+}
+
+// Cargar órdenes pendientes
+function loadPendingOrders() {
+    fetch(`/hospitalization/{{ hospitalization.id }}/api/pending-orders`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayPendingOrders(data.orders);
+            }
+        });
+}
+
+function displayPendingOrders(orders) {
+    const container = document.getElementById('pending-orders');
+    
+    if (orders.length === 0) {
+        container.innerHTML = '<p class="text-muted text-center">No hay órdenes pendientes</p>';
+        return;
+    }
+    
+    container.innerHTML = orders.map(order => `
+        <div class="d-flex align-items-center mb-2 p-2 border rounded">
+            <div class="me-3">
+                <i class="fas fa-${order.icon} text-${order.color}"></i>
+            </div>
+            <div class="flex-grow-1">
+                <div class="fw-bold">${order.title}</div>
+                <small class="text-muted">${order.time} - ${order.description}</small>
+            </div>
+            <div>
+                <span class="badge bg-${order.urgency_color}">${order.urgency}</span>
+            </div>
+        </div>
+    `).join('');
+}
+
+// Cargar signos vitales
+function loadVitalSigns() {
+    fetch(`/hospitalization/{{ hospitalization.id }}/api/vital-signs`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayVitalSigns(data.vitalSigns);
+            }
+        });
+}
+
+function displayVitalSigns(vitalSigns) {
+    const container = document.getElementById('vital-signs');
+    
+    if (vitalSigns.length === 0) {
+        container.innerHTML = '<p class="text-muted text-center">No hay signos vitales registrados</p>';
+        return;
+    }
+    
+    const latest = vitalSigns[0];
+    container.innerHTML = `
+        <div class="row text-center">
+            <div class="col-3">
+                <div class="border rounded p-2">
+                    <div class="fw-bold text-danger">${latest.blood_pressure || 'N/A'}</div>
+                    <small class="text-muted">Presión</small>
+                </div>
+            </div>
+            <div class="col-3">
+                <div class="border rounded p-2">
+                    <div class="fw-bold text-primary">${latest.heart_rate || 'N/A'}</div>
+                    <small class="text-muted">F.C.</small>
+                </div>
+            </div>
+            <div class="col-3">
+                <div class="border rounded p-2">
+                    <div class="fw-bold text-warning">${latest.temperature || 'N/A'}</div>
+                    <small class="text-muted">Temp.</small>
+                </div>
+            </div>
+            <div class="col-3">
+                <div class="border rounded p-2">
+                    <div class="fw-bold text-info">${latest.respiratory_rate || 'N/A'}</div>
+                    <small class="text-muted">F.R.</small>
+                </div>
+            </div>
+        </div>
+        <div class="mt-2">
+            <small class="text-muted">Última actualización: ${latest.time}</small>
+        </div>
+    `;
+}
+
+// ============================================================================
+// CONTROL DE TURNOS
+// ============================================================================
+
+// Función para verificar y actualizar controles de turno
+function checkShiftControls() {
+    const hospitalizationId = {{ hospitalization.id }};
+    const hasActiveShift = {{ 'true' if active_shift and active_shift.doctor_id == current_user.id else 'false' }};
+    if (hasActiveShift) {
+        // Hay un turno activo, mostrar controles de fin de turno
+        updateShiftControls(true);
+    } else {
+        // No hay turno activo, mostrar controles de inicio de turno
+        updateShiftControls(false);
+    }
+}
+
+// Función para actualizar los controles de turno
+function updateShiftControls(hasActiveShift) {
+    const container = document.getElementById('shiftControls');
+    
+    if (hasActiveShift) {
+        // Mostrar controles de turno activo
+        container.innerHTML = `
+            <div class="alert alert-success mb-3">
+                <h6 class="alert-heading">
+                    <i class="fas fa-play me-2"></i>Turno Activo
+                </h6>
+                <p class="mb-1">
+                    <strong>Inicio:</strong> {{ active_shift.shift_start.strftime('%d/%m/%Y %H:%M') if active_shift else '' }}
+                </p>
+                <p class="mb-1">
+                    <strong>Duración:</strong> <span id="shift-duration">Calculando...</span>
+                </p>
+            </div>
+            <button class="btn btn-warning" onclick="showEndShiftModal()">
+                <i class="fas fa-stop me-2"></i>Finalizar Turno
+            </button>
+        `;
+        
+        // Iniciar cronómetro de duración
+        updateShiftDuration();
+        setInterval(updateShiftDuration, 60000);
+    } else {
+        // Mostrar controles de inicio de turno
+        container.innerHTML = `
+            <div class="alert alert-info mb-3">
+                <h6 class="alert-heading">Sin Turno Activo</h6>
+                <p class="mb-0">Inicia tu turno para comenzar a trabajar</p>
+            </div>
+            <button class="btn btn-success" onclick="startShift()">
+                <i class="fas fa-play me-2"></i>Iniciar Turno
+            </button>
+        `;
+    }
+}
+
+// Función para actualizar duración del turno
+function updateShiftDuration() {
+    const durationElement = document.getElementById('shift-duration');
+    if (durationElement && {{ 'true' if active_shift else 'false' }}) {
+        const startTime = new Date('{{ active_shift.shift_start.isoformat() if active_shift else "" }}');
+        const now = new Date();
+        const diffMs = now - startTime;
+        
+        const hours = Math.floor(diffMs / (1000 * 60 * 60));
+        const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+        
+        durationElement.textContent = `${hours}h ${minutes}m`;
+    }
+}
+</script>
+{% endblock %}
+{% endblock %}

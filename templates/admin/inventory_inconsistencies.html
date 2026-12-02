@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}Inconsistencias bodega - Administrador{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h2 mb-2 fw-bold text-dark">
+                <i class="fas fa-boxes text-warning me-2"></i>Ítems con bodega descuadrada
+            </h1>
+            <p class="text-muted mb-0">Cantidad en bodega (según movimientos) no coincide con <code>location_stock</code>. La acción <strong>sincroniza</strong> ubicaciones físicas reproduciendo los movimientos ya registrados; no crea ingresos ni egresos nuevos.</p>
+        </div>
+        <div>
+            <a href="{{ url_for('admin.admin_dashboard') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver al panel
+            </a>
+        </div>
+    </div>
+
+    {% if not items %}
+    <div class="alert alert-success">
+        <i class="fas fa-check-circle me-2"></i>No hay ítems con inconsistencias. Todas las cantidades en bodega coinciden con los movimientos.
+    </div>
+    {% else %}
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><strong>{{ items|length }}</strong> ítem(s) con diferencia</span>
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="select-all">
+                    <i class="fas fa-check-double me-1"></i>Seleccionar todos
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="select-none">
+                    <i class="fas fa-times me-1"></i>Quitar selección
+                </button>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <form method="post" action="{{ url_for('admin.inventory_inconsistencies_apply') }}" id="form-apply">
+                <input type="hidden" name="apply_all" id="apply_all" value="">
+                {% if csrf_token is defined %}
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% endif %}
+                <div class="table-responsive">
+                    <table class="table table-hover table-bordered mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="text-center" style="width: 2.5rem;">
+                                    <input type="checkbox" id="check-all" class="form-check-input" title="Seleccionar todos">
+                                </th>
+                                <th>Ítem (nombre / código)</th>
+                                <th class="text-center">Lotes con diferencia</th>
+                                <th class="text-center">Total diferencia (ud.)</th>
+                                <th class="text-center">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in items %}
+                            <tr>
+                                <td class="text-center align-middle">
+                                    <input type="checkbox" name="item_ids[]" value="{{ item.item_id }}" class="form-check-input item-cb">
+                                </td>
+                                <td class="align-middle">
+                                    <strong>{{ item.name }}</strong>
+                                    {% if item.item_code %}<br><small class="text-muted">{{ item.item_code }}</small>{% endif %}
+                                </td>
+                                <td class="align-middle">
+                                    {% for b in item.batches_with_diff %}
+                                    <span class="badge {{ 'bg-danger' if b.diferencia_bodega > 0 else 'bg-info' }} me-1" title="Cant. mov: {{ b.cantidad_bodega_movimientos }}, Actual: {{ b.actual_bodega }}">
+                                        {{ b.batch_number }}: {{ b.diferencia_bodega }}
+                                    </span>
+                                    {% endfor %}
+                                </td>
+                                <td class="text-center align-middle">
+                                    <strong>{{ item.total_diferencia_abs }}</strong> ud.
+                                </td>
+                                <td class="text-center align-middle">
+                                    <a href="{{ url_for('inventory.recalculate_stock_preview', item_id=item.item_id) }}" class="btn btn-sm btn-outline-primary" target="_blank">
+                                        <i class="fas fa-calculator me-1"></i>Ver detalle
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-footer d-flex gap-2 flex-wrap">
+                    <button type="submit" class="btn btn-primary" id="btn-apply-selected">
+                        <i class="fas fa-sync-alt me-2"></i>Sincronizar seleccionados
+                    </button>
+                    <button type="button" class="btn btn-warning" id="btn-apply-all">
+                        <i class="fas fa-list me-2"></i>Sincronizar todos
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        var checkAll = document.getElementById('check-all');
+        var applyAllInput = document.getElementById('apply_all');
+        var form = document.getElementById('form-apply');
+        var itemCbs = document.querySelectorAll('.item-cb');
+
+        if (checkAll) {
+            checkAll.addEventListener('change', function() {
+                itemCbs.forEach(function(cb) { cb.checked = checkAll.checked; });
+            });
+        }
+
+        document.getElementById('select-all').addEventListener('click', function() {
+            checkAll.checked = true;
+            itemCbs.forEach(function(cb) { cb.checked = true; });
+        });
+        document.getElementById('select-none').addEventListener('click', function() {
+            checkAll.checked = false;
+            itemCbs.forEach(function(cb) { cb.checked = false; });
+        });
+
+        document.getElementById('btn-apply-selected').addEventListener('click', function(e) {
+            e.preventDefault();
+            applyAllInput.value = '';
+            var checked = document.querySelectorAll('.item-cb:checked');
+            if (checked.length === 0) {
+                if (!confirm('No hay ítems seleccionados. ¿Aplicar a todos?')) return;
+                applyAllInput.value = '1';
+            }
+            if (confirm('Se recalculará location_stock desde movimientos existentes (sin ingresos/egresos nuevos). ¿Continuar?')) {
+                form.submit();
+            }
+        });
+
+        document.getElementById('btn-apply-all').addEventListener('click', function(e) {
+            e.preventDefault();
+            applyAllInput.value = '1';
+            if (confirm('Se sincronizarán los {{ items|length }} ítem(s) según sus movimientos. No se crearán ingresos ni egresos. ¿Continuar?')) {
+                form.submit();
+            }
+        });
+    })();
+    </script>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,894 @@
+{% extends "base.html" %}
+
+{% block title %}Detalles de Orden de Pago{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <!-- Header -->
+            <div class="card mb-4">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <h4 class="mb-1">Detalles de Orden de Pago</h4>
+                            <p class="text-muted mb-0">
+                                <strong>Funcionario:</strong> {{ payment_order.employee.get_full_name() }} 
+                                | <strong>Período:</strong> {{ payment_order.get_period_display() }}
+                            </p>
+                        </div>
+                        <div class="col-md-4 text-md-end">
+                            <a href="{{ url_for('payments.employee_payments', employee_id=payment_order.employee_id) }}" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left"></i> Volver
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Información de la orden -->
+            <div class="row mb-4">
+                <div class="col-md-8">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title mb-0">
+                                <i class="fas fa-info-circle"></i>
+                                Información de la Orden
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <p><strong>Estado:</strong> 
+                                        {% set status_colors = {
+                                            'pendiente': 'warning',
+                                            'calculado': 'info',
+                                            'aprobado': 'primary',
+                                            'pagado': 'success',
+                                            'cerrado': 'secondary'
+                                        } %}
+                                        <span class="badge badge-{{ status_colors.get(payment_order.status, 'secondary') }}">
+                                            {{ payment_order.get_status_display() }}
+                                        </span>
+                                    </p>
+                                    <p><strong>Total de Atenciones:</strong> {{ payment_order.attentions_count }}</p>
+                                    {% set total_minutes = payment_details|sum(attribute='duration_minutes') %}
+
+                                    <p>
+                                        <strong>Total de Horas:</strong>
+                                        {{ total_minutes // 60 }} h {{ total_minutes % 60 }} m
+                                    </p>
+                                </div>
+                                <div class="col-md-6">
+                                    <p><strong>Monto Total:</strong> 
+                                        <span class="text-success fs-5">${{ "{:,.2f}".format(payment_order.total_amount) }}</span>
+                                    </p>
+                                    <p><strong>Creada:</strong> {{ payment_order.created_at.strftime('%d/%m/%Y %H:%M') }}</p>
+                                    <p><strong>Creada por:</strong> {{ payment_order.creator.get_full_name() if payment_order.creator else 'Usuario' }}</p>
+                                </div>
+                            </div>
+                            
+                            {% if payment_order.notes %}
+                            <div class="mt-3">
+                                <strong>Notas:</strong>
+                                <p class="text-muted">{{ payment_order.notes }}</p>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title mb-0">
+                                <i class="fas fa-cogs"></i>
+                                Acciones
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            {% if payment_order.can_be_approved() %}
+                                <form method="POST" action="{{ url_for('payments.approve_payment', order_id=payment_order.id) }}" 
+                                      onsubmit="return confirm('¿Está seguro de aprobar esta orden de pago?')">
+                                    <button type="submit" class="btn btn-success btn-block mb-2 w-100">
+                                        <i class="fas fa-check"></i> Aprobar Orden
+                                    </button>
+                                </form>
+                            {% endif %}
+                            
+                            {% if payment_order.can_be_paid() %}
+                                <button type="button" class="btn btn-info btn-block mb-2 w-100" 
+                                        onclick="showMarkPaidModal()">
+                                    <i class="fas fa-money-bill-wave"></i> Marcar como Pagado
+                                </button>
+                            {% endif %}
+                            
+                            {% if payment_order.can_be_closed() %}
+                                <form method="POST" action="{{ url_for('payments.close_payment', order_id=payment_order.id) }}" 
+                                      onsubmit="return confirm('¿Está seguro de cerrar esta orden de pago? Una vez cerrada no podrá ser modificada.')">
+                                    <button type="submit" class="btn btn-secondary btn-block w-100">
+                                        <i class="fas fa-lock"></i> Cerrar Orden
+                                    </button>
+                                </form>
+                            {% endif %}
+                            
+                            {% if payment_order.status == 'cerrado' %}
+                                <div class="alert alert-info">
+                                    <i class="fas fa-info-circle"></i>
+                                    Esta orden está cerrada y no puede ser modificada.
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Historial de estados -->
+            {% if payment_order.approved_at or payment_order.paid_at or payment_order.closed_at %}
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-history"></i>
+                        Historial de Estados
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="timeline">
+                        <div class="timeline-item">
+                            <div class="timeline-marker bg-primary"></div>
+                            <div class="timeline-content">
+                                <h6>Orden Creada</h6>
+                                <p class="text-muted mb-0">
+                                    {{ payment_order.created_at.strftime('%d/%m/%Y %H:%M') }} - 
+                                    por {{ payment_order.creator.get_full_name() if payment_order.creator else 'Usuario' }}
+                                </p>
+                            </div>
+                        </div>
+                        
+                        {% if payment_order.calculated_at %}
+                        <div class="timeline-item">
+                            <div class="timeline-marker bg-info"></div>
+                            <div class="timeline-content">
+                                <h6>Calculada</h6>
+                                <p class="text-muted mb-0">
+                                    {{ payment_order.calculated_at.strftime('%d/%m/%Y %H:%M') }}
+                                </p>
+                            </div>
+                        </div>
+                        {% endif %}
+                        
+                        {% if payment_order.approved_at %}
+                        <div class="timeline-item">
+                            <div class="timeline-marker bg-success"></div>
+                            <div class="timeline-content">
+                                <h6>Aprobada</h6>
+                                <p class="text-muted mb-0">
+                                    {{ payment_order.approved_at.strftime('%d/%m/%Y %H:%M') }} - 
+                                    por {{ payment_order.approver.get_full_name() if payment_order.approver else 'Usuario' }}
+                                </p>
+                            </div>
+                        </div>
+                        {% endif %}
+                        
+                        {% if payment_order.paid_at %}
+                        <div class="timeline-item">
+                            <div class="timeline-marker bg-success"></div>
+                            <div class="timeline-content">
+                                <h6>Pagada</h6>
+                                <p class="text-muted mb-0">
+                                    {{ payment_order.paid_at.strftime('%d/%m/%Y %H:%M') }} - 
+                                    por {{ payment_order.payer.get_full_name() if payment_order.payer else 'Usuario' }}
+                                    {% if payment_order.payment_method %}
+                                        <br><strong>Método:</strong> {{ payment_order.payment_method }}
+                                    {% endif %}
+                                    {% if payment_order.payment_reference %}
+                                        <br><strong>Referencia:</strong> {{ payment_order.payment_reference }}
+                                    {% endif %}
+                                </p>
+                            </div>
+                        </div>
+                        {% endif %}
+                        
+                        {% if payment_order.closed_at %}
+                        <div class="timeline-item">
+                            <div class="timeline-marker bg-secondary"></div>
+                            <div class="timeline-content">
+                                <h6>Cerrada</h6>
+                                <p class="text-muted mb-0">
+                                    {{ payment_order.closed_at.strftime('%d/%m/%Y %H:%M') }}
+                                </p>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Detalles de las atenciones -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-list"></i>
+                        Detalles de las Atenciones
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if payment_details %}
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Código</th>
+                                        <th>Paciente</th>
+                                        <th>Fecha</th>
+                                        <th>Hora Inicio</th>
+                                        <th>Hora Fin</th>
+                                        <th>Duración</th>
+                                        <th>Servicios</th>
+                                        <th>Ubicación</th>
+                                        <th>Monto</th>
+                                        <th>Notas</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for detail in payment_details %}
+                                    <tr>
+                                        <td>
+                                            <button type="button"
+                                                    class="btn btn-link p-0 text-decoration-none"
+                                                    data-bs-toggle="collapse"
+                                                    data-bs-target="#services_{{ detail.id }}"
+                                                    aria-expanded="false"
+                                                    aria-controls="services_{{ detail.id }}">
+                                                <strong>{{ detail.attention_code }}</strong>
+                                                <i class="fas fa-chevron-down ms-1"></i>
+                                            </button>
+                                        </td>
+                                        <td>{{ detail.patient_name }}</td>
+                                        <td>{{ detail.attention_date.strftime('%d/%m/%Y') }}</td>
+                                        <td>{{ detail.start_time.strftime('%H:%M') }}</td>
+                                        <td>
+                                            {% if detail.end_time %}
+                                                {{ detail.end_time.strftime('%H:%M') }}
+                                            {% else %}
+                                                <span class="text-muted">No finalizada</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <span class="badge badge-info">
+                                                {% set minutes = detail.duration_minutes or 0 %}
+                                                {{ minutes // 60 }} h {{ minutes % 60 }} m
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="badge badge-light">
+                                                {{ detail.services_count }} servicios
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <small class="text-muted">
+                                                {{ detail.location or 'No especificada' }}
+                                            </small>
+                                        </td>
+                                        <td>
+                                            <strong class="text-success">
+                                                ${{ "{:,.2f}".format(detail.net_amount) }}
+                                            </strong>
+                                        </td>
+                                        <td>
+                                            <small class="text-muted">
+                                                {{ detail.notes or '-' }}
+                                            </small>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td colspan="10" class="p-0 border-0">
+                                            <div class="collapse" id="services_{{ detail.id }}">
+                                                <div class="p-3 bg-light border rounded m-2">
+
+                                                    <div class="d-flex justify-content-between align-items-center mb-3">
+
+                                                        <h6 class="mb-0">
+                                                            <i class="fas fa-list"></i>
+                                                            Servicios de {{ detail.attention_code }}
+                                                        </h6>
+
+                                                        {% if payment_order.can_be_edited() %}
+                                                        <button type="button"
+                                                                class="btn btn-sm btn-primary"
+                                                                data-bs-toggle="modal"
+                                                                data-bs-target="#adjustmentModal_{{ detail.id }}">
+                                                            <i class="fas fa-plus"></i>
+                                                            Agregar rubro
+                                                        </button>
+                                                        {% endif %}
+
+                                                    </div>
+
+                                                    {% set employee_services = detail.medical_attention.attention_services.filter_by(session_user_id=payment_order.employee_id).all() if detail.medical_attention else [] %}
+
+                                                    <table class="table table-sm table-bordered mb-0">
+                                                        <thead>
+                                                            <tr>
+                                                                <th>Servicio</th>
+                                                                <th>Cantidad</th>
+                                                                <th>Fecha y Hora Inicio</th>
+                                                                <th>Fecha y Hora Fin</th>
+                                                                <th>Duración</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {% for service in employee_services %}
+                                                            <tr>
+                                                                <td>
+                                                                    {{ service.service.name_es if service.service else 'Sin nombre' }}
+                                                                </td>
+                                                                <td>{{ service.quantity }}</td>
+                                                                <td>
+                                                                    {{ service.hora_inicio.strftime('%d/%m/%Y %H:%M:%S') if service.hora_inicio else '-' }}
+                                                                </td>
+                                                                <td>
+                                                                    {{ service.hora_fin.strftime('%d/%m/%Y %H:%M:%S') if service.hora_fin else '-' }}
+                                                                </td>
+                                                                <td>
+                                                                    {% if service.hora_inicio and service.hora_fin %}
+                                                                        {% set seconds = (service.hora_fin - service.hora_inicio).total_seconds()|int %}
+
+                                                                        {{ seconds // 3600 }} h
+                                                                        {{ (seconds % 3600) // 60 }} m
+                                                                        {{ seconds % 60 }} s
+                                                                    {% else %}
+                                                                        -
+                                                                    {% endif %}
+                                                                </td>
+                                                            </tr>
+                                                            {% else %}
+                                                            <tr>
+                                                                <td colspan="5" class="text-center text-muted">
+                                                                    No hay servicios registrados.
+                                                                </td>
+                                                            </tr>
+                                                            {% endfor %}
+                                                        </tbody>
+                                                    </table>
+                                                    <hr class="my-3">
+
+                                                    <h6 class="mb-3">
+                                                        <i class="fas fa-calculator"></i>
+                                                        Rubros de la atención
+                                                    </h6>
+
+                                                    {% set adjustments = detail.adjustments.all() %}
+
+                                                    {% if adjustments %}
+
+                                                    <div class="table-responsive">
+                                                        <table class="table table-sm table-bordered">
+                                                            <thead>
+                                                                <tr>
+                                                                    <th>Tipo</th>
+                                                                    <th>Estado</th>
+                                                                    <th>Concepto</th>
+                                                                    <th>Observaciones</th>
+                                                                    <th>Registrado por</th>
+                                                                    <th>Fecha de registro</th>
+                                                                    <th>Última modificación</th>
+                                                                    <th class="text-end">Valor</th>
+                                                                    {% if payment_order.can_be_edited() %}
+                                                                        <th class="text-center">Acciones</th>
+                                                                    {% endif %}
+                                                                </tr>
+                                                            </thead>
+
+                                                            <tbody>
+                                                                {% for adjustment in adjustments %}
+                                                                <tr>
+                                                                    <td>
+                                                                        {% if adjustment.adjustment_type == 'DESCUENTO' %}
+                                                                            <span class="badge bg-danger">
+                                                                                Descuento
+                                                                            </span>
+                                                                        {% else %}
+                                                                            <span class="badge bg-success">
+                                                                                Adicional
+                                                                            </span>
+                                                                        {% endif %}
+                                                                    </td>
+                                                                    <td>
+                                                                        {% if adjustment.is_active %}
+                                                                            <span class="badge bg-success">Activo</span>
+                                                                        {% else %}
+                                                                            <span class="badge bg-secondary">Anulado</span>
+
+                                                                            <small class="d-block text-muted">
+                                                                                Por: {{ adjustment.updater.get_full_name() if adjustment.updater else '-' }}
+                                                                            </small>
+
+                                                                            <small class="d-block text-muted">
+                                                                                {{ adjustment.updated_at.strftime('%d/%m/%Y %H:%M') }}
+                                                                            </small>
+                                                                        {% endif %}
+                                                                    </td>
+
+                                                                    <td>{{ adjustment.concept }}</td>
+
+                                                                    <td>{{ adjustment.notes or '-' }}</td>
+
+                                                                    <td>
+                                                                        {{ adjustment.creator.get_full_name() if adjustment.creator else '-' }}
+                                                                    </td>
+
+                                                                    <td>
+                                                                        {{ adjustment.created_at.strftime('%d/%m/%Y %H:%M') }}
+                                                                    </td>
+
+
+                                                                    <td>
+                                                                        {% if adjustment.updated_by %}
+
+                                                                            <strong>
+                                                                                {{ adjustment.updater.get_full_name() if adjustment.updater else '-' }}
+                                                                            </strong>
+
+                                                                            <small class="d-block text-muted">
+                                                                                {{ adjustment.updated_at.strftime('%d/%m/%Y %H:%M') }}
+                                                                            </small>
+
+                                                                        {% else %}
+
+                                                                            <span class="text-muted">Sin modificaciones</span>
+
+                                                                        {% endif %}
+                                                                    </td>
+
+                                                                    <td class="text-end">
+                                                                        {% if adjustment.adjustment_type == 'DESCUENTO' %}
+                                                                            <strong class="text-danger">
+                                                                                -${{ '%.2f'|format(adjustment.amount) }}
+                                                                            </strong>
+                                                                        {% else %}
+                                                                            <strong class="text-success">
+                                                                                +${{ '%.2f'|format(adjustment.amount) }}
+                                                                            </strong>
+                                                                        {% endif %}
+                                                                    </td>
+                                                                    {% if payment_order.can_be_edited() %}
+                                                                    <td class="text-center">
+                                                                        {% if adjustment.is_active %}
+                                                                        <button type="button"
+                                                                                class="btn btn-sm btn-outline-primary"
+                                                                                title="Editar rubro"
+                                                                                data-bs-toggle="modal"
+                                                                                data-bs-target="#editAdjustmentModal_{{ adjustment.id }}">
+                                                                            <i class="fas fa-edit"></i>
+                                                                        </button>
+                                                                        <form method="POST"
+                                                                            action="{{ url_for('payments.cancel_payment_adjustment', adjustment_id=adjustment.id) }}"
+                                                                            class="d-inline"
+                                                                            onsubmit="return confirm('¿Está seguro de anular este rubro?');">
+
+                                                                            <button type="submit"
+                                                                                    class="btn btn-sm btn-outline-danger"
+                                                                                    title="Anular rubro">
+                                                                                <i class="fas fa-ban"></i>
+                                                                            </button>
+
+                                                                        </form>
+                                                                        {% endif %}
+
+                                                                    </td>
+                                                                    {% endif %}
+                                                                </tr>
+                                                                {% endfor %}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+
+                                                    {% else %}
+
+                                                    <p class="text-muted">
+                                                        No existen rubros extra registrados para esta atención.
+                                                    </p>
+
+                                                    {% endif %}
+
+                                                    <div class="d-flex justify-content-end">
+                                                        <div style="min-width: 280px;">
+
+                                                            <div class="d-flex justify-content-between mb-2">
+                                                                <span>Monto original:</span>
+                                                                <strong>${{ '%.2f'|format(detail.amount) }}</strong>
+                                                            </div>
+
+                                                            <div class="d-flex justify-content-between mb-2">
+                                                                <span>Descuentos:</span>
+                                                                <strong class="text-danger">
+                                                                    -${{ '%.2f'|format(detail.total_discounts) }}
+                                                                </strong>
+                                                            </div>
+
+                                                            <div class="d-flex justify-content-between mb-2">
+                                                                <span>Adicionales:</span>
+                                                                <strong class="text-success">
+                                                                    +${{ '%.2f'|format(detail.total_additions) }}
+                                                                </strong>
+                                                            </div>
+
+                                                            <hr>
+
+                                                            <div class="d-flex justify-content-between">
+                                                                <strong>Monto final:</strong>
+                                                                <strong class="text-success fs-5">
+                                                                    ${{ '%.2f'|format(detail.net_amount) }}
+                                                                </strong>
+                                                            </div>
+
+                                                        </div>
+                                                    </div>
+
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                                <tfoot>
+                                    <tr class="table-primary">
+                                        <th colspan="8" class="text-end">Total:</th>
+                                        <th class="text-success">
+                                            ${{ "{:,.2f}".format(payment_order.total_amount) }}
+                                        </th>
+                                        <th></th>
+                                    </tr>
+                                </tfoot>
+                            </table>
+ 
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="fas fa-exclamation-triangle fa-2x text-warning mb-3"></i>
+                            <p class="text-muted">No hay detalles de atenciones para esta orden.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% if payment_order.can_be_edited() %}
+{% for detail in payment_details %}
+
+    <div class="modal fade"
+        id="adjustmentModal_{{ detail.id }}"
+        tabindex="-1">
+
+        <div class="modal-dialog">
+            <div class="modal-content">
+
+                <form method="POST"
+                    action="{{ url_for('payments.add_payment_adjustment', detail_id=detail.id) }}">
+
+                    <div class="modal-header">
+                        <h5 class="modal-title">
+                            Agregar rubro - {{ detail.attention_code }}
+                        </h5>
+
+                        <button type="button"
+                                class="btn-close"
+                                data-bs-dismiss="modal">
+                        </button>
+                    </div>
+
+                    <div class="modal-body">
+
+                        <div class="alert alert-info">
+                            <strong>Monto disponible:</strong>
+                            ${{ '%.2f'|format(detail.net_amount) }}
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Tipo de rubro *</label>
+
+                            <select name="adjustment_type"
+                                    class="form-select"
+                                    required>
+                                <option value="DESCUENTO">Descuento</option>
+                                <option value="ADICIONAL">Adicional</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Concepto *</label>
+
+                            <input type="text"
+                                name="concept"
+                                class="form-control"
+                                maxlength="255"
+                                placeholder="Motivo del rubro"
+                                required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Valor *</label>
+
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+
+                                <input type="number"
+                                    name="amount"
+                                    class="form-control"
+                                    min="0.01"
+                                    max="99999999.99"
+                                    step="0.01"
+                                    required>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Observaciones</label>
+
+                            <textarea name="notes"
+                                    class="form-control"
+                                    rows="3"
+                                    placeholder="Información adicional"></textarea>
+                        </div>
+
+                    </div>
+
+                    <div class="modal-footer">
+
+                        <button type="button"
+                                class="btn btn-secondary"
+                                data-bs-dismiss="modal">
+                            Cancelar
+                        </button>
+
+                        <button type="submit"
+                                class="btn btn-primary">
+                            <i class="fas fa-save"></i>
+                            Guardar rubro
+                        </button>
+
+                    </div>
+
+                </form>
+            </div>
+        </div>
+    </div>
+
+{% endfor %}
+{% endif %}
+{% if payment_order.can_be_edited() %}
+{% for detail in payment_details %}
+{% for adjustment in detail.adjustments.filter_by(is_active=True).all() %}
+
+<div class="modal fade"
+     id="editAdjustmentModal_{{ adjustment.id }}"
+     tabindex="-1">
+
+    <div class="modal-dialog">
+        <div class="modal-content">
+
+            <form method="POST"
+                  action="{{ url_for('payments.edit_payment_adjustment', adjustment_id=adjustment.id) }}">
+
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        Editar rubro - {{ detail.attention_code }}
+                    </h5>
+
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal">
+                    </button>
+                </div>
+
+                <div class="modal-body">
+
+                    <div class="mb-3">
+                        <label class="form-label">Tipo de rubro *</label>
+
+                        <select name="adjustment_type"
+                                class="form-select"
+                                required>
+
+                            <option value="DESCUENTO"
+                                {% if adjustment.adjustment_type == 'DESCUENTO' %}selected{% endif %}>
+                                Descuento
+                            </option>
+
+                            <option value="ADICIONAL"
+                                {% if adjustment.adjustment_type == 'ADICIONAL' %}selected{% endif %}>
+                                Adicional
+                            </option>
+
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Concepto *</label>
+
+                        <input type="text"
+                               name="concept"
+                               class="form-control"
+                               value="{{ adjustment.concept }}"
+                               maxlength="255"
+                               required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Valor *</label>
+
+                        <div class="input-group">
+                            <span class="input-group-text">$</span>
+
+                            <input type="number"
+                                   name="amount"
+                                   class="form-control"
+                                   value="{{ '%.2f'|format(adjustment.amount) }}"
+                                   min="0.01"
+                                   max="99999999.99"
+                                   step="0.01"
+                                   required>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Observaciones</label>
+
+                        <textarea name="notes"
+                                  class="form-control"
+                                  rows="3">{{ adjustment.notes or '' }}</textarea>
+                    </div>
+
+                </div>
+
+                <div class="modal-footer">
+
+                    <button type="button"
+                            class="btn btn-secondary"
+                            data-bs-dismiss="modal">
+                        Cancelar
+                    </button>
+
+                    <button type="submit"
+                            class="btn btn-primary">
+                        <i class="fas fa-save"></i>
+                        Guardar cambios
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+    </div>
+</div>
+
+{% endfor %}
+{% endfor %}
+{% endif %}
+<!-- Modal para marcar como pagado -->
+<div class="modal fade" id="markPaidModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Marcar Orden como Pagada</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{{ url_for('payments.mark_payment_paid', order_id=payment_order.id) }}">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="payment_method" class="form-label">Método de Pago</label>
+                        <select class="form-select" id="payment_method" name="payment_method">
+                            <option value="transferencia">Transferencia Bancaria</option>
+                            <option value="efectivo">Efectivo</option>
+                            <option value="cheque">Cheque</option>
+                            <option value="otro">Otro</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="payment_reference" class="form-label">Referencia de Pago</label>
+                        <input type="text" class="form-control" id="payment_reference" name="payment_reference" 
+                               placeholder="Número de transferencia, cheque, etc.">
+                    </div>
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle"></i>
+                        <strong>Monto a pagar:</strong> ${{ "{:,.2f}".format(payment_order.total_amount) }}
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Marcar como Pagado</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<style>
+.timeline {
+    position: relative;
+    padding-left: 30px;
+}
+
+.timeline-item {
+    position: relative;
+    margin-bottom: 20px;
+}
+
+.timeline-marker {
+    position: absolute;
+    left: -35px;
+    top: 5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 2px #dee2e6;
+}
+
+.timeline-item:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: -31px;
+    top: 15px;
+    width: 2px;
+    height: calc(100% + 10px);
+    background-color: #dee2e6;
+}
+
+.timeline-content h6 {
+    margin-bottom: 5px;
+    font-weight: 600;
+}
+
+.table td {
+    vertical-align: middle;
+}
+
+.badge {
+    font-size: 0.75em;
+}
+
+/* Asegurar que el texto de los badges sea legible */
+.badge-info {
+    background-color: #17a2b8 !important;
+    color: #ffffff !important;
+}
+
+.badge-light {
+    background-color: #f8f9fa !important;
+    color: #212529 !important;
+    border: 1px solid #dee2e6 !important;
+}
+
+.badge-secondary {
+    background-color: #6c757d !important;
+    color: #ffffff !important;
+}
+
+.badge-success {
+    background-color: #28a745 !important;
+    color: #ffffff !important;
+}
+
+.badge-warning {
+    background-color: #ffc107 !important;
+    color: #212529 !important;
+}
+
+.badge-primary {
+    background-color: #007bff !important;
+    color: #ffffff !important;
+}
+</style>
+
+<script>
+function showMarkPaidModal() {
+    const modal = new bootstrap.Modal(document.getElementById('markPaidModal'));
+    modal.show();
+}
+</script>
+{% endblock %}

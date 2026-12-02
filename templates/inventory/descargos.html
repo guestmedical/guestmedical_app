@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+
+{% block title %}Descargos de Atenciones Médicas - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-file-export me-2"></i>Descargos de Inventario
+            </h1>
+            <p class="text-muted">Gestión de descargos de atenciones médicas verificadas</p>
+        </div>
+        <div>
+            <a href="{{ url_for('inventory_movements.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Información -->
+    <div class="alert alert-info border-0 shadow-sm mb-4">
+        <div class="d-flex align-items-center">
+            <i class="fas fa-info-circle fa-2x me-3"></i>
+            <div>
+                <h6 class="alert-heading mb-1">¿Qué son los descargos?</h6>
+                <p class="mb-0">Los descargos permiten crear movimientos de egreso en inventario para medicamentos y fórmulas utilizados en atenciones médicas verificadas.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="row align-items-center">
+                <div class="col-md-auto">
+                    <label class="form-label mb-0 fw-bold">
+                        <i class="fas fa-filter me-2"></i>Filtrar por estado:
+                    </label>
+                </div>
+                <div class="col-md-auto">
+                    <div class="btn-group" role="group">
+                        <a href="{{ url_for('inventory_movements.descargos', status='pendientes') }}" 
+                           class="btn btn-sm {{ 'btn-primary' if status_filter == 'pendientes' else 'btn-outline-primary' }}">
+                            <i class="fas fa-clock me-1"></i>Pendientes
+                        </a>
+                        <a href="{{ url_for('inventory_movements.descargos', status='completadas') }}" 
+                           class="btn btn-sm {{ 'btn-success' if status_filter == 'completadas' else 'btn-outline-success' }}">
+                            <i class="fas fa-check-circle me-1"></i>Completadas
+                        </a>
+                        <a href="{{ url_for('inventory_movements.descargos', status='todas') }}" 
+                           class="btn btn-sm {{ 'btn-secondary' if status_filter == 'todas' else 'btn-outline-secondary' }}">
+                            <i class="fas fa-list me-1"></i>Todas
+                        </a>
+                    </div>
+                </div>
+                <div class="col-md-auto ms-auto">
+                    <small class="text-muted">
+                        <i class="fas fa-info-circle me-1"></i>
+                        Mostrando: <strong>{{ attentions|length }}</strong> atención(es)
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lista de Atenciones Verificadas -->
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-success text-white">
+            <h6 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-list me-2"></i>Atenciones Médicas Verificadas
+                {% if status_filter == 'pendientes' %}
+                    <span class="badge bg-warning text-dark ms-2">Pendientes</span>
+                {% elif status_filter == 'completadas' %}
+                    <span class="badge bg-light text-dark ms-2">Completadas</span>
+                {% endif %}
+            </h6>
+        </div>
+        <div class="card-body">
+            {% if attentions %}
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead class="table-light">
+                        <tr>
+                            <th><i class="fas fa-code me-1"></i>Código</th>
+                            <th><i class="fas fa-user me-1"></i>Paciente</th>
+                            <th><i class="fas fa-user-md me-1"></i>Doctor</th>
+                            <th><i class="fas fa-calendar me-1"></i>Fecha Verificada</th>
+                            <th><i class="fas fa-boxes me-1"></i>Items Totales</th>
+                            <th><i class="fas fa-check-circle me-1"></i>Descargados</th>
+                            <th><i class="fas fa-clock me-1"></i>Pendientes</th>
+                            <th><i class="fas fa-cogs me-1"></i>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for attention in attentions %}
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center">
+                                    <i class="fas fa-stethoscope me-2 text-primary"></i>
+                                    <div>
+                                        <div class="fw-bold">{{ attention.attention_code }}</div>
+                                        <small class="text-muted">{{ attention.attention_type or 'Consulta General' }}</small>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <div>
+                                    <div class="fw-bold">{{ attention.patient.first_name }} {{ attention.patient.last_name }}</div>
+                                    <small class="text-muted">{{ attention.patient.identification }}</small>
+                                </div>
+                            </td>
+                            <td>
+                                {% if attention.doctor %}
+                                <div>
+                                    <div>Dr. {{ attention.doctor.first_name }} {{ attention.doctor.last_name }}</div>
+                                    <small class="text-muted">{{ attention.doctor.get_role_name() }}</small>
+                                </div>
+                                {% else %}
+                                <span class="text-muted">No asignado</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div>
+                                    <div>{{ attention.end_datetime.strftime('%d/%m/%Y') if attention.end_datetime else 'N/A' }}</div>
+                                    <small class="text-muted">{{ attention.end_datetime.strftime('%H:%M') if attention.end_datetime else '' }}</small>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge bg-primary">{{ attention.total_items }}</span>
+                            </td>
+                            <td>
+                                <span class="badge bg-success">{{ attention.discharged_items }}</span>
+                            </td>
+                            <td>
+                                {% set pending = attention.total_items - attention.discharged_items %}
+                                <span class="badge {% if pending > 0 %}bg-warning{% else %}bg-secondary{% endif %}">
+                                    {{ pending }}
+                                </span>
+                            </td>
+                            <td>
+                                {% set pending = attention.total_items - attention.discharged_items %}
+                                {% if pending > 0 %}
+                                <a href="{{ url_for('inventory_movements.descargos_detail', attention_id=attention.id) }}" 
+                                   class="btn btn-sm btn-primary" title="Gestionar descargos">
+                                    <i class="fas fa-cog me-1"></i>Gestionar
+                                </a>
+                                {% else %}
+                                <span class="badge bg-success">
+                                    <i class="fas fa-check-circle me-1"></i>Completado
+                                </span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-file-export text-muted" style="font-size: 3rem;"></i>
+                {% if status_filter == 'pendientes' %}
+                    <h5 class="text-muted mt-3">No hay atenciones con descargos pendientes</h5>
+                    <p class="text-muted">Las atenciones médicas verificadas con inventario pendiente aparecerán aquí.</p>
+                {% elif status_filter == 'completadas' %}
+                    <h5 class="text-muted mt-3">No hay atenciones completamente descargadas</h5>
+                    <p class="text-muted">Las atenciones con todos sus descargos aprobados aparecerán aquí.</p>
+                {% else %}
+                    <h5 class="text-muted mt-3">No hay atenciones con inventario</h5>
+                    <p class="text-muted">Las atenciones médicas verificadas con inventario aparecerán aquí.</p>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

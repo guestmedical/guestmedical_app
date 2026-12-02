@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+
+{% block title %}Conciliar bodega - Inventario{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-balance-scale me-2"></i>Conciliación de bodega
+            </h1>
+            <p class="text-muted mb-0">
+                Compara el stock en bodega (<code>location_stock</code>) con lo que indican los
+                <strong>movimientos ya registrados</strong>. La corrección solo <strong>reescribe</strong>
+                <code>location_stock</code>; no se crean ingresos ni egresos nuevos.
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('inventory.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-1"></i>Dashboard inventario
+            </a>
+            <a href="{{ url_for('inventory.items') }}" class="btn btn-outline-primary">
+                <i class="fas fa-pills me-1"></i>Ítems
+            </a>
+        </div>
+    </div>
+
+    <div class="btn-group mb-3" role="group" aria-label="Filtro lista">
+        <a href="{{ url_for('inventory.bodega_conciliacion') }}"
+           class="btn btn-sm {{ 'btn-primary' if not solo_desactivacion_maleta else 'btn-outline-primary' }}">
+            Todos los descuadrados
+        </a>
+        <a href="{{ url_for('inventory.bodega_conciliacion', solo_desactivacion_maleta=1) }}"
+           class="btn btn-sm {{ 'btn-primary' if solo_desactivacion_maleta else 'btn-outline-primary' }}"
+           title="Ítems con movimiento «devolución por desactivación de maleta»">
+            Solo tocados por desactivación de maleta
+        </a>
+    </div>
+
+    <div class="alert alert-warning">
+        <i class="fas fa-exclamation-triangle me-2"></i>
+        <strong>Respaldo antes de producción.</strong> La sincronización recalcula ubicaciones físicas a partir
+        de la historia de movimientos del ítem (incluye devoluciones por desactivación de maleta cuando ya están
+        guardadas). No añade filas nuevas en <code>inventory_movements</code> por ajuste.
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5 class="card-title">Ítems con diferencia en bodega{% if solo_desactivacion_maleta %} <span class="badge bg-secondary">filtro desactivación maleta</span>{% endif %}</h5>
+            {% if total == 0 %}
+            <p class="text-success mb-0">
+                <i class="fas fa-check-circle me-2"></i>No se detectaron diferencias entre bodega (BD) y movimientos.
+            </p>
+            {% else %}
+            <p class="text-muted">
+                Se encontraron <strong>{{ total }}</strong> ítem(s) con al menos un lote descuadrado.
+            </p>
+            <form method="post" action="{{ url_for('inventory.bodega_conciliacion_apply') }}" id="form-conciliar">
+                {% if csrf_token is defined %}
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% endif %}
+                {% if solo_desactivacion_maleta %}
+                <input type="hidden" name="solo_desactivacion_maleta" value="1">
+                {% endif %}
+
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width:2.5rem;">
+                                    <input type="checkbox" class="form-check-input" id="check-all" title="Seleccionar todos">
+                                </th>
+                                <th>Código</th>
+                                <th>Ítem</th>
+                                <th>Lotes con diferencia</th>
+                                <th class="text-end">Σ |diferencia|</th>
+                                <th class="text-end">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in inconsistent %}
+                            <tr>
+                                <td>
+                                    <input type="checkbox" class="form-check-input row-check" name="item_ids" value="{{ row.item_id }}">
+                                </td>
+                                <td><code>{{ row.item_code or '—' }}</code></td>
+                                <td>{{ row.name }}</td>
+                                <td>
+                                    <ul class="small mb-0 ps-3">
+                                        {% for b in row.batches_with_diff %}
+                                        <li>
+                                            <strong>{{ b.batch_number }}</strong>:
+                                            movimientos={{ b.cantidad_bodega_movimientos }},
+                                            BD={{ b.actual_bodega }},
+                                            <span class="text-danger">Δ={{ b.diferencia_bodega }}</span>
+                                        </li>
+                                        {% endfor %}
+                                    </ul>
+                                </td>
+                                <td class="text-end">{{ row.total_diferencia_abs }}</td>
+                                <td class="text-end text-nowrap">
+                                    <a href="{{ url_for('inventory.recalculate_stock_preview', item_id=row.item_id) }}" class="btn btn-sm btn-outline-secondary">
+                                        Vista previa
+                                    </a>
+                                    <a href="{{ url_for('inventory.show_item', item_id=row.item_id) }}" class="btn btn-sm btn-outline-primary">
+                                        Ver ítem
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button type="submit" class="btn btn-primary"
+                        onclick="return confirm('¿Sincronizar bodega solo para los ítems marcados? No se crearán ingresos ni egresos.');">
+                        <i class="fas fa-sync-alt me-1"></i>Sincronizar seleccionados
+                    </button>
+                </div>
+            </form>
+
+            <hr class="my-4">
+
+            <h6 class="text-danger">Sincronizar todos los de la lista</h6>
+            <p class="small text-muted mb-2">
+                Recalcula <code>location_stock</code> para los {{ total }} ítems mostrados, según sus movimientos existentes.
+            </p>
+            <form method="post" action="{{ url_for('inventory.bodega_conciliacion_apply') }}"
+                onsubmit="return confirm('¿Sincronizar los {{ total }} ítems de esta lista? No se registrarán ingresos ni egresos nuevos.');">
+                {% if csrf_token is defined %}
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% endif %}
+                {% if solo_desactivacion_maleta %}
+                <input type="hidden" name="solo_desactivacion_maleta" value="1">
+                {% endif %}
+                <input type="hidden" name="apply_all" value="1">
+                <button type="submit" class="btn btn-danger">
+                    <i class="fas fa-bolt me-1"></i>Sincronizar todos ({{ total }})
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card border-secondary">
+        <div class="card-body">
+            <h6 class="card-title"><i class="fas fa-terminal me-2"></i>Script en consola (todos los ítems)</h6>
+            <p class="small text-muted mb-2">
+                Equivale a sincronizar ítem por ítem en bloque desde el servidor:
+            </p>
+            <pre class="small bg-light p-2 rounded mb-0"><code>python scripts/fix_location_stock_from_movements.py --dry-run
+python scripts/fix_location_stock_from_movements.py --item-id 178</code></pre>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var all = document.getElementById('check-all');
+    if (!all) return;
+    all.addEventListener('change', function () {
+        document.querySelectorAll('.row-check').forEach(function (c) { c.checked = all.checked; });
+    });
+})();
+</script>
+{% endblock %}

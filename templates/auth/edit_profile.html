@@ -1,0 +1,353 @@
+{% extends "base.html" %}
+
+{% block title %}Editar Perfil - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-4">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <h1 class="h3 mb-2">
+                                <i class="fas fa-user-edit me-2"></i>Editar Mi Perfil
+                            </h1>
+                            <p class="text-muted mb-0">Actualiza tu información personal y de contacto</p>
+                        </div>
+                        <div class="col-md-4 text-md-end">
+                            <a href="{{ url_for('auth.profile') }}" class="btn btn-outline-secondary">
+                                <i class="fas fa-arrow-left me-2"></i>Volver al Perfil
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mensajes Flash -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} alert-dismissible fade show" role="alert">
+                    <i class="fas fa-{{ 'exclamation-triangle' if category == 'error' else 'check-circle' }} me-2"></i>
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="row">
+        <div class="col-lg-8">
+            <form method="POST" id="editProfileForm">
+                <!-- Información Personal -->
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <i class="fas fa-user me-2"></i>Información Personal
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="first_name" class="form-label">
+                                        <i class="fas fa-user me-2"></i>Nombre <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" class="form-control" id="first_name" name="first_name" 
+                                           value="{{ current_user.first_name }}" required>
+                                </div>
+                            </div>
+                            
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="last_name" class="form-label">
+                                        <i class="fas fa-user me-2"></i>Apellido <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" class="form-control" id="last_name" name="last_name" 
+                                           value="{{ current_user.last_name }}" required>
+                                </div>
+                            </div>
+                            
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="email" class="form-label">
+                                        <i class="fas fa-envelope me-2"></i>Correo Electrónico <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="email" class="form-control" id="email" name="email" 
+                                           value="{{ current_user.email }}" required>
+                                </div>
+                            </div>
+                            
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="phone" class="form-label">
+                                        <i class="fas fa-phone me-2"></i>Teléfono
+                                    </label>
+                                    <input type="tel" class="form-control" id="phone" name="phone" 
+                                           value="{{ current_user.phone or '' }}">
+                                </div>
+                            </div>
+                            
+                            <div class="col-12">
+                                <div class="mb-3">
+                                    <label for="address" class="form-label">
+                                        <i class="fas fa-map-marker-alt me-2"></i>Dirección
+                                    </label>
+                                    <textarea class="form-control" id="address" name="address" rows="3">{{ current_user.address or '' }}</textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Información Bancaria -->
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <i class="fas fa-university me-2"></i>Información Bancaria
+                        </h5>
+                        <small class="text-muted">Esta información se mantiene privada y segura</small>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="bank_name" class="form-label">
+                                        <i class="fas fa-university me-2"></i>Banco
+                                    </label>
+                                    <input type="text" class="form-control" id="bank_name" name="bank_name" 
+                                           value="{{ current_user.bank_name or '' }}">
+                                </div>
+                            </div>
+                            
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="account_type" class="form-label">
+                                        <i class="fas fa-credit-card me-2"></i>Tipo de Cuenta
+                                    </label>
+                                    <select class="form-select" id="account_type" name="account_type">
+                                        <option value="">Seleccionar tipo...</option>
+                                        <option value="ahorro" {% if current_user.account_type == 'ahorro' %}selected{% endif %}>Ahorro</option>
+                                        <option value="corriente" {% if current_user.account_type == 'corriente' %}selected{% endif %}>Corriente</option>
+                                        <option value="nómina" {% if current_user.account_type == 'nómina' %}selected{% endif %}>Nómina</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <div class="col-12">
+                                <div class="mb-3">
+                                    <label for="account_number" class="form-label">
+                                        <i class="fas fa-hashtag me-2"></i>Número de Cuenta
+                                    </label>
+                                    <input type="text" class="form-control" id="account_number" name="account_number" 
+                                           value="{{ current_user.account_number or '' }}">
+                                    <small class="form-text text-muted">Este número se mantiene seguro y privado</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Información de Solo Lectura -->
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">
+                            <i class="fas fa-info-circle me-2"></i>Información Administrativa
+                        </h5>
+                        <small class="text-muted">Esta información solo puede ser modificada por un administrador</small>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">
+                                        <i class="fas fa-id-card me-2"></i>Cédula/Identificación
+                                    </label>
+                                    <input type="text" class="form-control" value="{{ current_user.identification }}" readonly>
+                                </div>
+                            </div>
+                            
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">
+                                        <i class="fas fa-briefcase me-2"></i>Tipo de Empleado
+                                    </label>
+                                    <input type="text" class="form-control" 
+                                           value="{{ current_user.employee_type.title() if current_user.employee_type else 'No especificado' }}" readonly>
+                                </div>
+                            </div>
+                            
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">
+                                        <i class="fas fa-user-shield me-2"></i>Rol
+                                    </label>
+                                    <input type="text" class="form-control" value="{{ current_user.role.name.title() }}" readonly>
+                                </div>
+                            </div>
+                            
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">
+                                        <i class="fas fa-calendar me-2"></i>Usuario desde
+                                    </label>
+                                    <input type="text" class="form-control" 
+                                           value="{{ current_user.created_at.strftime('%d/%m/%Y') if current_user.created_at else 'No disponible' }}" readonly>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botones de Acción -->
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <a href="{{ url_for('auth.profile') }}" class="btn btn-outline-secondary">
+                                <i class="fas fa-times me-2"></i>Cancelar
+                            </a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save me-2"></i>Guardar Cambios
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Sidebar con información adicional -->
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-lightbulb me-2"></i>Información Importante
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info">
+                        <h6><i class="fas fa-info-circle me-2"></i>Campos Editables</h6>
+                        <p class="mb-2">Puedes editar:</p>
+                        <ul class="mb-0 small">
+                            <li>Nombre y apellido</li>
+                            <li>Correo electrónico</li>
+                            <li>Teléfono</li>
+                            <li>Dirección</li>
+                            <li>Información bancaria</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="alert alert-warning">
+                        <h6><i class="fas fa-exclamation-triangle me-2"></i>Campos Restringidos</h6>
+                        <p class="mb-2">Solo un administrador puede cambiar:</p>
+                        <ul class="mb-0 small">
+                            <li>Cédula/Identificación</li>
+                            <li>Tipo de empleado</li>
+                            <li>Rol del usuario</li>
+                            <li>Estado de la cuenta</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="alert alert-success">
+                        <h6><i class="fas fa-shield-alt me-2"></i>Seguridad</h6>
+                        <p class="mb-0 small">
+                            Tu información bancaria se mantiene segura y privada. 
+                            Solo tú puedes ver y editar estos datos.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.getElementById('editProfileForm');
+    const requiredFields = ['first_name', 'last_name', 'email'];
+    
+    // Validación en tiempo real
+    function validateForm() {
+        let isValid = true;
+        
+        requiredFields.forEach(fieldName => {
+            const field = document.getElementById(fieldName);
+            if (!field.value.trim()) {
+                isValid = false;
+                field.classList.add('is-invalid');
+            } else {
+                field.classList.remove('is-invalid');
+            }
+        });
+        
+        // Validar email
+        const emailField = document.getElementById('email');
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (emailField.value && !emailRegex.test(emailField.value)) {
+            emailField.classList.add('is-invalid');
+            isValid = false;
+        }
+        
+        return isValid;
+    }
+    
+    // Validar al enviar el formulario
+    form.addEventListener('submit', function(e) {
+        if (!validateForm()) {
+            e.preventDefault();
+            alert('Por favor, complete todos los campos obligatorios correctamente.');
+        }
+    });
+    
+    // Validar en tiempo real
+    requiredFields.forEach(fieldName => {
+        const field = document.getElementById(fieldName);
+        field.addEventListener('blur', validateForm);
+    });
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

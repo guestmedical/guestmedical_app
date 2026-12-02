@@ -1,0 +1,4428 @@
+"""
+Rutas de Hospitalización para GUESTMEDICAL
+Gestión de hospitalizaciones con turnos de enfermería y suministros
+"""
+
+from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify, current_app
+from flask_login import login_required, current_user
+from extensions import db
+from models.hospitalization import (
+    Hospitalization, HospitalizationStaff, MedicationSupply, InventoryValidation, 
+    HospitalizationService, HospitalizationInventory, HospitalizationLaboratory, HospitalizationTransport,
+    NursingShift, LaboratoryRecord, FormulaRecord, VitalSigns, HospitalizationPrescription, 
+    LaboratoryOrder, HospitalizationDiagnosis, TreatmentPlan, HospitalizationExternalEquipment,
+    HospitalizationExternalMedication
+)
+# NOTA: Mantenemos algunas clases que aún se usan en funciones específicas
+from models.patient import Patient
+from models.employee import Employee
+from models.inventory import InventoryItem
+from models.formula import Formula
+from datetime import datetime, date
+from sqlalchemy import and_, or_
+import pytz
+
+hospitalization_bp = Blueprint('hospitalization', __name__, url_prefix='/hospitalization')
+
+def get_user_id():
+    """Obtener el ID del empleado actual"""
+    return current_user.id
+
+def get_server_timezone():
+    """Obtener la zona horaria del servidor (Ecuador)"""
+    return pytz.timezone('America/Guayaquil')
+
+def get_current_local_time():
+    """Obtener la fecha/hora actual en la zona horaria del servidor"""
+    server_tz = get_server_timezone()
+    return datetime.now(server_tz)
+
+def get_employee_type_display(employee_type):
+    """Convertir tipo de empleado a texto legible"""
+    if not employee_type:
+        return 'Empleado'
+    
+    type_mapping = {
+        'doctor': 'Doctor',
+        'nurse': 'Enfermera',
+        'supervisor': 'Supervisor',
+        'specialist': 'Especialista',
+        'technician': 'Técnico',
+        'prestador': 'Prestador',
+        'planta': 'Planta'
+    }
+    return type_mapping.get(employee_type.lower(), employee_type.title())
+
+def check_user_active_journey(user_id):
+    """Verificar si el usuario tiene una jornada activa en alguna hospitalización"""
+    active_journey = HospitalizationStaff.query.filter_by(
+        employee_id=user_id,
+        shift_status='active'
+    ).first()
+    return active_journey
+
+def is_admin_user(user):
+    """Verificar si el usuario es administrador"""
+    if not user or not hasattr(user, 'has_permission'):
+        return False
+    
+    # Verificar si el usuario tiene permisos de administrador
+    # Un administrador debe tener permisos en el módulo 'admin' o 'hospitalization'
+    return (user.has_permission('admin', 'view') or 
+            user.has_permission('hospitalization', 'view') or
+            user.has_permission('admin', 'create') or
+            user.has_permission('hospitalization', 'create'))
+
+def is_medical_staff_user(user):
+    """Verificar si el usuario es personal médico"""
+    if not user:
+        return False
+    
+    # Usar el método del modelo Employee
+    if hasattr(user, 'is_medical_staff'):
+        return user.is_medical_staff()
+    else:
+        return False
+
+def check_active_shift(hospitalization_id, user_id, role_name):
+    """Verificar si el usuario tiene un turno activo - SIMPLIFICADO"""
+    return HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+        employee_id=user_id,
+        shift_status='active',
+        is_active=True
+        ).first()
+
+def ensure_staff_assignment(hospitalization_id, user_id):
+    """Asegurar que el usuario esté asignado a la hospitalización"""
+    # Verificar si ya está asignado
+    existing_assignment = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+        employee_id=user_id,
+        is_active=True
+        ).first()
+    
+    if not existing_assignment:
+        # Determinar rol basado en el usuario
+        user_role = 'doctor' if current_user.has_role('doctor') else 'nurse'
+        
+        # Crear asignación automática
+        new_assignment = HospitalizationStaff(
+            hospitalization_id=hospitalization_id,
+            employee_id=user_id,
+            role=user_role,
+            assigned_by=user_id,  # Se auto-asigna
+            is_active=True
+        )
+        
+        db.session.add(new_assignment)
+        db.session.commit()
+        
+        return new_assignment
+    
+    return existing_assignment
+
+@hospitalization_bp.route('/')
+@login_required
+def index():
+    """Lista de hospitalizaciones"""
+    # Filtrar por rol del usuario
+    if current_user.role and current_user.role.name in ['nurse', 'enfermero', 'doctor', 'medico']:
+        # Enfermeros y doctores solo ven hospitalizaciones asignadas
+        hospitalizations = Hospitalization.query.join(HospitalizationStaff).filter(
+            HospitalizationStaff.employee_id == current_user.id,
+            HospitalizationStaff.is_active == True,
+            Hospitalization.status == 'active'
+        ).all()
+    else:
+        # Administradores ven todas las hospitalizaciones
+        hospitalizations = Hospitalization.query.filter_by(status='active').all()
+    
+    return render_template('hospitalization/index.html', hospitalizations=hospitalizations)
+
+@hospitalization_bp.route('/new', methods=['GET', 'POST'])
+@login_required
+def new():
+    """Crear nueva hospitalización"""
+    if request.method == 'POST':
+        try:
+            # Obtener datos del formulario
+            patient_id = request.form.get('patient_id')
+            address = request.form.get('address')
+            observations = request.form.get('observations')
+            medical_kit_id = request.form.get('medical_kit_id')
+            
+            # Generar código de hospitalización
+            hospitalization_code = f"HOSP{get_current_local_time().strftime('%Y%m%d%H%M%S')}"
+            
+            # Obtener el ID del usuario correcto
+            created_by_id = get_user_id()
+            if not created_by_id:
+                flash('Error: No se encontró el usuario asociado', 'error')
+                return redirect(url_for('hospitalization.new'))
+            
+            # Validar datos requeridos
+            if not patient_id:
+                flash('Debe seleccionar un paciente', 'error')
+                return redirect(url_for('hospitalization.new'))
+            
+            if not address or not address.strip():
+                flash('Debe ingresar la dirección de hospitalización domiciliaria', 'error')
+                return redirect(url_for('hospitalization.new'))
+            
+            if not medical_kit_id:
+                flash('Debe seleccionar una maleta médica', 'error')
+                return redirect(url_for('hospitalization.new'))
+            
+            # Verificar que la maleta médica existe y está disponible
+            from models.inventory import EmergencyBag
+            medical_kit = EmergencyBag.query.get(medical_kit_id)
+            if not medical_kit or not medical_kit.is_active:
+                flash('La maleta médica seleccionada no está disponible', 'error')
+                return redirect(url_for('hospitalization.new'))
+            
+            # Verificar que la maleta no esté ya asignada a otra hospitalización activa
+            existing_hospitalization = Hospitalization.query.filter(
+                Hospitalization.medical_kit_id == medical_kit_id,
+                Hospitalization.status == 'active'
+            ).first()
+            
+            if existing_hospitalization:
+                flash('La maleta médica seleccionada ya está asignada a otra hospitalización activa', 'error')
+                return redirect(url_for('hospitalization.new'))
+            
+            # Crear hospitalización
+            hospitalization = Hospitalization(
+                hospitalization_code=hospitalization_code,
+                patient_id=patient_id,
+                admission_date=date.today(),
+                address=address.strip(),
+                observations=observations,
+                medical_kit_id=medical_kit_id,
+                created_by=created_by_id,
+                status='active'
+            )
+            
+            db.session.add(hospitalization)
+            db.session.commit()
+            
+            flash('Hospitalización creada exitosamente', 'success')
+            return redirect(url_for('hospitalization.show', hospitalization_id=hospitalization.id))
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error al crear hospitalización: {str(e)}', 'error')
+    
+    # Obtener pacientes para el formulario
+    patients = Patient.query.filter_by(is_active=True).all()
+    return render_template('hospitalization/new.html', patients=patients)
+
+@hospitalization_bp.route('/<int:hospitalization_id>')
+@login_required
+def show(hospitalization_id):
+    """Ver detalles de la hospitalización"""
+    hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+    
+    # Personal médico puede acceder a cualquier hospitalización para iniciar jornada
+    # (La validación de jornada se hace en cada acción específica)
+    
+    # Obtener turno activo del usuario actual - SIMPLIFICADO
+    active_shift = None
+    if current_user.role:
+        active_shift = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            employee_id=current_user.id,
+            shift_status='active',
+            is_active=True
+        ).first()
+    
+    # Obtener todos los suministros de medicamentos (pendientes, descargados, etc.)
+    medication_supplies = MedicationSupply.query.filter_by(
+        hospitalization_id=hospitalization_id
+    ).order_by(MedicationSupply.administered_at.desc()).all()
+    
+    return render_template('hospitalization/show.html', 
+                         hospitalization=hospitalization,
+                         active_shift=active_shift,
+                         medication_supplies=medication_supplies)
+
+
+@hospitalization_bp.route('/<int:hospitalization_id>/start-shift', methods=['POST'])
+@login_required
+def start_shift(hospitalization_id):
+    """Iniciar turno de enfermería"""
+    try:
+        # Verificar si hay un turno activo
+        active_shift = NursingShift.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            status='active'
+        ).first()
+        
+        if active_shift:
+            return jsonify({'success': False, 'message': 'Ya hay un turno activo en esta hospitalización'})
+        
+        # Crear nuevo turno
+        shift = NursingShift(
+            hospitalization_id=hospitalization_id,
+            nurse_id=current_user.id,
+            shift_start=get_current_local_time(),
+            status='active'
+        )
+        
+        db.session.add(shift)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Turno iniciado exitosamente', 'shift_id': shift.id})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'})
+
+@hospitalization_bp.route('/<int:hospitalization_id>/end-shift', methods=['POST'])
+@login_required
+def end_shift(hospitalization_id):
+    """Finalizar turno de enfermería"""
+    try:
+        # Buscar turno activo de la enfermera actual
+        active_shift = NursingShift.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            nurse_id=current_user.id,
+            status='active'
+        ).first()
+        
+        if not active_shift:
+            return jsonify({'success': False, 'message': 'No tienes un turno activo en esta hospitalización'})
+        
+        # Obtener observaciones del formulario
+        observations = request.form.get('observations', '')
+        
+        # Finalizar turno
+        active_shift.shift_end = get_current_local_time()
+        active_shift.status = 'completed'
+        active_shift.observations = observations
+        
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Turno finalizado exitosamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'})
+
+@hospitalization_bp.route('/<int:hospitalization_id>/shifts')
+@login_required
+def list_shifts(hospitalization_id):
+    """Lista de turnos de una hospitalización"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # SIMPLIFICADO - Usar solo HospitalizationStaff para historial
+        query = HospitalizationStaff.query.filter_by(hospitalization_id=hospitalization_id)
+        
+        # DIFERENCIACIÓN DE PERFILES:
+        # - Personal médico: siempre solo ve sus propios turnos (independientemente de permisos admin)
+        # - Administradores no médicos: ven todos los turnos
+        if is_medical_staff_user(current_user):
+            # El personal médico SIEMPRE solo ve sus propios turnos
+            query = query.filter_by(employee_id=current_user.id)
+        elif is_admin_user(current_user):
+            # Solo administradores no médicos ven todos los turnos
+            pass
+        else:
+            # Usuario sin rol médico definido - por seguridad solo ve sus propios turnos
+            query = query.filter_by(employee_id=current_user.id)
+        
+        # Obtener turnos ordenados por fecha (más recientes primero)
+        shifts = query.order_by(HospitalizationStaff.shift_start.desc()).all()
+        
+        # Preparar datos de turnos con información adicional
+        shifts_data = []
+        for shift in shifts:
+            shift_dict = shift.to_dict()
+            
+            # Agregar información adicional para el administrador
+            if is_admin_user(current_user):
+                # Información del empleado que inició el turno
+                if shift.employee:
+                    shift_dict['employee_info'] = {
+                        'id': shift.employee.id,
+                        'username': shift.employee.username,
+                        'full_name': f"{shift.employee.first_name} {shift.employee.last_name}",
+                        'role_name': shift.employee.role_obj.name if shift.employee.role_obj else 'Sin rol',
+                        'employee_type': shift.employee.employee_type,
+                        'identification': shift.employee.identification
+                    }
+                else:
+                    shift_dict['employee_info'] = None
+                
+                # Información de quién asignó el turno
+                if shift.assigned_by:
+                    assigner = Employee.query.get(shift.assigned_by)
+                    if assigner:
+                        shift_dict['assigned_by_info'] = {
+                            'id': assigner.id,
+                            'full_name': f"{assigner.first_name} {assigner.last_name}",
+                            'role_name': assigner.role_obj.name if assigner.role_obj else 'Sin rol'
+                        }
+                    else:
+                        shift_dict['assigned_by_info'] = None
+                else:
+                    shift_dict['assigned_by_info'] = None
+            
+            shifts_data.append(shift_dict)
+        
+        return jsonify({
+            'success': True,
+            'shifts': shifts_data
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'})
+
+# FUNCIONES REDUNDANTES ELIMINADAS - Ahora usamos solo HospitalizationStaff
+# Las funciones start_doctor_shift y start_nurse_shift han sido reemplazadas por start_journey
+
+# FUNCIÓN REDUNDANTE ELIMINADA - Ahora usamos finish_journey unificado
+
+# FUNCIÓN REDUNDANTE ELIMINADA - Ahora usamos start_journey unificado
+
+# FUNCIÓN REDUNDANTE ELIMINADA - Ahora usamos finish_journey unificado
+
+@hospitalization_bp.route('/<int:hospitalization_id>/assign-staff', methods=['POST'])
+@login_required
+def assign_staff(hospitalization_id):
+    """Asignar personal médico a hospitalización"""
+    try:
+        data = request.get_json()
+        staff_id = data.get('staff_id')
+        role = data.get('role', 'staff')
+        
+        if not staff_id:
+            return jsonify({'success': False, 'message': 'ID de personal requerido'})
+        
+        # Verificar que el personal existe
+        staff_member = Employee.query.get(staff_id)
+        if not staff_member:
+            return jsonify({'success': False, 'message': 'Personal no encontrado'})
+        
+        # Verificar que no esté ya asignado
+        existing = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            employee_id=staff_id,
+            is_active=True
+        ).first()
+        
+        if existing:
+            return jsonify({'success': False, 'message': 'El personal ya está asignado a esta hospitalización'})
+        
+        # Crear asignación
+        staff = HospitalizationStaff(
+            hospitalization_id=hospitalization_id,
+            employee_id=staff_id,
+            role=role,
+            assigned_by=get_user_id()
+        )
+        
+        db.session.add(staff)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True, 
+            'message': f'{get_employee_type_display(staff_member.employee_type)} asignado exitosamente',
+            'staff': staff.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'})
+
+@hospitalization_bp.route('/<int:hospitalization_id>/remove-staff/<int:staff_id>', methods=['DELETE'])
+@login_required
+def remove_staff(hospitalization_id, staff_id):
+    """Remover personal de hospitalización"""
+    try:
+        staff = HospitalizationStaff.query.get_or_404(staff_id)
+        
+        # Verificar que pertenece a la hospitalización
+        if staff.hospitalization_id != hospitalization_id:
+            return jsonify({'success': False, 'message': 'Asignación no válida'})
+        
+        # Desactivar en lugar de eliminar
+        staff.is_active = False
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Personal removido exitosamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'})
+
+@hospitalization_bp.route('/<int:hospitalization_id>/add-medication', methods=['POST'])
+@login_required
+def add_medication(hospitalization_id):
+    """Agregar suministro de medicamento"""
+    try:
+        inventory_item_id = request.form.get('inventory_item_id')
+        formula_id = request.form.get('formula_id')
+        quantity = float(request.form.get('quantity'))
+        lot_number = request.form.get('lot_number')
+        observations = request.form.get('observations')
+        
+        # La validación de jornada activa ya garantiza que el usuario puede agregar servicios
+        
+        # Verificar que hay maleta asignada
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        if not hospitalization.medical_kit_id:
+            return jsonify({
+                'success': False,
+                'message': 'No hay maleta médica asignada a esta hospitalización'
+            })
+        
+        # Verificar que el medicamento existe en la maleta asignada
+        from models.inventory import EmergencyBagItem
+        bag_item = EmergencyBagItem.query.filter_by(
+            emergency_bag_id=hospitalization.medical_kit_id,
+            inventory_item_id=inventory_item_id
+        ).first()
+        
+        if not bag_item:
+            return jsonify({
+                'success': False,
+                'message': 'Este medicamento no está disponible en la maleta asignada'
+            })
+        
+        if quantity > bag_item.quantity:
+            return jsonify({
+                'success': False,
+                'message': f'Stock insuficiente en maleta. Disponible: {bag_item.quantity} {inventory_item.unit_measure}'
+            })
+        
+        # Descontar stock de la maleta
+        deduct_result = EmergencyBagItem.deduct_stock_for_hospitalization(
+            hospitalization_id=hospitalization_id,
+            inventory_item_id=inventory_item_id,
+            quantity_requested=quantity,
+            batch_number=lot_number
+        )
+        
+        if not deduct_result['success']:
+            return jsonify({
+                'success': False,
+                'message': deduct_result['message']
+            })
+        
+        # Obtener turno activo - SIMPLIFICADO
+        active_shift_history = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            employee_id=current_user.id,
+            shift_status='active',
+            is_active=True
+        ).first()
+        
+        # Crear suministro - CORREGIDO: usar hospitalization_staff_id
+        supply = MedicationSupply(
+            hospitalization_id=hospitalization_id,
+            hospitalization_staff_id=active_shift_history.id if active_shift_history else None,
+            inventory_item_id=inventory_item_id,
+            formula_id=formula_id if formula_id else None,
+            quantity=quantity,
+            lot_number=lot_number,
+            administered_by=current_user.id,
+            created_by=current_user.id,
+            observations=observations,
+            status='pending'
+        )
+        
+        db.session.add(supply)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Medicamento registrado exitosamente. Pendiente de validación.'})
+        
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f"Error en add_medication (hospitalization): {str(e)}")
+        current_app.logger.error(f"Datos recibidos: item_id={inventory_item_id}, quantity={quantity}, lot={lot_number}")
+        return jsonify({'success': False, 'message': f'Error al registrar medicamento: {str(e)}'})
+
+@hospitalization_bp.route('/<int:hospitalization_id>/delete-medication/<int:supply_id>', methods=['POST'])
+@login_required
+def delete_medication(hospitalization_id, supply_id):
+    """Eliminar suministro de medicamento"""
+    try:
+        supply = MedicationSupply.query.get_or_404(supply_id)
+        
+        # Verificar que el suministro pertenece a la hospitalización
+        if supply.hospitalization_id != hospitalization_id:
+            return jsonify({'success': False, 'message': 'Suministro no encontrado en esta hospitalización'})
+        
+        # Verificar permisos
+        can_delete = False
+        
+        # Administradores y perfil general pueden eliminar cualquier medicamento
+        if current_user.role and ('admin' in current_user.role.name.lower() or 'general' in current_user.role.name.lower()):
+            can_delete = True
+        # La persona que registró el medicamento puede eliminarlo
+        elif supply.administered_by == current_user.id:
+            can_delete = True
+        
+        if not can_delete:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este medicamento'})
+        
+        # Solo se pueden eliminar medicamentos pendientes
+        if supply.status != 'pending':
+            return jsonify({'success': False, 'message': 'Solo se pueden eliminar medicamentos pendientes de validación'})
+        
+        # Eliminar el suministro
+        db.session.delete(supply)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Medicamento eliminado exitosamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f"Error en delete_medication: {str(e)}")
+        return jsonify({'success': False, 'message': f'Error al eliminar medicamento: {str(e)}'})
+
+@hospitalization_bp.route('/<int:hospitalization_id>/approve-medication/<int:supply_id>', methods=['POST'])
+@login_required
+def approve_medication(hospitalization_id, supply_id):
+    """Aprobar suministro de medicamento y crear movimiento de egreso"""
+    try:
+        supply = MedicationSupply.query.get_or_404(supply_id)
+        
+        # Verificar que el suministro pertenece a la hospitalización
+        if supply.hospitalization_id != hospitalization_id:
+            return jsonify({'success': False, 'message': 'Suministro no encontrado en esta hospitalización'})
+        
+        # Verificar permisos - solo admin y general pueden aprobar
+        can_approve = False
+        if current_user.role and ('admin' in current_user.role.name.lower() or 'general' in current_user.role.name.lower()):
+            can_approve = True
+        
+        if not can_approve:
+            return jsonify({'success': False, 'message': 'No tienes permisos para aprobar medicamentos'})
+        
+        # Solo se pueden aprobar medicamentos pendientes
+        if supply.status != 'pending':
+            return jsonify({'success': False, 'message': 'Solo se pueden aprobar medicamentos pendientes'})
+        
+        # Verificar que hay stock suficiente
+        inventory_item = supply.inventory_item
+        if not inventory_item:
+            return jsonify({'success': False, 'message': 'Medicamento no encontrado en inventario'})
+        
+        if inventory_item.current_stock < supply.quantity:
+            return jsonify({'success': False, 'message': f'Stock insuficiente. Disponible: {inventory_item.current_stock} {inventory_item.unit_measure}'})
+        
+        # Obtener datos de la hospitalización y paciente
+        hospitalization = supply.hospitalization
+        patient = hospitalization.patient if hospitalization else None
+        administered_by_user = supply.nurse if supply.nurse else None
+        
+        # Crear referencia para el movimiento
+        reference = f"HOSP-{hospitalization_id:06d}"
+        
+        # Crear descripción detallada
+        patient_name = f"{patient.first_name} {patient.last_name}" if patient else "Paciente no identificado"
+        admin_name = f"{administered_by_user.first_name} {administered_by_user.last_name}" if administered_by_user else "Personal no identificado"
+        
+        notes = f"Egreso por hospitalización - Paciente: {patient_name} | Administrado por: {admin_name}"
+        if supply.observations:
+            notes += f" | Observaciones: {supply.observations}"
+        notes += f" | Supply ID: {supply.id}"
+        
+        # Crear movimiento de egreso
+        from models.inventory import InventoryMovement
+        movement = InventoryMovement(
+            inventory_item_id=supply.inventory_item_id,
+            movement_type='egreso',
+            quantity=supply.quantity,
+            unit_price=inventory_item.sale_price or 0.0,
+            batch_number=supply.lot_number,
+            reference=reference,
+            notes=notes,
+            movement_date=get_current_local_time().date(),
+            created_by=current_user.id
+        )
+        
+        db.session.add(movement)
+        
+        # Actualizar estado del suministro
+        supply.status = 'descargado'
+        supply.validated_by = current_user.id
+        supply.validated_at = get_current_local_time()
+        supply.updated_at = get_current_local_time()
+        
+        # Actualizar stock del inventario
+        InventoryMovement.update_item_stock(supply.inventory_item_id)
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True, 
+            'message': f'Medicamento aprobado exitosamente. Movimiento de egreso creado: {movement.movement_code}'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f"Error en approve_medication: {str(e)}")
+        return jsonify({'success': False, 'message': f'Error al aprobar medicamento: {str(e)}'})
+
+@hospitalization_bp.route('/<int:hospitalization_id>/edit-medication/<int:supply_id>', methods=['GET', 'POST'])
+@login_required
+def edit_medication(hospitalization_id, supply_id):
+    """Editar suministro de medicamento"""
+    supply = MedicationSupply.query.get_or_404(supply_id)
+    
+    # Verificar que el suministro pertenece a la hospitalización
+    if supply.hospitalization_id != hospitalization_id:
+        flash('Suministro no encontrado en esta hospitalización', 'error')
+        return redirect(url_for('hospitalization.show', hospitalization_id=hospitalization_id))
+    
+    # Verificar permisos
+    can_edit = False
+    
+    # Administradores y perfil general pueden editar cualquier medicamento
+    if current_user.role and ('admin' in current_user.role.name.lower() or 'general' in current_user.role.name.lower()):
+        can_edit = True
+    # La persona que registró el medicamento puede editarlo
+    elif supply.administered_by == current_user.id:
+        can_edit = True
+    
+    if not can_edit:
+        flash('No tienes permisos para editar este medicamento', 'error')
+        return redirect(url_for('hospitalization.show', hospitalization_id=hospitalization_id))
+    
+    # Solo se pueden editar medicamentos pendientes
+    if supply.status != 'pending':
+        flash('Solo se pueden editar medicamentos pendientes de validación', 'error')
+        return redirect(url_for('hospitalization.show', hospitalization_id=hospitalization_id))
+    
+    if request.method == 'POST':
+        try:
+            # Actualizar datos del suministro
+            supply.quantity = float(request.form.get('quantity'))
+            supply.lot_number = request.form.get('lot_number')
+            supply.observations = request.form.get('observations')
+            supply.updated_at = get_current_local_time()
+            
+            db.session.commit()
+            flash('Medicamento actualizado exitosamente', 'success')
+            
+        except Exception as e:
+            db.session.rollback()
+            current_app.logger.error(f"Error en edit_medication: {str(e)}")
+            flash(f'Error al actualizar medicamento: {str(e)}', 'error')
+        
+        return redirect(url_for('hospitalization.show', hospitalization_id=hospitalization_id))
+    
+    # GET request - mostrar formulario de edición
+    return jsonify({
+        'success': True,
+        'supply': {
+            'id': supply.id,
+            'quantity': supply.quantity,
+            'lot_number': supply.lot_number,
+            'observations': supply.observations,
+            'medication_name': supply.inventory_item.name if supply.inventory_item else 'N/A',
+            'unit_measure': supply.inventory_item.unit_measure if supply.inventory_item else 'unidad'
+        }
+    })
+
+@hospitalization_bp.route('/api/search-patients')
+@login_required
+def api_search_patients():
+    """API para buscar pacientes"""
+    query = request.args.get('q', '')
+    
+    if len(query) < 2:
+        return jsonify({'patients': []})
+    
+    patients = Patient.query.filter(
+        and_(
+            Patient.is_active == True,
+            or_(
+                Patient.first_name.ilike(f'%{query}%'),
+                Patient.last_name.ilike(f'%{query}%'),
+                Patient.identification.ilike(f'%{query}%')
+            )
+        )
+    ).limit(10).all()
+    
+    return jsonify({
+        'patients': [{
+            'id': p.id,
+            'name': f"{p.first_name} {p.last_name}",
+            'identification': p.identification,
+            'phone': p.phone
+        } for p in patients]
+    })
+
+@hospitalization_bp.route('/<int:hospitalization_id>/medications')
+@login_required
+def get_medication_supplies(hospitalization_id):
+    """Obtener suministros de medicamentos de una hospitalización"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Obtener suministros de medicamentos
+        supplies = MedicationSupply.query.filter_by(hospitalization_id=hospitalization_id).all()
+        
+        medications = []
+        for supply in supplies:
+            # Obtener información del usuario que administró el medicamento
+            administered_by_name = 'N/A'
+            role_name = 'Sin rol'
+            
+            if supply.administered_by:
+                # Buscar el usuario por ID
+                from models.user import User
+                user = User.query.get(supply.administered_by)
+                if user:
+                    administered_by_name = f"{user.first_name} {user.last_name}"
+                    # user.role es un string, no un objeto
+                    role_name = user.role if user.role else 'Sin rol'
+            
+            medication_data = {
+                'id': supply.id,
+                'name': supply.inventory_item.name if supply.inventory_item else 'N/A',
+                'quantity': supply.quantity,
+                'unit': supply.inventory_item.unit_measure if supply.inventory_item else 'unidad',
+                'lot_number': supply.lot_number,
+                'administered_by_name': administered_by_name,
+                'role_name': role_name,
+                'administered_at_formatted': supply.administered_at.strftime('%d/%m/%Y %H:%M') if supply.administered_at else 'N/A',
+                'status': supply.status,
+                'observations': supply.observations,
+                'formula': supply.formula.name if supply.formula else None,
+                'current_stock': supply.inventory_item.current_stock if supply.inventory_item else 0,
+                'minimum_stock': supply.inventory_item.minimum_stock if supply.inventory_item else 0,
+                'created_by': supply.created_by
+            }
+            medications.append(medication_data)
+        
+        return jsonify({
+            'success': True,
+            'medications': medications
+        })
+        
+    except Exception as e:
+        print(f"Error en get_medication_supplies: {e}")
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'})
+
+@hospitalization_bp.route('/api/search-laboratory')
+@login_required
+def api_search_laboratory():
+    """API para buscar exámenes de laboratorio"""
+    query = request.args.get('q', '')
+    
+    if len(query) < 2:
+        return jsonify({'success': True, 'items': []})
+    
+    try:
+        # Buscar en la tabla de exámenes de laboratorio
+        from models.laboratory import LaboratoryExam
+        exams = LaboratoryExam.query.filter(
+            db.or_(
+                LaboratoryExam.name_es.ilike(f'%{query}%'),
+                LaboratoryExam.name_en.ilike(f'%{query}%'),
+                LaboratoryExam.exam_code.ilike(f'%{query}%'),
+                LaboratoryExam.description_es.ilike(f'%{query}%'),
+                LaboratoryExam.description_en.ilike(f'%{query}%')
+            )
+        ).limit(20).all()
+        
+        items = []
+        for exam in exams:
+            items.append({
+                'id': exam.id,
+                'name': exam.name_es,  # Usar nombre en español
+                'code': exam.exam_code,
+                'description': exam.description_es or exam.description_en,
+                'price': float(exam.base_price) if exam.base_price else None,
+                'category': exam.category,
+                'subcategory': exam.subcategory
+            })
+        
+        return jsonify({
+            'success': True,
+            'items': items
+        })
+        
+    except Exception as e:
+        print(f"Error en api_search_laboratory: {e}")
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'})
+
+@hospitalization_bp.route('/add-laboratory-exam', methods=['POST'])
+@login_required
+def add_laboratory_exam():
+    """Agregar examen de laboratorio a una hospitalización"""
+    try:
+        data = request.get_json()
+        hospitalization_id = data.get('hospitalization_id')
+        laboratory_exam_id = data.get('laboratory_exam_id')
+        status = data.get('status', 'pending')
+        
+        if not hospitalization_id or not laboratory_exam_id:
+            return jsonify({'success': False, 'message': 'Datos incompletos'})
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que el examen de laboratorio existe
+        from models.laboratory import LaboratoryExam
+        laboratory_exam = LaboratoryExam.query.get_or_404(laboratory_exam_id)
+        
+        # Crear el registro de examen de laboratorio
+        from models.hospitalization import HospitalizationLaboratory
+        hospitalization_lab = HospitalizationLaboratory(
+            hospitalization_id=hospitalization_id,
+            laboratory_exam_id=laboratory_exam_id,
+            price_type='base_price',
+            unit_price=float(laboratory_exam.base_price) if laboratory_exam.base_price else 0,
+            quantity=1,
+            total_price=float(laboratory_exam.base_price) if laboratory_exam.base_price else 0,
+            created_by=current_user.id,
+            created_at=get_current_local_time()
+        )
+        
+        db.session.add(hospitalization_lab)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio agregado correctamente',
+            'exam_id': hospitalization_lab.id
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error en add_laboratory_exam: {e}")
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'})
+
+@hospitalization_bp.route('/<int:hospitalization_id>/laboratory-exams')
+@login_required
+def get_laboratory_exams(hospitalization_id):
+    """Obtener exámenes de laboratorio de una hospitalización"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        from models.hospitalization import HospitalizationLaboratory
+        from models.laboratory import LaboratoryExam
+        
+        lab_exams = HospitalizationLaboratory.query.filter_by(
+            hospitalization_id=hospitalization_id
+        ).all()
+        
+        exams = []
+        for lab_exam in lab_exams:
+            exam_data = {
+                'id': lab_exam.id,
+                'name': lab_exam.laboratory_exam.name_es if lab_exam.laboratory_exam else 'N/A',
+                'code': lab_exam.laboratory_exam.exam_code if lab_exam.laboratory_exam else 'N/A',
+                'description': lab_exam.laboratory_exam.description_es if lab_exam.laboratory_exam else None,
+                'price': float(lab_exam.unit_price) if lab_exam.unit_price else 0,
+                'quantity': lab_exam.quantity,
+                'total_price': float(lab_exam.total_price) if lab_exam.total_price else 0,
+                'price_type': lab_exam.price_type,
+                'created_at': lab_exam.created_at.strftime('%d/%m/%Y %H:%M') if lab_exam.created_at else 'N/A'
+            }
+            exams.append(exam_data)
+        
+        return jsonify({
+            'success': True,
+            'exams': exams
+        })
+        
+    except Exception as e:
+        print(f"Error en get_laboratory_exams: {e}")
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'})
+
+@hospitalization_bp.route('/remove-laboratory-exam/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_exam(exam_id):
+    """Eliminar examen de laboratorio de una hospitalización"""
+    try:
+        from models.hospitalization import HospitalizationLaboratory
+        
+        # Buscar el examen
+        lab_exam = HospitalizationLaboratory.query.get_or_404(exam_id)
+        
+        # Verificar que pertenece a una hospitalización válida
+        hospitalization_id = lab_exam.hospitalization_id
+        
+        # Eliminar el examen
+        db.session.delete(lab_exam)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error en remove_laboratory_exam: {e}")
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'})
+
+@hospitalization_bp.route('/<int:hospitalization_id>/transports')
+@login_required
+def get_transports(hospitalization_id):
+    """Obtener servicios de transporte de una hospitalización con filtros"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Obtener parámetros de filtro
+        staff_id = request.args.get('staff_id')
+        date_from = request.args.get('date_from')
+        date_to = request.args.get('date_to')
+        
+        from models.hospitalization import HospitalizationTransport
+        
+        # Construir consulta base
+        transports_query = HospitalizationTransport.query.filter_by(hospitalization_id=hospitalization_id)
+        
+        # Aplicar filtros
+        if staff_id:
+            transports_query = transports_query.filter(HospitalizationTransport.created_by == staff_id)
+        if date_from:
+            transports_query = transports_query.filter(HospitalizationTransport.created_at >= date_from)
+        if date_to:
+            transports_query = transports_query.filter(HospitalizationTransport.created_at <= date_to + ' 23:59:59')
+        
+        transports = transports_query.all()
+        
+        transport_list = []
+        for transport in transports:
+            # Obtener información del usuario que creó el transporte
+            created_by_name = 'N/A'
+            if transport.created_by:
+                from models.employee import Employee
+                creator = Employee.query.get(transport.created_by)
+                if creator:
+                    created_by_name = f"{creator.first_name} {creator.last_name}"
+            
+            transport_data = {
+                'id': transport.id,
+                'origin': transport.transport_origin,
+                'destination': transport.transport_destination,
+                'reason': transport.transport_reason,
+                'distance_km': transport.distance_km,
+                'estimated_duration': transport.estimated_duration,
+                'unit_price': float(transport.unit_price) if transport.unit_price else None,
+                'total_price': float(transport.total_price) if transport.total_price else None,
+                'status': transport.status,
+                'created_at': transport.created_at.strftime('%d/%m/%Y %H:%M') if transport.created_at else 'N/A',
+                'created_by': transport.created_by,
+                'created_by_name': created_by_name,
+                'approved_by': transport.approved_by,
+                'approved_at': transport.approved_at.strftime('%d/%m/%Y %H:%M') if transport.approved_at else None
+            }
+            transport_list.append(transport_data)
+        
+        return jsonify({
+            'success': True,
+            'transports': transport_list
+        })
+        
+    except Exception as e:
+        print(f"Error en get_transports: {e}")
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'})
+
+@hospitalization_bp.route('/<int:hospitalization_id>/transport/<int:transport_id>')
+@login_required
+def get_transport(hospitalization_id, transport_id):
+    """Obtener un transporte específico para edición"""
+    try:
+        # Verificar permisos de administrador
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para realizar esta acción'
+            }), 403
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Buscar el transporte específico
+        transport = HospitalizationTransport.query.filter_by(
+            id=transport_id,
+            hospitalization_id=hospitalization_id
+        ).first()
+        
+        if not transport:
+            return jsonify({
+                'success': False,
+                'message': 'Transporte no encontrado'
+            }), 404
+        
+        transport_data = {
+            'id': transport.id,
+            'origin': transport.transport_origin,
+            'destination': transport.transport_destination,
+            'reason': transport.transport_reason,
+            'distance_km': transport.distance_km,
+            'estimated_duration': transport.estimated_duration,
+            'unit_price': float(transport.unit_price) if transport.unit_price else None,
+            'total_price': float(transport.total_price) if transport.total_price else None,
+            'status': transport.status,
+            'created_at': transport.created_at.strftime('%d/%m/%Y %H:%M') if transport.created_at else 'N/A',
+            'approved_by': transport.approved_by,
+            'approved_at': transport.approved_at.strftime('%d/%m/%Y %H:%M') if transport.approved_at else None
+        }
+        
+        return jsonify({
+            'success': True,
+            'transport': transport_data
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al obtener transporte: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/search-medications')
+@login_required
+def api_search_medications():
+    """API para buscar medicamentos en inventario (solo de la maleta asignada)"""
+    query = request.args.get('q', '')
+    hospitalization_id = request.args.get('hospitalization_id')
+    
+    if len(query) < 2:
+        return jsonify({'success': True, 'items': []})
+    
+    if not hospitalization_id:
+        return jsonify({
+            'success': False, 
+            'message': 'ID de hospitalización requerido'
+        })
+    
+    try:
+        # Obtener la hospitalización
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        if not hospitalization.medical_kit:
+            return jsonify({
+                'success': False,
+                'message': 'No hay maleta médica asignada a esta hospitalización'
+            })
+        
+        # Buscar medicamentos solo en la maleta asignada
+        from models.inventory import EmergencyBagItem
+        
+        bag_items = EmergencyBagItem.query.filter(
+            EmergencyBagItem.emergency_bag_id == hospitalization.medical_kit_id
+        ).join(InventoryItem).filter(
+            and_(
+                InventoryItem.is_active == True,
+                or_(
+                    InventoryItem.name.ilike(f'%{query}%'),
+                    InventoryItem.item_code.ilike(f'%{query}%')
+                )
+            )
+        ).limit(10).all()
+        
+        items = []
+        for bag_item in bag_items:
+            if bag_item.inventory_item:
+                items.append({
+                    'id': bag_item.inventory_item.id,
+                    'name': bag_item.inventory_item.name,
+                    'item_code': bag_item.inventory_item.item_code,
+                    'current_stock': bag_item.quantity,  # Usar cantidad de la maleta
+                    'minimum_stock': bag_item.inventory_item.minimum_stock,
+                    'unit_measure': bag_item.inventory_item.unit_measure or 'unidad',
+                    'description': bag_item.inventory_item.description,
+                    'location': bag_item.inventory_item.location,
+                    'batch_number': bag_item.batch_number,
+                    'bag_quantity': bag_item.quantity  # Cantidad específica en la maleta
+                })
+        
+        return jsonify({
+            'success': True,
+            'items': items,
+            'medical_kit': {
+                'name': hospitalization.medical_kit.name,
+                'bag_code': hospitalization.medical_kit.bag_code
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al buscar medicamentos: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/inventory-batches/<int:item_id>')
+@login_required
+def api_inventory_batches(item_id):
+    """API para obtener lotes disponibles de un medicamento (solo de la maleta asignada)"""
+    try:
+        # Obtener hospitalización_id desde los parámetros de la URL
+        hospitalization_id = request.args.get('hospitalization_id')
+        if not hospitalization_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de hospitalización requerido'
+            }), 400
+        
+        # Obtener la hospitalización
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        if not hospitalization.medical_kit_id:
+            return jsonify({
+                'success': False,
+                'message': 'No hay maleta médica asignada a esta hospitalización'
+            }), 400
+        
+        # Verificar que el producto existe
+        item = InventoryItem.query.get_or_404(item_id)
+        
+        # Obtener lotes disponibles en la maleta asignada
+        from models.inventory import EmergencyBagItem
+        
+        bag_items = EmergencyBagItem.query.filter_by(
+            emergency_bag_id=hospitalization.medical_kit_id,
+            inventory_item_id=item_id
+        ).filter(EmergencyBagItem.quantity > 0).all()
+        
+        if not bag_items:
+            return jsonify({
+                'success': False,
+                'message': 'Este medicamento no está disponible en la maleta asignada'
+            })
+        
+        # Construir lista de lotes disponibles
+        available_batches = []
+        for bag_item in bag_items:
+            available_batches.append({
+                'batch_number': bag_item.batch_number or 'SIN_LOTE',
+                'manufacturer': 'Maleta Médica',  # No tenemos fabricante en EmergencyBagItem
+                'expiry_date': 'No especificado',  # No tenemos fecha de vencimiento en EmergencyBagItem
+                'unit_cost': 0.0,  # No tenemos costo en EmergencyBagItem
+                'available_quantity': bag_item.quantity
+            })
+        
+        # Ordenar por cantidad disponible (mayor a menor)
+        available_batches.sort(key=lambda x: x['available_quantity'], reverse=True)
+        
+        return jsonify({
+            'success': True,
+            'batches': available_batches,
+            'item_name': item.name,
+            'unit_measure': item.unit_measure or 'unidad',
+            'medical_kit': {
+                'name': hospitalization.medical_kit.name,
+                'bag_code': hospitalization.medical_kit.bag_code
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+@hospitalization_bp.route('/api/search-formulas')
+@login_required
+def api_search_formulas():
+    """API para buscar fórmulas"""
+    query = request.args.get('q', '')
+    
+    if len(query) < 2:
+        return jsonify({'formulas': []})
+    
+    formulas = Formula.query.filter(
+        and_(
+            Formula.is_active == True,
+            or_(
+                Formula.name.ilike(f'%{query}%'),
+                Formula.description.ilike(f'%{query}%')
+            )
+        )
+    ).limit(10).all()
+    
+    return jsonify({
+        'formulas': [{
+            'id': f.id,
+            'name': f.name,
+            'description': f.description
+        } for f in formulas]
+    })
+
+@hospitalization_bp.route('/api/search-staff')
+@login_required
+def api_search_staff():
+    """API para buscar funcionarios disponibles"""
+    try:
+        query = request.args.get('q', '')
+        hospitalization_id = request.args.get('hospitalization_id')
+        
+        if len(query) < 2:
+            return jsonify({'staff': []})
+        
+        # Buscar todos los funcionarios activos por nombre o apellido
+        staff = Employee.query.filter(
+            and_(
+                Employee.is_active == True,
+                or_(
+                    Employee.first_name.ilike(f'%{query}%'),
+                    Employee.last_name.ilike(f'%{query}%'),
+                    db.func.concat(Employee.first_name, ' ', Employee.last_name).ilike(f'%{query}%')
+                )
+            )
+        ).limit(20).all()
+        
+        # Si se especifica hospitalización, excluir los ya asignados
+        if hospitalization_id:
+            assigned_staff_ids = db.session.query(HospitalizationStaff.employee_id).filter_by(
+                hospitalization_id=hospitalization_id,
+                is_active=True
+            ).all()
+            
+            assigned_ids = [row[0] for row in assigned_staff_ids]
+            staff = [person for person in staff if person.id not in assigned_ids]
+        
+        # Construir respuesta con manejo de errores
+        staff_list = []
+        for person in staff:
+            try:
+                staff_list.append({
+                    'id': person.id,
+                    'name': f"{person.first_name or ''} {person.last_name or ''}".strip(),
+                    'first_name': person.first_name or '',
+                    'last_name': person.last_name or '',
+                    'email': person.email or '',
+                    'phone': person.phone or '',
+                    'employee_type': person.employee_type or '',
+                    'type_display': get_employee_type_display(person.employee_type)
+                })
+            except Exception as e:
+                print(f"Error procesando empleado {person.id}: {e}")
+                continue
+        
+        return jsonify({'staff': staff_list})
+        
+    except Exception as e:
+        print(f"Error en api_search_staff: {e}")
+        return jsonify({'staff': [], 'error': str(e)}), 500
+
+# Rutas para templates móviles
+@hospitalization_bp.route('/<int:hospitalization_id>/mobile')
+@login_required
+def mobile_show(hospitalization_id):
+    """Vista móvil de hospitalización - redirige según el rol del usuario"""
+    hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+    
+    # Personal médico puede acceder a cualquier hospitalización para iniciar jornada
+    # (Administradores tienen acceso total)
+    
+    # SIMPLIFICADO - Una sola vista móvil para todo el personal médico
+    active_shift = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            employee_id=current_user.id,
+        shift_status='active',
+            is_active=True
+        ).first()
+        
+    # Vista unificada para personal médico
+    if current_user.role and current_user.role.name in ['nurse', 'enfermero', 'doctor', 'medico']:
+        return render_template('hospitalization/mobile_show.html',
+                             hospitalization=hospitalization,
+                             active_shift=active_shift)
+    else:
+        # Vista administrativa
+        return render_template('hospitalization/show.html',
+                             hospitalization=hospitalization)
+
+# Rutas para funcionalidades de enfermería
+@hospitalization_bp.route('/<int:hospitalization_id>/add-laboratory', methods=['POST'])
+@login_required
+def add_laboratory(hospitalization_id):
+    """Agregar examen de laboratorio"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que el usuario esté en turno activo
+        active_shift = check_active_shift(hospitalization_id, current_user.id, current_user.role.name)
+        
+        if not active_shift:
+            return jsonify({'success': False, 'message': 'Debes estar en turno activo para realizar esta acción'}), 403
+        
+        lab_type = request.form.get('lab_type')
+        description = request.form.get('description')
+        observations = request.form.get('observations', '')
+        
+        if not description:
+            return jsonify({'success': False, 'message': 'La descripción es obligatoria'}), 400
+        
+        # Crear registro de laboratorio
+        lab_record = LaboratoryRecord(
+            hospitalization_id=hospitalization_id,
+            nurse_id=current_user.id,
+            lab_type=lab_type,
+            description=description,
+            observations=observations,
+            status='pending'
+        )
+        
+        db.session.add(lab_record)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Examen de laboratorio agregado correctamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/add-formula', methods=['POST'])
+@login_required
+def add_formula(hospitalization_id):
+    """Agregar fórmula médica"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que el usuario esté en turno activo
+        active_shift = check_active_shift(hospitalization_id, current_user.id, current_user.role.name)
+        
+        if not active_shift:
+            return jsonify({'success': False, 'message': 'Debes estar en turno activo para realizar esta acción'}), 403
+        
+        formula_id = request.form.get('formula_id')
+        quantity = request.form.get('quantity')
+        observations = request.form.get('observations', '')
+        
+        if not formula_id or not quantity:
+            return jsonify({'success': False, 'message': 'Fórmula y cantidad son obligatorios'}), 400
+        
+        # Verificar que la fórmula existe
+        formula = Formula.query.get(formula_id)
+        if not formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Crear registro de fórmula
+        formula_record = FormulaRecord(
+            hospitalization_id=hospitalization_id,
+            nurse_id=current_user.id,
+            formula_id=formula_id,
+            quantity=float(quantity),
+            observations=observations,
+            status='pending'
+        )
+        
+        db.session.add(formula_record)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Fórmula agregada correctamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/add-vital-signs', methods=['POST'])
+@login_required
+def add_vital_signs(hospitalization_id):
+    """Registrar signos vitales"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que el usuario esté en turno activo
+        active_shift = check_active_shift(hospitalization_id, current_user.id, current_user.role.name)
+        
+        if not active_shift:
+            return jsonify({'success': False, 'message': 'Debes estar en turno activo para realizar esta acción'}), 403
+        
+        blood_pressure = request.form.get('blood_pressure')
+        heart_rate = request.form.get('heart_rate')
+        temperature = request.form.get('temperature')
+        respiratory_rate = request.form.get('respiratory_rate')
+        observations = request.form.get('observations', '')
+        
+        # Crear registro de signos vitales
+        vital_signs = VitalSigns(
+            hospitalization_id=hospitalization_id,
+            nurse_id=current_user.id,
+            blood_pressure=blood_pressure,
+            heart_rate=int(heart_rate) if heart_rate else None,
+            temperature=float(temperature) if temperature else None,
+            respiratory_rate=int(respiratory_rate) if respiratory_rate else None,
+            observations=observations
+        )
+        
+        db.session.add(vital_signs)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Signos vitales registrados correctamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+# Rutas para funcionalidades de doctores
+@hospitalization_bp.route('/<int:hospitalization_id>/add-prescription', methods=['POST'])
+@login_required
+def add_prescription(hospitalization_id):
+    """Agregar receta médica"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que el usuario esté en turno activo
+        active_shift = check_active_shift(hospitalization_id, current_user.id, current_user.role.name)
+        
+        if not active_shift:
+            return jsonify({'success': False, 'message': 'Debes estar en turno activo para realizar esta acción'}), 403
+        
+        medication_id = request.form.get('medication_id')
+        quantity = request.form.get('quantity')
+        frequency = request.form.get('frequency')
+        instructions = request.form.get('instructions')
+        duration = request.form.get('duration')
+        
+        if not medication_id or not quantity or not instructions:
+            return jsonify({'success': False, 'message': 'Medicamento, cantidad e instrucciones son obligatorios'}), 400
+        
+        # Crear receta
+        prescription = HospitalizationPrescription(
+            hospitalization_id=hospitalization_id,
+            doctor_id=current_user.id,
+            medication_id=medication_id,
+            quantity=float(quantity),
+            frequency=frequency,
+            instructions=instructions,
+            duration=duration,
+            status='active'
+        )
+        
+        db.session.add(prescription)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Receta creada correctamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/add-laboratory-order', methods=['POST'])
+@login_required
+def add_laboratory_order(hospitalization_id):
+    """Agregar orden de laboratorio"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que el usuario esté en turno activo
+        active_shift = check_active_shift(hospitalization_id, current_user.id, current_user.role.name)
+        
+        if not active_shift:
+            return jsonify({'success': False, 'message': 'Debes estar en turno activo para realizar esta acción'}), 403
+        
+        lab_type = request.form.get('lab_type')
+        tests = request.form.get('tests')
+        urgency = request.form.get('urgency')
+        observations = request.form.get('observations', '')
+        
+        if not tests:
+            return jsonify({'success': False, 'message': 'Los exámenes son obligatorios'}), 400
+        
+        # Crear orden de laboratorio
+        lab_order = LaboratoryOrder(
+            hospitalization_id=hospitalization_id,
+            doctor_id=current_user.id,
+            lab_type=lab_type,
+            tests=tests,
+            urgency=urgency,
+            observations=observations,
+            status='pending'
+        )
+        
+        db.session.add(lab_order)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Orden de laboratorio creada correctamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/add-diagnosis', methods=['POST'])
+@login_required
+def add_diagnosis(hospitalization_id):
+    """Agregar diagnóstico"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que el usuario esté en turno activo
+        active_shift = check_active_shift(hospitalization_id, current_user.id, current_user.role.name)
+        
+        if not active_shift:
+            return jsonify({'success': False, 'message': 'Debes estar en turno activo para realizar esta acción'}), 403
+        
+        code = request.form.get('code')
+        description = request.form.get('description')
+        secondary = request.form.get('secondary', '')
+        observations = request.form.get('observations', '')
+        
+        if not description:
+            return jsonify({'success': False, 'message': 'El diagnóstico principal es obligatorio'}), 400
+        
+        # Crear diagnóstico
+        diagnosis = HospitalizationDiagnosis(
+            hospitalization_id=hospitalization_id,
+            doctor_id=current_user.id,
+            code=code,
+            description=description,
+            secondary=secondary,
+            observations=observations,
+            status='active'
+        )
+        
+        db.session.add(diagnosis)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Diagnóstico guardado correctamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/add-treatment', methods=['POST'])
+@login_required
+def add_treatment(hospitalization_id):
+    """Agregar plan de tratamiento"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que el usuario esté en turno activo
+        active_shift = check_active_shift(hospitalization_id, current_user.id, current_user.role.name)
+        
+        if not active_shift:
+            return jsonify({'success': False, 'message': 'Debes estar en turno activo para realizar esta acción'}), 403
+        
+        objectives = request.form.get('objectives')
+        measures = request.form.get('measures', '')
+        follow_up = request.form.get('follow_up', '')
+        prognosis = request.form.get('prognosis')
+        
+        if not objectives:
+            return jsonify({'success': False, 'message': 'Los objetivos del tratamiento son obligatorios'}), 400
+        
+        # Crear plan de tratamiento
+        treatment = TreatmentPlan(
+            hospitalization_id=hospitalization_id,
+            doctor_id=current_user.id,
+            objectives=objectives,
+            measures=measures,
+            follow_up=follow_up,
+            prognosis=prognosis,
+            status='active'
+        )
+        
+        db.session.add(treatment)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Plan de tratamiento guardado correctamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+# APIs para datos dinámicos
+@hospitalization_bp.route('/<int:hospitalization_id>/api/recent-activities')
+@login_required
+def api_recent_activities(hospitalization_id):
+    """API para obtener actividades recientes"""
+    try:
+        activities = []
+        
+        # Obtener medicamentos recientes
+        recent_medications = MedicationSupply.query.filter_by(
+            hospitalization_id=hospitalization_id
+        ).order_by(MedicationSupply.administered_at.desc()).limit(5).all()
+        
+        for med in recent_medications:
+            activities.append({
+                'icon': 'pills',
+                'color': 'primary',
+                'title': f'Medicamento: {med.inventory_item.name if med.inventory_item else "N/A"}',
+                'time': med.administered_at.strftime('%H:%M'),
+                'description': f'{med.quantity} {med.inventory_item.unit_measure if med.inventory_item else ""}'
+            })
+        
+        # Obtener signos vitales recientes
+        recent_vitals = VitalSigns.query.filter_by(
+            hospitalization_id=hospitalization_id
+        ).order_by(VitalSigns.created_at.desc()).limit(3).all()
+        
+        for vital in recent_vitals:
+            activities.append({
+                'icon': 'heartbeat',
+                'color': 'danger',
+                'title': 'Signos Vitales',
+                'time': vital.created_at.strftime('%H:%M'),
+                'description': f'PA: {vital.blood_pressure or "N/A"}, FC: {vital.heart_rate or "N/A"}'
+            })
+        
+        # Ordenar por tiempo
+        activities.sort(key=lambda x: x['time'], reverse=True)
+        
+        return jsonify({'success': True, 'activities': activities[:10]})
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/api/pending-medications')
+@login_required
+def api_pending_medications(hospitalization_id):
+    """API para obtener medicamentos pendientes"""
+    try:
+        pending_meds = MedicationSupply.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            status='pending'
+        ).all()
+        
+        medications = []
+        for med in pending_meds:
+            medications.append({
+                'id': med.id,
+                'name': med.inventory_item.name if med.inventory_item else 'N/A',
+                'quantity': med.quantity,
+                'unit': med.inventory_item.unit_measure if med.inventory_item else '',
+                'time': med.administered_at.strftime('%H:%M')
+            })
+        
+        return jsonify({'success': True, 'medications': medications})
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/api/logbook')
+@login_required
+def api_logbook(hospitalization_id):
+    """API para obtener bitácora completa"""
+    try:
+        filter_type = request.args.get('filter', 'all')
+        entries = []
+        
+        # Obtener medicamentos
+        if filter_type in ['all', 'medications']:
+            medications = MedicationSupply.query.filter_by(
+                hospitalization_id=hospitalization_id
+            ).all()
+            
+            for med in medications:
+                entries.append({
+                    'date': med.administered_at.strftime('%d/%m/%Y'),
+                    'time': med.administered_at.strftime('%H:%M'),
+                    'type_name': 'Medicamento',
+                    'type_icon': 'pills',
+                    'type_color': 'primary',
+                    'staff_name': f'{med.nurse.first_name} {med.nurse.last_name}',
+                    'staff_role': 'Enfermera',
+                    'activity': f'Administró {med.inventory_item.name if med.inventory_item else "medicamento"}',
+                    'details': f'{med.quantity} {med.inventory_item.unit_measure if med.inventory_item else ""}',
+                    'inventory_items': [{
+                        'name': med.inventory_item.name if med.inventory_item else 'N/A',
+                        'quantity': med.quantity,
+                        'unit': med.inventory_item.unit_measure if med.inventory_item else ''
+                    }],
+                    'observations': med.observations
+                })
+        
+        # Obtener signos vitales
+        if filter_type in ['all', 'vital_signs']:
+            vitals = VitalSigns.query.filter_by(
+                hospitalization_id=hospitalization_id
+            ).all()
+            
+            for vital in vitals:
+                entries.append({
+                    'date': vital.created_at.strftime('%d/%m/%Y'),
+                    'time': vital.created_at.strftime('%H:%M'),
+                    'type_name': 'Signos Vitales',
+                    'type_icon': 'heartbeat',
+                    'type_color': 'danger',
+                    'staff_name': f'{vital.nurse.first_name} {vital.nurse.last_name}',
+                    'staff_role': 'Enfermera',
+                    'activity': 'Registró signos vitales',
+                    'details': f'PA: {vital.blood_pressure or "N/A"}, FC: {vital.heart_rate or "N/A"}',
+                    'inventory_items': None,
+                    'observations': vital.observations
+                })
+        
+        # Ordenar por fecha y hora
+        entries.sort(key=lambda x: (x['date'], x['time']), reverse=True)
+        
+        return jsonify({'success': True, 'entries': entries})
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/api/inventory-summary')
+@login_required
+def api_inventory_summary(hospitalization_id):
+    """API para obtener resumen de inventario utilizado"""
+    try:
+        summary = {
+            'medications': [],
+            'formulas': []
+        }
+        
+        # Resumen de medicamentos
+        medications = db.session.query(
+            InventoryItem.name,
+            InventoryItem.code,
+            InventoryItem.unit_measure,
+            db.func.sum(MedicationSupply.quantity).label('total_quantity'),
+            db.func.count(MedicationSupply.id).label('usage_count')
+        ).join(MedicationSupply).filter(
+            MedicationSupply.hospitalization_id == hospitalization_id
+        ).group_by(InventoryItem.id).all()
+        
+        for med in medications:
+            summary['medications'].append({
+                'name': med.name,
+                'code': med.code,
+                'unit': med.unit_measure,
+                'total_quantity': float(med.total_quantity),
+                'usage_count': med.usage_count
+            })
+        
+        # Resumen de fórmulas
+        formulas = db.session.query(
+            Formula.name,
+            Formula.code,
+            db.func.sum(FormulaRecord.quantity).label('total_quantity'),
+            db.func.count(FormulaRecord.id).label('usage_count')
+        ).join(FormulaRecord).filter(
+            FormulaRecord.hospitalization_id == hospitalization_id
+        ).group_by(Formula.id).all()
+        
+        for formula in formulas:
+            summary['formulas'].append({
+                'name': formula.name,
+                'code': formula.code,
+                'total_quantity': float(formula.total_quantity),
+                'usage_count': formula.usage_count
+            })
+        
+        return jsonify({'success': True, 'summary': summary})
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/api/shifts')
+@login_required
+def api_shifts(hospitalization_id):
+    """API para obtener historial de turnos"""
+    try:
+        # SIMPLIFICADO - Solo usar HospitalizationStaff
+        query = HospitalizationStaff.query.filter_by(hospitalization_id=hospitalization_id)
+        
+
+        # DIFERENCIACIÓN DE PERFILES:
+        # - Administrador: ve todos los turnos de todos los usuarios
+        # - Personal médico: solo ve sus propios turnos
+        if is_admin_user(current_user):
+            # El administrador ve todos los turnos - no se aplica filtro adicional
+            pass
+        elif is_medical_staff_user(current_user):
+            # El personal médico solo ve sus propios turnos
+            query = query.filter_by(employee_id=current_user.id)
+        else:
+            # Usuario sin rol médico definido - por seguridad solo ve sus propios turnos
+            query = query.filter_by(employee_id=current_user.id)
+        
+        staff_shifts = query.all()
+        
+        shifts = []
+        for shift in staff_shifts:
+            if shift.employee:  # Verificar que el empleado existe
+                shift_data = {
+                    'staff_name': f'{shift.employee.first_name} {shift.employee.last_name}',
+                    'staff_role': 'Doctor' if shift.role == 'doctor' else 'Enfermera',
+                    'type': shift.role,
+                    'shift_start': shift.shift_start.isoformat() if shift.shift_start else None,
+                    'shift_end': shift.shift_end.isoformat() if shift.shift_end else None,
+                    'status': shift.shift_status,
+                    'observations': shift.shift_observations,
+                    'employee_id': shift.employee_id
+                }
+                
+                # Agregar información adicional para el administrador
+                if is_admin_user(current_user):
+                    # Información detallada del empleado que inició el turno
+                    shift_data['employee_info'] = {
+                        'id': shift.employee.id,
+                        'username': shift.employee.username,
+                        'full_name': f"{shift.employee.first_name} {shift.employee.last_name}",
+                        'role_name': shift.employee.role_obj.name if shift.employee.role_obj else 'Sin rol',
+                        'employee_type': shift.employee.employee_type,
+                        'identification': shift.employee.identification
+                    }
+                    
+                    # Información de quién asignó el turno
+                    if shift.assigned_by:
+                        assigner = Employee.query.get(shift.assigned_by)
+                        if assigner:
+                            shift_data['assigned_by_info'] = {
+                                'id': assigner.id,
+                                'full_name': f"{assigner.first_name} {assigner.last_name}",
+                                'role_name': assigner.role_obj.name if assigner.role_obj else 'Sin rol'
+                            }
+                        else:
+                            shift_data['assigned_by_info'] = None
+                    else:
+                        shift_data['assigned_by_info'] = None
+                
+                shifts.append(shift_data)
+        
+        # Ordenar por fecha de inicio
+        shifts.sort(key=lambda x: x['shift_start'], reverse=True)
+        
+        return jsonify({'success': True, 'shifts': shifts})
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+# ============================================================================
+# NUEVAS RUTAS API PARA SERVICIOS DE HOSPITALIZACIÓN
+# ============================================================================
+
+@hospitalization_bp.route('/api/add-transport', methods=['POST'])
+@login_required
+def add_transport():
+    """API para agregar transporte a hospitalización"""
+    try:
+        from models.hospitalization import HospitalizationTransport
+        
+        data = request.get_json()
+        hospitalization_id = data.get('hospitalization_id')
+        
+        # Validar datos obligatorios según el rol del usuario
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        
+        if is_admin:
+            # Administradores deben completar todos los campos obligatorios
+            required_fields = ['transport_origin', 'transport_destination', 'transport_reason']
+            for field in required_fields:
+                if not data.get(field) or not data.get(field).strip():
+                    return jsonify({
+                        'success': False, 
+                        'message': f'El campo {field.replace("_", " ")} es obligatorio'
+                    }), 400
+        else:
+            # Médicos/enfermeros solo necesitan el motivo
+            if not data.get('transport_reason') or not data.get('transport_reason').strip():
+                return jsonify({
+                    'success': False, 
+                    'message': 'El motivo del transporte es obligatorio'
+                }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que tenga jornada activa (solo para médicos/enfermeros)
+        if not is_admin:
+            active_journey = HospitalizationStaff.query.filter_by(
+                hospitalization_id=hospitalization_id,
+                employee_id=current_user.id,
+                shift_status='active'
+            ).first()
+            
+            if not active_journey:
+                return jsonify({'success': False, 'message': 'Debes iniciar jornada antes de agregar servicios'}), 403
+        
+        # Crear registro de transporte
+        transport = HospitalizationTransport(
+            hospitalization_id=hospitalization_id,
+            transport_origin=data.get('transport_origin', '').strip() if is_admin else 'Por definir',
+            transport_destination=data.get('transport_destination', '').strip() if is_admin else 'Por definir',
+            transport_reason=data.get('transport_reason').strip(),
+            distance_km=float(data.get('distance_km')) if data.get('distance_km') and is_admin else None,
+            estimated_duration=int(data.get('estimated_duration')) if data.get('estimated_duration') and is_admin else None,
+            unit_price=float(data.get('unit_price')) if data.get('unit_price') and is_admin else None,
+            total_price=float(data.get('unit_price')) if data.get('unit_price') and is_admin else None,
+            status='approved' if is_admin and data.get('unit_price') else 'pending',
+            approved_by=current_user.id if is_admin and data.get('unit_price') else None,
+            approved_at=get_current_local_time() if is_admin and data.get('unit_price') else None,
+            created_by=current_user.id
+        )
+        
+        db.session.add(transport)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Transporte agregado exitosamente',
+            'transport': transport.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al agregar transporte: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/start-journey', methods=['POST'])
+@login_required
+def start_journey():
+    """Iniciar jornada en hospitalización"""
+    try:
+        data = request.get_json()
+        hospitalization_id = data.get('hospitalization_id')
+        
+        if not hospitalization_id:
+            return jsonify({'success': False, 'message': 'ID de hospitalización requerido'}), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # CONTROL DE DISPONIBILIDAD - Verificar jornadas activas SIEMPRE
+        if current_user.is_medical_staff():
+
+            # Verificar si tiene jornadas activas en otras hospitalizaciones
+            active_journeys = HospitalizationStaff.query.filter_by(
+                employee_id=current_user.id,
+                shift_status='active'
+            ).all()
+            
+            # Verificar también servicios activos en atenciones médicas
+            from models.medical_attention import MedicalAttentionService
+            active_medical_services = MedicalAttentionService.query.filter_by(
+                session_user_id=current_user.id,
+                status='E'  # En progreso
+            ).all()
+            # Crear lista de ubicaciones activas
+            active_locations = []
+            
+            # Agregar hospitalizaciones activas (excluyendo la actual)
+            for journey in active_journeys:
+                if journey.hospitalization and journey.hospitalization_id != hospitalization_id:
+                    active_locations.append(f"Hospitalización #{journey.hospitalization_id}")
+            
+            # Agregar atenciones médicas activas
+            for service in active_medical_services:
+                if service.medical_attention:
+                    active_locations.append(f"Atención Médica #{service.medical_attention_id}")
+            # Si tiene jornadas/servicios activos, bloquear
+            if active_locations:
+                message = f"Ya tienes jornadas activas en: {', '.join(active_locations)}"
+                return jsonify({
+                    'success': False,
+                    'message': message,
+                    'user_status': current_user.medical_status,
+                    'active_locations': active_locations
+                }), 400
+        # Verificar si ya tiene una jornada activa en esta hospitalización específica
+        existing_journey = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            employee_id=current_user.id,
+            shift_status='active'
+        ).first()
+        
+        if existing_journey:
+            return jsonify({'success': False, 'message': 'Ya tienes una jornada activa en esta hospitalización'}), 400
+        
+        # Determinar el rol basado en el rol del usuario
+        user_role = 'doctor' if current_user.has_role('doctor') else 'nurse'
+        
+        # SIEMPRE CREAR UN NUEVO REGISTRO DE TURNO
+        # Cada turno debe ser un registro independiente para mantener historial
+        new_journey = HospitalizationStaff(
+            hospitalization_id=hospitalization_id,
+            employee_id=current_user.id,
+            role=user_role,
+            shift_start=get_current_local_time(),
+            shift_status='active',
+            assigned_by=current_user.id,  # Se auto-asigna
+            is_active=True,
+            last_shift_update=get_current_local_time()
+        )
+        db.session.add(new_journey)
+        # MARCAR COMO OCUPADO - Igual que en atenciones médicas
+        if current_user.is_medical_staff():
+            if current_user.medical_status != 'ocupado':
+                current_user.set_busy()
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Jornada iniciada exitosamente',
+            'journey': new_journey.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error al iniciar jornada: {str(e)}'}), 500
+
+@hospitalization_bp.route('/api/finish-journey', methods=['POST'])
+@login_required
+def finish_journey():
+    """Finalizar jornada en hospitalización"""
+    try:
+        data = request.get_json()
+        hospitalization_id = data.get('hospitalization_id')
+        
+        if not hospitalization_id:
+            return jsonify({'success': False, 'message': 'ID de hospitalización requerido'}), 400
+        
+        # Buscar jornada activa
+        active_journey = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            employee_id=current_user.id,
+            shift_status='active'
+        ).first()
+        
+        if not active_journey:
+            return jsonify({'success': False, 'message': 'No tienes una jornada activa en esta hospitalización'}), 400
+        
+        # Finalizar jornada
+        active_journey.shift_end = get_current_local_time()
+        active_journey.shift_status = 'completed'
+        active_journey.shift_observations = data.get('observations', '')
+        active_journey.last_shift_update = get_current_local_time()
+        
+        # CONTROL DE DISPONIBILIDAD - Igual que en atenciones médicas
+        if current_user.is_medical_staff():
+            # Verificar si tiene otras jornadas activas (hospitalizaciones o atenciones médicas)
+            other_hospital_journeys = HospitalizationStaff.query.filter_by(
+                employee_id=current_user.id,
+                shift_status='active'
+            ).filter(HospitalizationStaff.hospitalization_id != hospitalization_id).count()
+            
+            # También verificar si tiene servicios activos en atenciones médicas
+            from models.medical_attention import MedicalAttentionService
+            active_medical_services = MedicalAttentionService.query.filter_by(
+                session_user_id=current_user.id,
+                status='E'  # En progreso
+            ).count()
+            
+            total_active = other_hospital_journeys + active_medical_services
+            
+            if total_active == 0:
+                # No tiene otras jornadas/servicios activos, puede ser liberado
+                current_user.set_available()
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Jornada finalizada exitosamente',
+            'journey': active_journey.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': f'Error al finalizar jornada: {str(e)}'}), 500
+
+@hospitalization_bp.route('/api/check-journey-status', methods=['GET'])
+@login_required
+def check_journey_status():
+    """Verificar estado de jornada del usuario actual"""
+    try:
+        hospitalization_id = request.args.get('hospitalization_id')
+        
+        if not hospitalization_id:
+            return jsonify({'success': False, 'message': 'ID de hospitalización requerido'}), 400
+        
+        # Buscar jornada activa en esta hospitalización específica
+        active_journey = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            employee_id=current_user.id,
+            shift_status='active'
+        ).first()
+        
+        # Información adicional sobre disponibilidad - MEJORADA
+        can_start_journey = True
+        availability_message = ""
+        
+        if current_user.is_medical_staff() and not active_journey:
+            # Verificar jornadas activas en otras hospitalizaciones
+            other_journeys = HospitalizationStaff.query.filter_by(
+                employee_id=current_user.id,
+                shift_status='active'
+            ).filter(HospitalizationStaff.hospitalization_id != hospitalization_id).all()
+            
+            # Verificar servicios activos en atenciones médicas
+            from models.medical_attention import MedicalAttentionService
+            active_medical_services = MedicalAttentionService.query.filter_by(
+                session_user_id=current_user.id,
+                status='E'  # En progreso
+            ).all()
+            
+            # Crear lista de ubicaciones activas
+            active_locations = []
+            
+            for journey in other_journeys:
+                if journey.hospitalization:
+                    active_locations.append(f"Hospitalización #{journey.hospitalization_id}")
+            
+            for service in active_medical_services:
+                if service.medical_attention:
+                    active_locations.append(f"Atención Médica #{service.medical_attention_id}")
+            
+            # Si tiene ubicaciones activas, no puede iniciar nueva jornada
+            if active_locations:
+                availability_message = f"Ocupado en: {', '.join(active_locations)}"
+                can_start_journey = False
+        
+        return jsonify({
+            'success': True,
+            'has_active_journey': active_journey is not None,
+            'journey': active_journey.to_dict() if active_journey else None,
+            'can_start_journey': can_start_journey,
+            'medical_status': current_user.medical_status if current_user.is_medical_staff() else 'disponible',
+            'availability_message': availability_message
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': f'Error al verificar estado: {str(e)}'}), 500
+
+@hospitalization_bp.route('/api/search-services')
+@login_required
+def api_search_services():
+    """API para buscar servicios médicos disponibles"""
+    query = request.args.get('q', '')
+    
+    if len(query) < 2:
+        return jsonify({'success': True, 'services': []})
+    
+    try:
+        from models.service import Service
+        
+        # Buscar servicios activos
+        services = Service.query.filter(
+            and_(
+                Service.is_active == True,
+                or_(
+                    Service.name_es.ilike(f'%{query}%'),
+                    Service.name_en.ilike(f'%{query}%'),
+                    Service.code.ilike(f'%{query}%')
+                )
+            )
+        ).limit(10).all()
+        
+        services_list = []
+        for service in services:
+            services_list.append({
+                'id': service.id,
+                'name_es': service.name_es,
+                'name_en': service.name_en,
+                'code': service.code,
+                'description_es': service.description_es,
+                'description_en': service.description_en,
+                'service_type': service.service_type,
+                'duration_minutes': service.duration_minutes,
+                'base_price': float(service.base_price) if service.base_price else 0.0
+            })
+        
+        return jsonify({
+            'success': True,
+            'services': services_list
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al buscar servicios: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/services')
+@login_required
+def get_services(hospitalization_id):
+    """Obtener servicios de una hospitalización con filtros"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Obtener parámetros de filtro
+        staff_id = request.args.get('staff_id')
+        date_from = request.args.get('date_from')
+        date_to = request.args.get('date_to')
+        
+        # Construir consulta base
+        services_query = HospitalizationService.query.filter_by(hospitalization_id=hospitalization_id)
+        
+        # Aplicar filtros
+        if staff_id:
+            services_query = services_query.filter(HospitalizationService.created_by == staff_id)
+        if date_from:
+            services_query = services_query.filter(HospitalizationService.created_at >= date_from)
+        if date_to:
+            services_query = services_query.filter(HospitalizationService.created_at <= date_to + ' 23:59:59')
+        
+        services = services_query.all()
+        
+        services_list = []
+        for service in services:
+            services_list.append(service.to_dict())
+        
+        return jsonify({
+            'success': True,
+            'services': services_list
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al obtener servicios: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/add-service', methods=['POST'])
+@login_required
+def add_service(hospitalization_id):
+    """Agregar servicio a hospitalización"""
+    try:
+        data = request.get_json()
+        service_id = data.get('service_id')
+        quantity = data.get('quantity', 1)
+        observations = data.get('observations', '')
+        
+        # Validar datos
+        if not service_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de servicio requerido'
+            }), 400
+        
+        if quantity < 1:
+            return jsonify({
+                'success': False,
+                'message': 'La cantidad debe ser mayor a 0'
+            }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que el servicio existe
+        from models.service import Service
+        service = Service.query.get_or_404(service_id)
+        
+        # Obtener turno activo del usuario
+        active_shift = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            employee_id=current_user.id,
+            shift_status='active',
+            is_active=True
+        ).first()
+        
+        # Crear servicio en hospitalización
+        hospitalization_service = HospitalizationService(
+            hospitalization_id=hospitalization_id,
+            service_id=service_id,
+            quantity=quantity,
+            unit_price=service.base_price,  # Precio base del servicio
+            total_price=float(service.base_price or 0) * quantity,
+            observations=observations,
+            status='C',  # Completado por defecto
+            session_user_id=current_user.id,
+            created_by=current_user.id
+        )
+        
+        db.session.add(hospitalization_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio agregado exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al agregar servicio: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/available-medical-kits')
+@login_required
+def api_available_medical_kits():
+    """API para obtener maletas médicas disponibles para nueva hospitalización"""
+    try:
+        from models.inventory import EmergencyBag
+        
+        # Obtener todas las maletas activas
+        available_kits = EmergencyBag.query.filter_by(is_active=True).all()
+        
+        kits = []
+        for kit in available_kits:
+            # Verificar si la maleta ya está asignada a otra hospitalización activa
+            is_assigned = Hospitalization.query.filter(
+                Hospitalization.medical_kit_id == kit.id,
+                Hospitalization.status == 'active'
+            ).first() is not None
+            
+            if not is_assigned:
+                kits.append({
+                    'id': kit.id,
+                    'name': kit.name,
+                    'bag_code': kit.bag_code,
+                    'description': kit.description,
+                    'bag_type': kit.bag_type,
+                    'current_location': kit.current_location
+                })
+        
+        return jsonify({
+            'success': True,
+            'kits': kits
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al obtener maletas disponibles: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/remove-medication', methods=['POST'])
+@login_required
+def remove_medication(hospitalization_id):
+    """Eliminar medicamento de hospitalización"""
+    try:
+        data = request.get_json()
+        medication_id = data.get('medication_id')
+        
+        if not medication_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de medicamento requerido'
+            }), 400
+        
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        from models.hospitalization import MedicationSupply
+        medication = MedicationSupply.query.filter_by(
+            id=medication_id,
+            hospitalization_id=hospitalization_id
+        ).first()
+        
+        if not medication:
+            return jsonify({
+                'success': False,
+                'message': 'Medicamento no encontrado'
+            }), 404
+        
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        is_creator = medication.created_by == current_user.id
+        
+        if not (is_admin or is_creator):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para eliminar este medicamento. Solo puede eliminar medicamentos que usted agregó.'
+            }), 403
+        
+        if not is_admin and medication.status != 'pending':
+            return jsonify({
+                'success': False,
+                'message': 'No puede eliminar un medicamento que ya ha sido validado o dispensado'
+            }), 400
+        
+        # Devolver stock a la maleta médica antes de eliminar
+        from models.inventory import EmergencyBagItem
+        return_result = EmergencyBagItem.return_stock_for_hospitalization(
+            hospitalization_id=hospitalization_id,
+            inventory_item_id=medication.inventory_item_id,
+            quantity_to_return=medication.quantity,
+            batch_number=medication.lot_number
+        )
+        
+        if not return_result['success']:
+            return jsonify({
+                'success': False,
+                'message': f'Error al devolver stock: {return_result["message"]}'
+            }), 400
+        
+        # Eliminar el medicamento
+        db.session.delete(medication)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Medicamento eliminado exitosamente. Stock devuelto a la maleta: {medication.quantity} unidades'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al eliminar medicamento: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/remove-service', methods=['POST'])
+@login_required
+def remove_service(hospitalization_id):
+    """Eliminar servicio de hospitalización"""
+    try:
+        data = request.get_json()
+        service_id = data.get('service_id')
+        
+        if not service_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de servicio requerido'
+            }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Buscar el servicio en la hospitalización
+        from models.hospitalization import HospitalizationService
+        service = HospitalizationService.query.filter_by(
+            id=service_id,
+            hospitalization_id=hospitalization_id
+        ).first()
+        
+        if not service:
+            return jsonify({
+                'success': False,
+                'message': 'Servicio no encontrado'
+            }), 404
+        
+        # Verificar permisos de eliminación
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        is_creator = service.created_by == current_user.id
+        
+        if not (is_admin or is_creator):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para eliminar este servicio. Solo puede eliminar servicios que usted agregó.'
+            }), 403
+        
+        # Verificar que el servicio no esté iniciado (solo para no-administradores)
+        if not is_admin and service.hora_inicio is not None:
+            return jsonify({
+                'success': False,
+                'message': 'No puede eliminar un servicio que ya ha sido iniciado'
+            }), 400
+        
+        # Eliminar el servicio
+        db.session.delete(service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al eliminar servicio: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/remove-transport', methods=['POST'])
+@login_required
+def remove_transport(hospitalization_id):
+    """Eliminar transporte de hospitalización (Solo administradores)"""
+    try:
+        # Verificar permisos de administrador
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para realizar esta acción'
+            }), 403
+        
+        data = request.get_json()
+        transport_id = data.get('transport_id')
+        
+        if not transport_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de transporte requerido'
+            }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Buscar el transporte en la hospitalización
+        from models.hospitalization import HospitalizationTransport
+        transport = HospitalizationTransport.query.filter_by(
+            id=transport_id,
+            hospitalization_id=hospitalization_id
+        ).first()
+        
+        if not transport:
+            return jsonify({
+                'success': False,
+                'message': 'Transporte no encontrado'
+            }), 404
+        
+        # Eliminar el transporte
+        db.session.delete(transport)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Transporte eliminado exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al eliminar transporte: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/update-transport', methods=['POST'])
+@login_required
+def update_transport(hospitalization_id):
+    """Actualizar transporte de hospitalización (Solo administradores)"""
+    try:
+        # Verificar permisos de administrador
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para realizar esta acción'
+            }), 403
+        
+        data = request.get_json()
+        transport_id = data.get('transport_id')
+        
+        if not transport_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de transporte requerido'
+            }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Buscar el transporte en la hospitalización
+        from models.hospitalization import HospitalizationTransport
+        transport = HospitalizationTransport.query.filter_by(
+            id=transport_id,
+            hospitalization_id=hospitalization_id
+        ).first()
+        
+        if not transport:
+            return jsonify({
+                'success': False,
+                'message': 'Transporte no encontrado'
+            }), 404
+        
+        # Actualizar los campos
+        transport.transport_origin = data.get('transport_origin', transport.transport_origin)
+        transport.transport_destination = data.get('transport_destination', transport.transport_destination)
+        transport.transport_reason = data.get('transport_reason', transport.transport_reason)
+        
+        # Campos opcionales
+        distance_km = data.get('distance_km')
+        if distance_km is not None and distance_km != '':
+            transport.distance_km = float(distance_km)
+        
+        estimated_duration = data.get('estimated_duration')
+        if estimated_duration is not None and estimated_duration != '':
+            transport.estimated_duration = int(estimated_duration)
+        
+        unit_price = data.get('unit_price')
+        if unit_price is not None and unit_price != '':
+            transport.unit_price = float(unit_price)
+            # Recalcular precio total si hay distancia
+            if transport.distance_km and transport.unit_price:
+                transport.total_price = transport.distance_km * transport.unit_price
+        
+        # Marcar como aprobado por el administrador
+        transport.status = 'approved'
+        transport.approved_by = current_user.id
+        transport.approved_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Transporte actualizado exitosamente',
+            'transport': transport.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al actualizar transporte: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/get-medications')
+@login_required
+def get_medications(hospitalization_id):
+    """Obtener medicamentos de hospitalización para panel de administración (maleta + externos)"""
+    try:
+        # Verificar permisos de administrador
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para realizar esta acción'
+            }), 403
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Obtener parámetros de filtro
+        staff_id = request.args.get('staff_id')
+        date_from = request.args.get('date_from')
+        date_to = request.args.get('date_to')
+        
+        medications_list = []
+        total_medication_price = 0.0
+        
+        # 1. Obtener medicamentos de la maleta (MedicationSupply)
+        from models.hospitalization import MedicationSupply
+        maleta_query = MedicationSupply.query.filter_by(hospitalization_id=hospitalization_id)
+        
+        # Aplicar filtros
+        if staff_id:
+            maleta_query = maleta_query.filter(MedicationSupply.created_by == staff_id)
+        if date_from:
+            maleta_query = maleta_query.filter(MedicationSupply.created_at >= date_from)
+        if date_to:
+            maleta_query = maleta_query.filter(MedicationSupply.created_at <= date_to + ' 23:59:59')
+        
+        maleta_medications = maleta_query.all()
+        
+        for medication in maleta_medications:
+            sale_price = float(medication.inventory_item.sale_price) if medication.inventory_item and medication.inventory_item.sale_price else 0.0
+            quantity = float(medication.quantity) if medication.quantity else 0.0
+            total_price = quantity * sale_price
+            total_medication_price += total_price
+            
+            medications_list.append({
+                'id': medication.id,
+                'medication_name': medication.inventory_item.name if medication.inventory_item else 'N/A',
+                'quantity': quantity,
+                'unit_price': sale_price,
+                'total_price': total_price,
+                'batch_number': medication.lot_number,
+                'session_user_name': f"{medication.nurse.first_name} {medication.nurse.last_name}" if medication.nurse else None,
+                'created_at': medication.created_at.isoformat() if medication.created_at else None,
+                'created_by': medication.created_by,
+                'status': medication.status,
+                'type': 'maleta',  # Tipo: medicamento de la maleta
+                'source': 'Inventario'
+            })
+        
+        # 2. Obtener medicamentos externos (HospitalizationExternalMedication)
+        from models.hospitalization import HospitalizationExternalMedication
+        external_query = HospitalizationExternalMedication.query.filter_by(hospitalization_id=hospitalization_id)
+        
+        # Aplicar filtros
+        if staff_id:
+            external_query = external_query.filter(HospitalizationExternalMedication.created_by == staff_id)
+        if date_from:
+            external_query = external_query.filter(HospitalizationExternalMedication.created_at >= date_from)
+        if date_to:
+            external_query = external_query.filter(HospitalizationExternalMedication.created_at <= date_to + ' 23:59:59')
+        
+        external_medications = external_query.all()
+        
+        for medication in external_medications:
+            unit_price = float(medication.unit_price) if medication.unit_price else 0.0
+            quantity = float(medication.quantity) if medication.quantity else 0.0
+            total_price = quantity * unit_price
+            total_medication_price += total_price
+            
+            medications_list.append({
+                'id': medication.id,
+                'medication_name': medication.medication_name,
+                'quantity': quantity,
+                'unit_price': unit_price,
+                'total_price': total_price,
+                'batch_number': None,  # Los externos no tienen lote
+                'session_user_name': f"{medication.creator.first_name} {medication.creator.last_name}" if medication.creator else None,
+                'created_at': medication.created_at.isoformat() if medication.created_at else None,
+                'created_by': medication.created_by,
+                'status': medication.status,
+                'type': 'externo',  # Tipo: medicamento externo
+                'source': 'Externo',
+                'description': medication.description,
+                'dosage': medication.dosage
+            })
+        
+        # Ordenar por fecha de creación (más recientes primero)
+        medications_list.sort(key=lambda x: x['created_at'] or '', reverse=True)
+        
+        return jsonify({
+            'success': True,
+            'medications': medications_list,
+            'total_price': total_medication_price,
+            'maleta_count': len(maleta_medications),
+            'external_count': len(external_medications)
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al obtener medicamentos: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/get-staff-involved')
+@login_required
+def get_staff_involved(hospitalization_id):
+    """Obtener todos los funcionarios que han intervenido en la hospitalización"""
+    try:
+        # Verificar permisos de administrador
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para realizar esta acción'
+            }), 403
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        staff_involved = set()  # Usar set para evitar duplicados
+        
+        # 1. Funcionarios asignados a la hospitalización
+        from models.hospitalization import HospitalizationStaff
+        assigned_staff = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id
+        ).all()
+        
+        for staff in assigned_staff:
+            if staff.employee:
+                employee = staff.employee
+                staff_involved.add((employee.id, f"{employee.first_name} {employee.last_name}", employee.email))
+        
+        # 2. Funcionarios que han creado medicamentos
+        from models.hospitalization import MedicationSupply
+        from models.employee import Employee
+        medication_creators_ids = db.session.query(MedicationSupply.created_by).filter(
+            MedicationSupply.hospitalization_id == hospitalization_id
+        ).distinct().all()
+        
+        for (creator_id,) in medication_creators_ids:
+            if creator_id:
+                employee = Employee.query.get(creator_id)
+                if employee:
+                    staff_involved.add((employee.id, f"{employee.first_name} {employee.last_name}", employee.email))
+        
+        # 3. Funcionarios que han creado medicamentos externos
+        from models.hospitalization import HospitalizationExternalMedication
+        external_medication_creators_ids = db.session.query(HospitalizationExternalMedication.created_by).filter(
+            HospitalizationExternalMedication.hospitalization_id == hospitalization_id
+        ).distinct().all()
+        
+        for (creator_id,) in external_medication_creators_ids:
+            if creator_id:
+                employee = Employee.query.get(creator_id)
+                if employee:
+                    staff_involved.add((employee.id, f"{employee.first_name} {employee.last_name}", employee.email))
+        
+        # 4. Funcionarios que han creado equipos médicos
+        from models.hospitalization import HospitalizationMedicalEquipment
+        medical_equipment_creators_ids = db.session.query(HospitalizationMedicalEquipment.created_by).filter(
+            HospitalizationMedicalEquipment.hospitalization_id == hospitalization_id
+        ).distinct().all()
+        
+        for (creator_id,) in medical_equipment_creators_ids:
+            if creator_id:
+                employee = Employee.query.get(creator_id)
+                if employee:
+                    staff_involved.add((employee.id, f"{employee.first_name} {employee.last_name}", employee.email))
+        
+        # 5. Funcionarios que han creado equipos externos
+        from models.hospitalization import HospitalizationExternalEquipment
+        external_equipment_creators_ids = db.session.query(HospitalizationExternalEquipment.created_by).filter(
+            HospitalizationExternalEquipment.hospitalization_id == hospitalization_id
+        ).distinct().all()
+        
+        for (creator_id,) in external_equipment_creators_ids:
+            if creator_id:
+                employee = Employee.query.get(creator_id)
+                if employee:
+                    staff_involved.add((employee.id, f"{employee.first_name} {employee.last_name}", employee.email))
+        
+        # 6. Funcionarios que han creado servicios
+        from models.hospitalization import HospitalizationService
+        service_creators_ids = db.session.query(HospitalizationService.created_by).filter(
+            HospitalizationService.hospitalization_id == hospitalization_id
+        ).distinct().all()
+        
+        for (creator_id,) in service_creators_ids:
+            if creator_id:
+                employee = Employee.query.get(creator_id)
+                if employee:
+                    staff_involved.add((employee.id, f"{employee.first_name} {employee.last_name}", employee.email))
+        
+        # Convertir set a lista ordenada
+        staff_list = sorted(list(staff_involved), key=lambda x: x[1])  # Ordenar por nombre
+        
+        return jsonify({
+            'success': True,
+            'staff': [{'id': user_id, 'name': name, 'email': email} for user_id, name, email in staff_list]
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al obtener funcionarios: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/get-equipment')
+@login_required
+def get_equipment(hospitalization_id):
+    """Obtener equipo de hospitalización para panel de administración con filtros"""
+    try:
+        # Verificar permisos de administrador
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para realizar esta acción'
+            }), 403
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Obtener parámetros de filtro
+        staff_id = request.args.get('staff_id')
+        date_from = request.args.get('date_from')
+        date_to = request.args.get('date_to')
+        
+        # Obtener equipo (usando el modelo existente)
+        from models.hospitalization import HospitalizationInventory
+        equipment_query = HospitalizationInventory.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            item_type='equipment'
+        )
+        
+        # Aplicar filtros
+        if staff_id:
+            equipment_query = equipment_query.filter(HospitalizationInventory.created_by == staff_id)
+        if date_from:
+            equipment_query = equipment_query.filter(HospitalizationInventory.created_at >= date_from)
+        if date_to:
+            equipment_query = equipment_query.filter(HospitalizationInventory.created_at <= date_to + ' 23:59:59')
+        
+        equipment = equipment_query.all()
+        
+        equipment_list = []
+        for item in equipment:
+            equipment_list.append({
+                'id': item.id,
+                'equipment_name': item.item_name,
+                'quantity': float(item.quantity) if item.quantity else 0.0,
+                'unit_price': float(item.unit_price) if item.unit_price else 0.0,
+                'total_price': float(item.total_price) if item.total_price else 0.0,
+                'session_user_name': f"{item.session_user.first_name} {item.session_user.last_name}" if item.session_user else None,
+                'created_at': item.created_at.isoformat() if item.created_at else None
+            })
+        
+        return jsonify({
+            'success': True,
+            'equipment': equipment_list
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al obtener equipo: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/get-laboratories')
+@login_required
+def get_laboratories(hospitalization_id):
+    """Obtener exámenes de laboratorio de hospitalización para panel de administración con filtros"""
+    try:
+        # Verificar permisos de administrador
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para realizar esta acción'
+            }), 403
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Obtener parámetros de filtro
+        staff_id = request.args.get('staff_id')
+        date_from = request.args.get('date_from')
+        date_to = request.args.get('date_to')
+        
+        # Obtener exámenes de laboratorio (usando el modelo correcto)
+        from models.hospitalization import HospitalizationLaboratory
+        laboratories_query = HospitalizationLaboratory.query.filter_by(hospitalization_id=hospitalization_id)
+        
+        # Aplicar filtros
+        if staff_id:
+            laboratories_query = laboratories_query.filter(HospitalizationLaboratory.created_by == staff_id)
+        if date_from:
+            laboratories_query = laboratories_query.filter(HospitalizationLaboratory.created_at >= date_from)
+        if date_to:
+            laboratories_query = laboratories_query.filter(HospitalizationLaboratory.created_at <= date_to + ' 23:59:59')
+        
+        laboratories = laboratories_query.all()
+        
+        laboratories_list = []
+        total_laboratory_price = 0.0
+        
+        for lab in laboratories:
+            unit_price = float(lab.unit_price) if lab.unit_price else 0.0
+            total_price = float(lab.total_price) if lab.total_price else 0.0
+            total_laboratory_price += total_price
+            
+            laboratories_list.append({
+                'id': lab.id,
+                'exam_name': lab.laboratory_exam.name_es if lab.laboratory_exam else 'N/A',
+                'unit_price': unit_price,
+                'total_price': total_price,
+                'quantity': lab.quantity,
+                'session_user_name': f"{lab.created_by_user.first_name} {lab.created_by_user.last_name}" if lab.created_by_user else 'N/A',
+                'created_at': lab.created_at.isoformat() if lab.created_at else None
+            })
+        
+        return jsonify({
+            'success': True,
+            'laboratories': laboratories_list,
+            'total_price': total_laboratory_price
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al obtener exámenes de laboratorio: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/remove-equipment', methods=['POST'])
+@login_required
+def remove_equipment(hospitalization_id):
+    """Eliminar equipo de hospitalización (Solo administradores)"""
+    try:
+        # Verificar permisos de administrador
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para realizar esta acción'
+            }), 403
+        
+        data = request.get_json()
+        equipment_id = data.get('equipment_id')
+        
+        if not equipment_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de equipo requerido'
+            }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Buscar el equipo en la hospitalización
+        from models.hospitalization import HospitalizationEquipment
+        equipment = HospitalizationEquipment.query.filter_by(
+            id=equipment_id,
+            hospitalization_id=hospitalization_id
+        ).first()
+        
+        if not equipment:
+            return jsonify({
+                'success': False,
+                'message': 'Equipo no encontrado'
+            }), 404
+        
+        # Eliminar el equipo
+        db.session.delete(equipment)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Equipo eliminado exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al eliminar equipo: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/remove-laboratory', methods=['POST'])
+@login_required
+def remove_laboratory(hospitalization_id):
+    """Eliminar examen de laboratorio de hospitalización (Solo administradores)"""
+    try:
+        # Verificar permisos de administrador
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para realizar esta acción'
+            }), 403
+        
+        data = request.get_json()
+        laboratory_id = data.get('laboratory_id')
+        
+        if not laboratory_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de examen de laboratorio requerido'
+            }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Buscar el examen de laboratorio en la hospitalización
+        from models.hospitalization import HospitalizationLaboratory
+        laboratory = HospitalizationLaboratory.query.filter_by(
+            id=laboratory_id,
+            hospitalization_id=hospitalization_id
+        ).first()
+        
+        if not laboratory:
+            return jsonify({
+                'success': False,
+                'message': 'Examen de laboratorio no encontrado'
+            }), 404
+        
+        # Eliminar el examen de laboratorio
+        db.session.delete(laboratory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al eliminar examen de laboratorio: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/add-medication-service', methods=['POST'])
+@login_required
+def add_medication_service():
+    """API para agregar medicamento a hospitalización"""
+    try:
+        from models.hospitalization import HospitalizationInventory
+        
+        data = request.get_json()
+        hospitalization_id = data.get('hospitalization_id')
+        inventory_item_id = data.get('inventory_item_id')
+        quantity = data.get('quantity', 1)
+        
+        # Validar datos
+        if not hospitalization_id or not inventory_item_id:
+            return jsonify({
+                'success': False, 
+                'message': 'ID de hospitalización e item de inventario son obligatorios'
+            }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que tenga jornada activa
+        active_journey = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            employee_id=current_user.id,
+            shift_status='active'
+        ).first()
+        
+        if not active_journey:
+            return jsonify({'success': False, 'message': 'Debes iniciar jornada antes de agregar servicios'}), 403
+        
+        # Obtener el item de inventario
+        from models.inventory import InventoryItem
+        inventory_item = InventoryItem.query.get_or_404(inventory_item_id)
+        
+        # Calcular precios
+        unit_price = float(inventory_item.sale_price) if inventory_item.sale_price else 0.0
+        total_price = unit_price * quantity
+        
+        # Crear registro de medicamento
+        medication = HospitalizationInventory(
+            hospitalization_id=hospitalization_id,
+            inventory_item_id=inventory_item_id,
+            quantity=quantity,
+            unit_price=unit_price,
+            total_price=total_price,
+            item_type='medication',
+            created_by=current_user.id
+        )
+        
+        db.session.add(medication)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Medicamento agregado exitosamente',
+            'medication': medication.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al agregar medicamento: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/search-equipment', methods=['GET'])
+@login_required
+def search_equipment():
+    """API para buscar equipos médicos disponibles en la maleta asignada"""
+    try:
+        hospitalization_id = request.args.get('hospitalization_id')
+        query = request.args.get('q', '').strip()
+        
+        if not hospitalization_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de hospitalización requerido'
+            }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que tenga jornada activa
+        active_journey = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            employee_id=current_user.id,
+            shift_status='active'
+        ).first()
+        
+        if not active_journey:
+            return jsonify({'success': False, 'message': 'Debes iniciar jornada antes de buscar equipos'}), 403
+        
+        # Obtener la maleta asignada a la hospitalización
+        if not hospitalization.medical_kit_id:
+            return jsonify({
+                'success': False,
+                'message': 'No hay maleta médica asignada a esta hospitalización'
+            }), 400
+        
+        # Buscar equipos disponibles en la maleta asignada
+        from models.inventory import InventoryItem, EmergencyBagItem
+        from models.catalog_admin import CatalogAdmin
+        
+        # Query para buscar equipos en la maleta asignada
+        equipment_query = db.session.query(InventoryItem).join(
+            EmergencyBagItem, InventoryItem.id == EmergencyBagItem.inventory_item_id
+        ).join(
+            CatalogAdmin, InventoryItem.category_id == CatalogAdmin.id
+        ).filter(
+            EmergencyBagItem.emergency_bag_id == hospitalization.medical_kit_id,
+            InventoryItem.is_active == True,
+            CatalogAdmin.catalog_type == 'category',
+            CatalogAdmin.name == 'EQUIPOS'  # Solo equipos médicos
+        )
+        
+        # Aplicar filtro de búsqueda si se proporciona
+        if query and len(query) >= 2:
+            equipment_query = equipment_query.filter(
+                or_(
+                    InventoryItem.name.ilike(f'%{query}%'),
+                    InventoryItem.item_code.ilike(f'%{query}%'),
+                    InventoryItem.description.ilike(f'%{query}%')
+                )
+            )
+        
+        # Ordenar por nombre
+        equipment_query = equipment_query.order_by(InventoryItem.name)
+        
+        # Limitar resultados
+        equipment_items = equipment_query.limit(20).all()
+        
+        # Formatear resultados
+        items = []
+        for item in equipment_items:
+            # Obtener cantidad disponible en la maleta
+            bag_item = EmergencyBagItem.query.filter_by(
+                emergency_bag_id=hospitalization.medical_kit_id,
+                inventory_item_id=item.id
+            ).first()
+            
+            available_quantity = bag_item.quantity if bag_item else 0
+            
+            items.append({
+                'id': item.id,
+                'item_code': item.item_code,
+                'name': item.name,
+                'description': item.description,
+                'unit_measure': item.unit_measure,
+                'sale_price': float(item.sale_price) if item.sale_price else 0.0,
+                'available_quantity': available_quantity,
+                'subcategory': item.subcategory
+            })
+        
+        return jsonify({
+            'success': True,
+            'items': items,
+            'total': len(items)
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al buscar equipos: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/add-equipment-service', methods=['POST'])
+@login_required
+def add_equipment_service():
+    """API para agregar equipo médico a hospitalización con control de tiempo"""
+    try:
+        from models.hospitalization import HospitalizationMedicalEquipment
+        
+        data = request.get_json()
+        hospitalization_id = data.get('hospitalization_id')
+        
+        # Validar datos obligatorios
+        required_fields = ['inventory_item_id', 'usage_start']
+        for field in required_fields:
+            if not data.get(field):
+                return jsonify({
+                    'success': False, 
+                    'message': f'El campo {field.replace("_", " ")} es obligatorio'
+                }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que tenga jornada activa (solo para médicos/enfermeros)
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        if not is_admin:
+            active_journey = HospitalizationStaff.query.filter_by(
+                hospitalization_id=hospitalization_id,
+                employee_id=current_user.id,
+                shift_status='active'
+            ).first()
+            
+            if not active_journey:
+                return jsonify({'success': False, 'message': 'Debes iniciar jornada antes de agregar equipos'}), 403
+        
+        # Verificar que el equipo existe y está activo
+        from models.inventory import InventoryItem
+        inventory_item = InventoryItem.query.filter_by(
+            id=data.get('inventory_item_id'),
+            is_active=True
+        ).first()
+        
+        if not inventory_item:
+            return jsonify({
+                'success': False,
+                'message': 'Equipo médico no encontrado o inactivo'
+            }), 400
+        
+        # Procesar fechas
+        from datetime import datetime
+        import pytz
+        
+        # Zona horaria de Ecuador (UTC-5)
+        ecuador_tz = pytz.timezone('America/Guayaquil')
+        
+        usage_start = None
+        usage_end = None
+        
+        try:
+            # Convertir a datetime local de Ecuador
+            usage_start_str = data.get('usage_start')
+            if 'T' in usage_start_str:
+                # Parsear fecha local del navegador
+                local_dt = datetime.fromisoformat(usage_start_str.replace('Z', ''))
+                # Convertir a zona horaria de Ecuador
+                usage_start = ecuador_tz.localize(local_dt)
+            else:
+                local_dt = datetime.fromisoformat(usage_start_str)
+                usage_start = ecuador_tz.localize(local_dt)
+        except Exception as e:
+            return jsonify({'success': False, 'message': f'Formato de fecha de inicio inválido: {str(e)}'}), 400
+        
+        if data.get('usage_end'):
+            try:
+                usage_end_str = data.get('usage_end')
+                if 'T' in usage_end_str:
+                    local_dt = datetime.fromisoformat(usage_end_str.replace('Z', ''))
+                    usage_end = ecuador_tz.localize(local_dt)
+                else:
+                    local_dt = datetime.fromisoformat(usage_end_str)
+                    usage_end = ecuador_tz.localize(local_dt)
+            except Exception as e:
+                return jsonify({'success': False, 'message': f'Formato de fecha de fin inválido: {str(e)}'}), 400
+        
+        # Determinar estado inicial
+        is_currently_in_use = data.get('is_currently_in_use', False)
+        initial_status = 'in_use' if is_currently_in_use else 'completed'
+        
+        # Crear registro de equipo médico
+        equipment = HospitalizationMedicalEquipment(
+            hospitalization_id=hospitalization_id,
+            inventory_item_id=data.get('inventory_item_id'),
+            status=initial_status,
+            usage_start=usage_start,
+            usage_end=usage_end,
+            hourly_cost=float(data.get('hourly_cost', 0)) if is_admin else 0.0,
+            observations=data.get('observations', '').strip(),
+            created_by=current_user.id
+        )
+        
+        # Calcular horas reales si hay fecha de fin
+        if usage_start and usage_end:
+            time_diff = usage_end - usage_start
+            equipment.actual_usage_hours = time_diff.total_seconds() / 3600
+        elif usage_start and is_currently_in_use:
+            # Si está en uso, calcular horas hasta ahora
+            current_time = datetime.now(ecuador_tz)
+            time_diff = current_time - usage_start
+            equipment.actual_usage_hours = time_diff.total_seconds() / 3600
+        
+        # Calcular costo total
+        equipment.calculate_total_cost()
+        
+        db.session.add(equipment)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Equipo médico agregado exitosamente',
+            'equipment': equipment.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al agregar equipo médico: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/get-medical-equipment', methods=['GET'])
+@login_required
+def get_medical_equipment():
+    """Obtener equipos médicos de una hospitalización"""
+    try:
+        from models.hospitalization import HospitalizationMedicalEquipment
+        
+        hospitalization_id = request.args.get('hospitalization_id')
+        if not hospitalization_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de hospitalización requerido'
+            }), 400
+        
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        equipment = HospitalizationMedicalEquipment.query.filter_by(
+            hospitalization_id=hospitalization_id
+        ).order_by(HospitalizationMedicalEquipment.created_at.desc()).all()
+        
+        equipment_list = []
+        for eq in equipment:
+            equipment_data = eq.to_dict()
+            equipment_list.append(equipment_data)
+        
+        return jsonify({
+            'success': True,
+            'equipment': equipment_list
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+@hospitalization_bp.route('/api/end-medical-equipment-usage', methods=['POST'])
+@login_required
+def end_medical_equipment_usage():
+    """API para finalizar uso de equipo médico"""
+    try:
+        from models.hospitalization import HospitalizationMedicalEquipment
+        
+        data = request.get_json()
+        equipment_id = data.get('equipment_id')
+        usage_end = data.get('usage_end')  # Fecha/hora de finalización
+        
+        equipment = HospitalizationMedicalEquipment.query.get_or_404(equipment_id)
+        
+        # Verificar que el equipo esté en uso
+        if equipment.status != 'in_use':
+            return jsonify({
+                'success': False,
+                'message': 'El equipo debe estar en uso para finalizarlo'
+            }), 400
+        
+        # Verificar permisos (solo el creador o administradores)
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        if not is_admin and equipment.created_by != current_user.id:
+            return jsonify({
+                'success': False,
+                'message': 'No tienes permisos para finalizar el uso de este equipo'
+            }), 403
+        
+        # Finalizar uso
+        equipment.status = 'completed'
+        
+        # Establecer fecha/hora de finalización
+        from datetime import datetime
+        import pytz
+        
+        # Zona horaria de Ecuador (UTC-5)
+        ecuador_tz = pytz.timezone('America/Guayaquil')
+        
+        if usage_end:
+            try:
+                # Convertir a datetime local de Ecuador
+                if 'T' in usage_end:
+                    local_dt = datetime.fromisoformat(usage_end.replace('Z', ''))
+                    equipment.usage_end = ecuador_tz.localize(local_dt)
+                else:
+                    local_dt = datetime.fromisoformat(usage_end)
+                    equipment.usage_end = ecuador_tz.localize(local_dt)
+            except Exception as e:
+                # Si hay error, usar fecha actual de Ecuador
+                equipment.usage_end = datetime.now(ecuador_tz)
+        else:
+            equipment.usage_end = datetime.now(ecuador_tz)
+        
+        # Calcular horas reales de uso
+        if equipment.usage_start and equipment.usage_end:
+            # Asegurar que ambas fechas tengan la misma zona horaria
+            start_time = equipment.usage_start
+            end_time = equipment.usage_end
+            
+            # Si usage_start no tiene zona horaria, agregarla
+            if start_time.tzinfo is None:
+                start_time = ecuador_tz.localize(start_time)
+            
+            # Si usage_end no tiene zona horaria, agregarla
+            if end_time.tzinfo is None:
+                end_time = ecuador_tz.localize(end_time)
+            
+            time_diff = end_time - start_time
+            equipment.actual_usage_hours = time_diff.total_seconds() / 3600
+        
+        # Recalcular costo total
+        equipment.calculate_total_cost()
+        equipment.updated_at = datetime.now(ecuador_tz)
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Uso del equipo finalizado exitosamente',
+            'equipment': equipment.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al finalizar uso del equipo: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/remove-medical-equipment', methods=['POST'])
+@login_required
+def remove_medical_equipment():
+    """API para eliminar equipo médico de hospitalización"""
+    try:
+        from models.hospitalization import HospitalizationMedicalEquipment
+        
+        data = request.get_json()
+        equipment_id = data.get('equipment_id')
+        
+        if not equipment_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de equipo requerido'
+            }), 400
+        
+        equipment = HospitalizationMedicalEquipment.query.get_or_404(equipment_id)
+        
+        # Verificar permisos (solo el creador o administradores)
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        if not is_admin and equipment.created_by != current_user.id:
+            return jsonify({
+                'success': False,
+                'message': 'No tienes permisos para eliminar este equipo'
+            }), 403
+        
+        # Verificar que el equipo no esté en uso
+        if equipment.status == 'in_use':
+            return jsonify({
+                'success': False,
+                'message': 'No se puede eliminar un equipo que está en uso. Finalice el uso primero.'
+            }), 400
+        
+        # Eliminar el equipo
+        db.session.delete(equipment)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Equipo médico eliminado exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al eliminar equipo médico: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/add-laboratory-service', methods=['POST'])
+@login_required
+def add_laboratory_service():
+    """API para agregar examen de laboratorio a hospitalización"""
+    try:
+        from models.hospitalization import HospitalizationLaboratory
+        
+        data = request.get_json()
+        hospitalization_id = data.get('hospitalization_id')
+        laboratory_exam_id = data.get('laboratory_exam_id')
+        quantity = data.get('quantity', 1)
+        price_type = data.get('price_type', 'base_price')
+        
+        # Validar datos
+        if not hospitalization_id or not laboratory_exam_id:
+            return jsonify({
+                'success': False, 
+                'message': 'ID de hospitalización y examen de laboratorio son obligatorios'
+            }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que tenga jornada activa
+        active_journey = HospitalizationStaff.query.filter_by(
+            hospitalization_id=hospitalization_id,
+            employee_id=current_user.id,
+            shift_status='active'
+        ).first()
+        
+        if not active_journey:
+            return jsonify({'success': False, 'message': 'Debes iniciar jornada antes de agregar servicios'}), 403
+        
+        # Obtener el examen de laboratorio
+        from models.laboratory import LaboratoryExam
+        lab_exam = LaboratoryExam.query.get_or_404(laboratory_exam_id)
+        
+        # Calcular precios
+        unit_price = float(getattr(lab_exam, price_type, 0)) if hasattr(lab_exam, price_type) else 0.0
+        total_price = unit_price * quantity
+        
+        # Crear registro de laboratorio
+        laboratory = HospitalizationLaboratory(
+            hospitalization_id=hospitalization_id,
+            laboratory_exam_id=laboratory_exam_id,
+            price_type=price_type,
+            unit_price=unit_price,
+            quantity=quantity,
+            total_price=total_price,
+            created_by=current_user.id
+        )
+        
+        db.session.add(laboratory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio agregado exitosamente',
+            'laboratory': laboratory.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al agregar examen de laboratorio: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/medical-kit-inventory')
+@login_required
+def get_medical_kit_inventory(hospitalization_id):
+    """Obtener inventario de la maleta médica asignada a la hospitalización"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        if not hospitalization.medical_kit:
+            return jsonify({
+                'success': False,
+                'message': 'No hay maleta médica asignada a esta hospitalización'
+            })
+        
+        # Obtener items de la maleta médica
+        from models.inventory import EmergencyBagItem
+        
+        bag_items = EmergencyBagItem.query.filter_by(
+            emergency_bag_id=hospitalization.medical_kit_id
+        ).all()
+        
+        inventory = []
+        for item in bag_items:
+            if item.inventory_item:
+                inventory.append({
+                    'id': item.inventory_item.id,
+                    'name': item.inventory_item.name,
+                    'description': item.inventory_item.description,
+                    'quantity': item.quantity,
+                    'batch_number': item.batch_number,
+                    'expiry_date': None,  # InventoryItem no tiene expiry_date
+                    'unit_measure': item.inventory_item.unit_measure,
+                    'requires_prescription': item.inventory_item.requires_prescription
+                })
+        
+        return jsonify({
+            'success': True,
+            'inventory': inventory,
+            'medical_kit': {
+                'id': hospitalization.medical_kit.id,
+                'name': hospitalization.medical_kit.name,
+                'bag_code': hospitalization.medical_kit.bag_code,
+                'description': hospitalization.medical_kit.description
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al obtener inventario: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/available-kits')
+@login_required
+def get_available_kits(hospitalization_id):
+    """Obtener maletas médicas disponibles para asignar"""
+    try:
+        # Verificar permisos de administrador
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tienes permisos para cambiar maletas médicas'
+            }), 403
+        
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Obtener todas las maletas activas
+        from models.inventory import EmergencyBag
+        
+        available_kits = EmergencyBag.query.filter_by(is_active=True).all()
+        
+        kits = []
+        for kit in available_kits:
+            # Verificar si la maleta ya está asignada a otra hospitalización activa
+            is_assigned = Hospitalization.query.filter(
+                Hospitalization.medical_kit_id == kit.id,
+                Hospitalization.status == 'active',
+                Hospitalization.id != hospitalization_id
+            ).first() is not None
+            
+            if not is_assigned:
+                kits.append({
+                    'id': kit.id,
+                    'name': kit.name,
+                    'bag_code': kit.bag_code,
+                    'description': kit.description,
+                    'bag_type': kit.bag_type,
+                    'current_location': kit.current_location
+                })
+        
+        return jsonify({
+            'success': True,
+            'kits': kits
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al obtener maletas disponibles: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/<int:hospitalization_id>/change-medical-kit', methods=['POST'])
+@login_required
+def change_medical_kit(hospitalization_id):
+    """Cambiar la maleta médica asignada a la hospitalización"""
+    try:
+        # Verificar permisos de administrador
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tienes permisos para cambiar maletas médicas'
+            }), 403
+        
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        data = request.get_json()
+        new_kit_id = data.get('new_kit_id')
+        reason = data.get('reason', '')
+        
+        if not new_kit_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de maleta requerido'
+            })
+        
+        # Verificar que la nueva maleta existe y está activa
+        from models.inventory import EmergencyBag
+        
+        new_kit = EmergencyBag.query.filter_by(id=new_kit_id, is_active=True).first()
+        if not new_kit:
+            return jsonify({
+                'success': False,
+                'message': 'Maleta médica no encontrada o inactiva'
+            })
+        
+        # Verificar que la maleta no esté asignada a otra hospitalización activa
+        existing_assignment = Hospitalization.query.filter(
+            Hospitalization.medical_kit_id == new_kit_id,
+            Hospitalization.status == 'active',
+            Hospitalization.id != hospitalization_id
+        ).first()
+        
+        if existing_assignment:
+            return jsonify({
+                'success': False,
+                'message': f'La maleta {new_kit.name} ya está asignada a otra hospitalización activa'
+            })
+        
+        # Registrar el cambio
+        old_kit_name = hospitalization.medical_kit.name if hospitalization.medical_kit else 'Ninguna'
+        old_kit_code = hospitalization.medical_kit.bag_code if hospitalization.medical_kit else 'N/A'
+        
+        # Actualizar la asignación
+        hospitalization.medical_kit_id = new_kit_id
+        hospitalization.updated_at = get_current_local_time()
+        
+        db.session.commit()
+        
+        # Log del cambio (opcional - podrías crear una tabla de auditoría)
+        print(f"🔄 Cambio de maleta médica:")
+        print(f"   Hospitalización: {hospitalization.hospitalization_code}")
+        print(f"   Maleta anterior: {old_kit_name} ({old_kit_code})")
+        print(f"   Maleta nueva: {new_kit.name} ({new_kit.bag_code})")
+        print(f"   Motivo: {reason}")
+        print(f"   Cambiado por: {current_user.username}")
+        
+        return jsonify({
+            'success': True,
+            'message': f'Maleta médica cambiada exitosamente a {new_kit.name}',
+            'new_kit': {
+                'id': new_kit.id,
+                'name': new_kit.name,
+                'bag_code': new_kit.bag_code,
+                'description': new_kit.description
+            }
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al cambiar maleta médica: {str(e)}'
+        }), 500
+
+# ==================== EQUIPOS EXTERNOS ====================
+
+@hospitalization_bp.route('/<int:hospitalization_id>/external-equipment')
+@login_required
+def get_external_equipment(hospitalization_id):
+    """Obtener equipos externos de una hospitalización"""
+    try:
+        from models.hospitalization import HospitalizationExternalEquipment
+        
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        equipment = HospitalizationExternalEquipment.query.filter_by(
+            hospitalization_id=hospitalization_id
+        ).order_by(HospitalizationExternalEquipment.created_at.desc()).all()
+        
+        equipment_list = []
+        for eq in equipment:
+            equipment_data = eq.to_dict()
+            equipment_list.append(equipment_data)
+        
+        return jsonify({
+            'success': True,
+            'equipment': equipment_list
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+@hospitalization_bp.route('/api/add-external-equipment', methods=['POST'])
+@login_required
+def add_external_equipment():
+    """API para agregar equipo externo a hospitalización"""
+    try:
+        from models.hospitalization import HospitalizationExternalEquipment
+        
+        data = request.get_json()
+        hospitalization_id = data.get('hospitalization_id')
+        
+        # Validar datos obligatorios
+        required_fields = ['equipment_name', 'description', 'usage_start']
+        for field in required_fields:
+            if not data.get(field) or not str(data.get(field)).strip():
+                return jsonify({
+                    'success': False, 
+                    'message': f'El campo {field.replace("_", " ")} es obligatorio'
+                }), 400
+        
+        # Verificar que la hospitalización existe
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar que tenga jornada activa (solo para médicos/enfermeros)
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        if not is_admin:
+            active_journey = HospitalizationStaff.query.filter_by(
+                hospitalization_id=hospitalization_id,
+                employee_id=current_user.id,
+                shift_status='active'
+            ).first()
+            
+            if not active_journey:
+                return jsonify({'success': False, 'message': 'Debes iniciar jornada antes de agregar equipos'}), 403
+        
+        # Procesar fechas
+        from datetime import datetime
+        import pytz
+        
+        # Zona horaria de Ecuador (UTC-5)
+        ecuador_tz = pytz.timezone('America/Guayaquil')
+        
+        usage_start = None
+        usage_end = None
+        
+        try:
+            # Convertir a datetime local de Ecuador
+            usage_start_str = data.get('usage_start')
+            if 'T' in usage_start_str:
+                # Parsear fecha local del navegador
+                local_dt = datetime.fromisoformat(usage_start_str.replace('Z', ''))
+                # Convertir a zona horaria de Ecuador
+                usage_start = ecuador_tz.localize(local_dt)
+            else:
+                local_dt = datetime.fromisoformat(usage_start_str)
+                usage_start = ecuador_tz.localize(local_dt)
+        except Exception as e:
+            return jsonify({'success': False, 'message': f'Formato de fecha de inicio inválido: {str(e)}'}), 400
+        
+        if data.get('usage_end'):
+            try:
+                usage_end_str = data.get('usage_end')
+                if 'T' in usage_end_str:
+                    local_dt = datetime.fromisoformat(usage_end_str.replace('Z', ''))
+                    usage_end = ecuador_tz.localize(local_dt)
+                else:
+                    local_dt = datetime.fromisoformat(usage_end_str)
+                    usage_end = ecuador_tz.localize(local_dt)
+            except Exception as e:
+                return jsonify({'success': False, 'message': f'Formato de fecha de fin inválido: {str(e)}'}), 400
+        
+        # Determinar estado inicial
+        is_currently_in_use = data.get('is_currently_in_use', False)
+        initial_status = 'in_use' if is_currently_in_use else 'completed'
+        
+        # Crear registro de equipo externo
+        equipment = HospitalizationExternalEquipment(
+            hospitalization_id=hospitalization_id,
+            equipment_name=data.get('equipment_name').strip(),
+            description=data.get('description').strip(),
+            usage_hours=0.0,  # Ya no se usa, se calcula automáticamente
+            hourly_cost=float(data.get('hourly_cost', 0)) if is_admin else 0.0,
+            status=initial_status,
+            usage_start=usage_start,
+            usage_end=usage_end,
+            created_by=current_user.id
+        )
+        
+        # Calcular horas reales si hay fecha de fin
+        if usage_start and usage_end:
+            time_diff = usage_end - usage_start
+            equipment.actual_usage_hours = time_diff.total_seconds() / 3600
+        elif usage_start and is_currently_in_use:
+            # Si está en uso, calcular horas hasta ahora
+            # Usar hora actual de Ecuador
+            current_time = datetime.now(ecuador_tz)
+            time_diff = current_time - usage_start
+            equipment.actual_usage_hours = time_diff.total_seconds() / 3600
+        
+        # Calcular costo total si es administrador
+        if is_admin and equipment.hourly_cost > 0:
+            equipment.calculate_total_cost()
+        
+        db.session.add(equipment)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Equipo externo agregado exitosamente',
+            'equipment': equipment.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al agregar equipo: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/start-equipment-usage', methods=['POST'])
+@login_required
+def start_equipment_usage():
+    """API para iniciar uso de equipo externo"""
+    try:
+        from models.hospitalization import HospitalizationExternalEquipment
+        
+        data = request.get_json()
+        equipment_id = data.get('equipment_id')
+        
+        equipment = HospitalizationExternalEquipment.query.get_or_404(equipment_id)
+        
+        # Verificar que el equipo esté en estado pendiente
+        if equipment.status != 'pending':
+            return jsonify({
+                'success': False,
+                'message': 'El equipo debe estar en estado pendiente para iniciar uso'
+            }), 400
+        
+        # Verificar permisos (solo el creador o administradores)
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        if not is_admin and equipment.created_by != current_user.id:
+            return jsonify({
+                'success': False,
+                'message': 'No tienes permisos para iniciar el uso de este equipo'
+            }), 403
+        
+        # Iniciar uso
+        from datetime import datetime
+        import pytz
+        
+        # Zona horaria de Ecuador (UTC-5)
+        ecuador_tz = pytz.timezone('America/Guayaquil')
+        
+        equipment.status = 'in_use'
+        equipment.usage_start = datetime.now(ecuador_tz)  # Usar hora de Ecuador
+        equipment.updated_at = datetime.now(ecuador_tz)
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Uso del equipo iniciado exitosamente',
+            'equipment': equipment.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al iniciar uso del equipo: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/end-equipment-usage', methods=['POST'])
+@login_required
+def end_equipment_usage():
+    """API para finalizar uso de equipo externo"""
+    try:
+        from models.hospitalization import HospitalizationExternalEquipment
+        
+        data = request.get_json()
+        equipment_id = data.get('equipment_id')
+        usage_end = data.get('usage_end')  # Fecha/hora de finalización
+        
+        equipment = HospitalizationExternalEquipment.query.get_or_404(equipment_id)
+        
+        # Verificar que el equipo esté en uso
+        if equipment.status != 'in_use':
+            return jsonify({
+                'success': False,
+                'message': 'El equipo debe estar en uso para finalizarlo'
+            }), 400
+        
+        # Verificar permisos (solo el creador o administradores)
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        if not is_admin and equipment.created_by != current_user.id:
+            return jsonify({
+                'success': False,
+                'message': 'No tienes permisos para finalizar el uso de este equipo'
+            }), 403
+        
+        # Finalizar uso
+        equipment.status = 'completed'
+        
+        # Establecer fecha/hora de finalización
+        from datetime import datetime
+        import pytz
+        
+        # Zona horaria de Ecuador (UTC-5)
+        ecuador_tz = pytz.timezone('America/Guayaquil')
+        
+        if usage_end:
+            try:
+                # Convertir a datetime local de Ecuador
+                if 'T' in usage_end:
+                    local_dt = datetime.fromisoformat(usage_end.replace('Z', ''))
+                    equipment.usage_end = ecuador_tz.localize(local_dt)
+                else:
+                    local_dt = datetime.fromisoformat(usage_end)
+                    equipment.usage_end = ecuador_tz.localize(local_dt)
+            except Exception as e:
+                # Si hay error, usar fecha actual de Ecuador
+                equipment.usage_end = datetime.now(ecuador_tz)
+        else:
+            equipment.usage_end = datetime.now(ecuador_tz)
+        
+        # Calcular horas reales de uso
+        if equipment.usage_start and equipment.usage_end:
+            # Asegurar que ambas fechas tengan la misma zona horaria
+            start_time = equipment.usage_start
+            end_time = equipment.usage_end
+            
+            # Si usage_start no tiene zona horaria, agregarla
+            if start_time.tzinfo is None:
+                start_time = ecuador_tz.localize(start_time)
+            
+            # Si usage_end no tiene zona horaria, agregarla
+            if end_time.tzinfo is None:
+                end_time = ecuador_tz.localize(end_time)
+            
+            time_diff = end_time - start_time
+            equipment.actual_usage_hours = time_diff.total_seconds() / 3600
+        
+        # Recalcular costo total
+        equipment.calculate_total_cost()
+        equipment.updated_at = datetime.now(ecuador_tz)
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Uso del equipo finalizado exitosamente',
+            'equipment': equipment.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al finalizar uso del equipo: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/update-equipment-cost', methods=['POST'])
+@login_required
+def update_equipment_cost():
+    """API para actualizar costo de equipo externo (solo administradores)"""
+    try:
+        from models.hospitalization import HospitalizationExternalEquipment
+        
+        # Solo administradores pueden actualizar costos
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'No tienes permisos para actualizar costos'
+            }), 403
+        
+        data = request.get_json()
+        equipment_id = data.get('equipment_id')
+        hourly_cost = data.get('hourly_cost')
+        
+        equipment = HospitalizationExternalEquipment.query.get_or_404(equipment_id)
+        
+        # Actualizar costo por hora
+        equipment.hourly_cost = float(hourly_cost) if hourly_cost else 0.0
+        
+        # Recalcular costo total
+        equipment.calculate_total_cost()
+        equipment.updated_at = get_current_local_time()
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Costo del equipo actualizado exitosamente',
+            'equipment': equipment.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al actualizar costo: {str(e)}'
+        }), 500
+
+@hospitalization_bp.route('/api/remove-external-equipment', methods=['POST'])
+@login_required
+def remove_external_equipment():
+    """API para eliminar equipo externo"""
+    try:
+        from models.hospitalization import HospitalizationExternalEquipment
+        
+        data = request.get_json()
+        equipment_id = data.get('equipment_id')
+        
+        equipment = HospitalizationExternalEquipment.query.get_or_404(equipment_id)
+        
+        # Verificar permisos
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        if not is_admin and equipment.created_by != current_user.id:
+            return jsonify({
+                'success': False,
+                'message': 'No tienes permisos para eliminar este equipo'
+            }), 403
+        
+        # Solo permitir eliminación si está pendiente o completado
+        if equipment.status == 'in_use':
+            return jsonify({
+                'success': False,
+                'message': 'No se puede eliminar un equipo que está en uso'
+            }), 400
+        
+        db.session.delete(equipment)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Equipo externo eliminado exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al eliminar equipo: {str(e)}'
+        }), 500
+
+
+# ==================== RUTAS PARA MEDICAMENTOS EXTERNOS ====================
+
+@hospitalization_bp.route('/<int:hospitalization_id>/external-medications')
+@login_required
+def get_external_medications(hospitalization_id):
+    """Obtener medicamentos externos de una hospitalización"""
+    try:
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar permisos
+        if not (current_user.has_role('admin') or 
+                current_user.has_role('general') or 
+                current_user.has_role('doctor') or 
+                current_user.has_role('enfermero')):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para ver medicamentos externos'
+            }), 403
+        
+        medications = HospitalizationExternalMedication.query.filter_by(
+            hospitalization_id=hospitalization_id
+        ).order_by(HospitalizationExternalMedication.created_at.desc()).all()
+        
+        return jsonify({
+            'success': True,
+            'medications': [medication.to_dict() for medication in medications]
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error al cargar medicamentos: {str(e)}'
+        }), 500
+
+
+@hospitalization_bp.route('/api/add-external-medication', methods=['POST'])
+@login_required
+def add_external_medication():
+    """Agregar medicamento externo a una hospitalización"""
+    try:
+        data = request.get_json()
+        
+        # Validar campos requeridos
+        required_fields = ['hospitalization_id', 'medication_name', 'description', 'dosage', 'quantity']
+        for field in required_fields:
+            if not data.get(field):
+                return jsonify({
+                    'success': False,
+                    'message': f'Campo requerido: {field}'
+                }), 400
+        
+        hospitalization_id = data.get('hospitalization_id')
+        hospitalization = Hospitalization.query.get_or_404(hospitalization_id)
+        
+        # Verificar permisos
+        if not (current_user.has_role('admin') or 
+                current_user.has_role('general') or 
+                current_user.has_role('doctor') or 
+                current_user.has_role('enfermero')):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para agregar medicamentos externos'
+            }), 403
+        
+        # Verificar jornada activa para no-administradores
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        if not is_admin:
+            # Verificar que el usuario tenga una jornada activa
+            active_journey = check_user_active_journey(current_user.id)
+            if not active_journey:
+                return jsonify({
+                    'success': False,
+                    'message': 'Debe iniciar jornada antes de agregar medicamentos'
+                }), 400
+        
+        # Crear medicamento externo
+        medication = HospitalizationExternalMedication(
+            hospitalization_id=hospitalization_id,
+            medication_name=data.get('medication_name'),
+            description=data.get('description'),
+            dosage=data.get('dosage'),
+            quantity=data.get('quantity', 1),
+            unit_price=data.get('unit_price', 0.0),
+            status='pending',
+            created_by=current_user.id
+        )
+        
+        # Calcular precio total
+        medication.calculate_total_price()
+        
+        db.session.add(medication)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Medicamento externo agregado exitosamente',
+            'medication': medication.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al agregar medicamento: {str(e)}'
+        }), 500
+
+
+@hospitalization_bp.route('/api/administer-external-medication', methods=['POST'])
+@login_required
+def administer_external_medication():
+    """Marcar medicamento externo como administrado"""
+    try:
+        data = request.get_json()
+        medication_id = data.get('medication_id')
+        
+        if not medication_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de medicamento requerido'
+            }), 400
+        
+        medication = HospitalizationExternalMedication.query.get_or_404(medication_id)
+        
+        # Verificar permisos
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        is_creator = medication.created_by == current_user.id
+        
+        if not (is_admin or is_creator):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para administrar este medicamento'
+            }), 403
+        
+        # Verificar estado
+        if medication.status != 'pending':
+            return jsonify({
+                'success': False,
+                'message': 'Solo se pueden administrar medicamentos pendientes'
+            }), 400
+        
+        # Actualizar medicamento
+        medication.status = 'administered'
+        medication.administration_date = datetime.now(ecuador_tz)
+        medication.administration_notes = data.get('administration_notes', '')
+        medication.updated_at = datetime.now(ecuador_tz)
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Medicamento marcado como administrado',
+            'medication': medication.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al administrar medicamento: {str(e)}'
+        }), 500
+
+
+@hospitalization_bp.route('/api/update-external-medication-price', methods=['POST'])
+@login_required
+def update_external_medication_price():
+    """Actualizar precio de medicamento externo (solo administradores)"""
+    try:
+        data = request.get_json()
+        medication_id = data.get('medication_id')
+        unit_price = data.get('unit_price')
+        
+        if not medication_id or unit_price is None:
+            return jsonify({
+                'success': False,
+                'message': 'ID de medicamento y precio requeridos'
+            }), 400
+        
+        # Solo administradores pueden actualizar precios
+        if not (current_user.has_role('admin') or current_user.has_role('general')):
+            return jsonify({
+                'success': False,
+                'message': 'Solo los administradores pueden actualizar precios'
+            }), 403
+        
+        medication = HospitalizationExternalMedication.query.get_or_404(medication_id)
+        
+        # Actualizar precio
+        medication.unit_price = float(unit_price)
+        medication.calculate_total_price()
+        medication.updated_at = datetime.now(ecuador_tz)
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Precio del medicamento actualizado exitosamente',
+            'medication': medication.to_dict()
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al actualizar precio: {str(e)}'
+        }), 500
+
+
+@hospitalization_bp.route('/api/remove-external-medication', methods=['POST'])
+@login_required
+def remove_external_medication():
+    """Eliminar medicamento externo"""
+    try:
+        data = request.get_json()
+        medication_id = data.get('medication_id')
+        
+        if not medication_id:
+            return jsonify({
+                'success': False,
+                'message': 'ID de medicamento requerido'
+            }), 400
+        
+        medication = HospitalizationExternalMedication.query.get_or_404(medication_id)
+        
+        # Verificar permisos
+        is_admin = current_user.has_role('admin') or current_user.has_role('general')
+        is_creator = medication.created_by == current_user.id
+        
+        if not (is_admin or is_creator):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene permisos para eliminar este medicamento'
+            }), 403
+        
+        # Verificar estado
+        if medication.status == 'administered':
+            return jsonify({
+                'success': False,
+                'message': 'No se puede eliminar un medicamento ya administrado'
+            }), 400
+        
+        db.session.delete(medication)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Medicamento externo eliminado exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error al eliminar medicamento: {str(e)}'
+        }), 500

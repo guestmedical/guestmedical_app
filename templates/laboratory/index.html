@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+
+{% block title %}Laboratorio - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-flask text-dark"></i>
+                Examenes Complementarios
+            </h1>
+            <p class="text-muted">Gestión de exámenes, proveedores y cotizaciones de examnes.</p>
+        </div>
+    </div>
+
+    <!-- Estadísticas Rápidas -->
+    <div class="row mb-4">
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-blue-dark text-uppercase mb-1">
+                                Exámenes Disponibles
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ exams|count }}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-microscope fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-info shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
+                                Categorías de Exámenes
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                {% set categories = exams|map(attribute='category')|unique|list %}
+                                {{ categories|count }}
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-tags fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-warning shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">
+                                Cotizaciones Aprobadas
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ approved_quotes_count }}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-file-invoice-dollar fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-success shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
+                                Proveedores Activos
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ providers|count }}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-building fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Acciones Rápidas -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-transparent">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-tasks me-2"></i>Acciones Rápidas
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        {% if not current_user.is_medical_staff() %}
+                        <div class="col-md-4">
+                            <a href="{{ url_for('laboratory.exams_index') }}" class="btn btn-outline-primary w-100 h-100 d-flex flex-column align-items-center justify-content-center p-4">
+                                <i class="fas fa-microscope fa-3x mb-3"></i>
+                                <span class="fw-bold">Gestión de Exámenes</span>
+                                <small class="text-muted">Ver, crear y editar exámenes de laboratorio</small>
+                            </a>
+                        </div>
+                        <div class="col-md-4">
+                            <a href="{{ url_for('laboratory.providers_index') }}" class="btn btn-outline-success w-100 h-100 d-flex flex-column align-items-center justify-content-center p-4">
+                                <i class="fas fa-building fa-3x mb-3"></i>
+                                <span class="fw-bold">Gestión de Proveedores</span>
+                                <small class="text-muted">Administrar proveedores de laboratorio</small>
+                            </a>
+                        </div>
+                        {% endif %}
+                        <div class="col-md-{% if current_user.is_medical_staff() %}12{% else %}4{% endif %}">
+                            <a href="{{ url_for('laboratory.quotes_index') }}" class="btn btn-outline-info w-100 h-100 d-flex flex-column align-items-center justify-content-center p-4">
+                                <i class="fas fa-file-invoice-dollar fa-3x mb-3"></i>
+                                <span class="fw-bold">Cotizaciones</span>
+                                <small class="text-muted">Crear y gestionar cotizaciones</small>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

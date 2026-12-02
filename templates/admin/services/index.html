@@ -1,0 +1,461 @@
+{% extends "base.html" %}
+
+{% block title %}Cartera de Servicios - Administración{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-stethoscope me-2"></i>
+                Cartera de Servicios
+            </h1>
+            <p class="text-muted">Gestiona los servicios médicos y sus tarifas por categoría</p>
+        </div>
+        <div class="btn-group">
+            <button type="button" class="btn btn-success btn-sm" onclick="exportToExcel()" title="Exportar Excel">
+                <i class="fas fa-file-excel"></i>
+            </button>
+            <button type="button" class="btn btn-info btn-sm" onclick="exportToCSV()" title="Exportar CSV">
+                <i class="fas fa-file-csv"></i>
+            </button>
+            <a href="{{ url_for('admin_services.new_service') }}" class="btn btn-primary">
+                <i class="fas fa-plus me-2"></i>
+                Nuevo Servicio
+            </a>
+        </div>
+    </div>
+
+    <!-- Alertas -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- Filtros y búsqueda -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="input-group">
+                        <span class="input-group-text">
+                            <i class="fas fa-search"></i>
+                        </span>
+                        <input type="text" class="form-control" id="searchInput" placeholder="Buscar servicios por nombre, código o descripción...">
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <select class="form-select" id="typeFilter">
+                        <option value="">Todos los tipos</option>
+                        {% if services %}
+                            {% set service_types = services | map(attribute='service_type') | unique | list %}
+                            {% for service_type in service_types %}
+                                {% if service_type %}
+                                    <option value="{{ service_type }}">{{ service_type }}</option>
+                                {% endif %}
+                            {% endfor %}
+                        {% endif %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-outline-primary w-100" onclick="clearFilters()">
+                        <i class="fas fa-times me-2"></i>Limpiar Filtros
+                    </button>
+                </div>
+            </div>
+            <div class="row mt-3">
+                <div class="col-12">
+                    <small class="text-muted">
+                        <i class="fas fa-info-circle me-1"></i>
+                        Mostrando <span id="visibleCount">{{ services|length if services else 0 }}</span> de {{ services|length if services else 0 }} servicios
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabla de Servicios -->
+    <div class="card shadow">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-list me-2"></i>
+                Servicios Registrados
+            </h6>
+        </div>
+        <div class="card-body">
+            {% if services %}
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Código</th>
+                                <th>Nombre</th>
+                                <th>Tipo</th>
+                                <th>Duración</th>
+                                <th>Tarifas</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for service in services %}
+                            <tr data-name="{{ service.name_es|lower }} {{ service.name_en|lower }} {{ service.code|lower }} {{ service.description_es|lower if service.description_es else '' }}" 
+                                data-category="{{ service.service_type if service.service_type else '' }}">
+                                <td>
+                                    <span class="badge bg-secondary">{{ service.code }}</span>
+                                </td>
+                                <td>
+                                    <strong>{{ service.name_es }}</strong>
+                                    <br><em class="text-muted">{{ service.name_en }}</em>
+                                    {% if service.description_es %}
+                                        <br><small class="text-muted">{{ service.description_es[:80] }}{% if service.description_es|length > 80 %}...{% endif %}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if service.service_type %}
+                                        <span class="badge bg-info">{{ service.service_type }}</span>
+                                    {% else %}
+                                        <span class="text-muted">Sin especificar</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if service.duration_minutes %}
+                                        <span class="badge bg-warning">{{ service.duration_minutes }} min</span>
+                                    {% else %}
+                                        <span class="text-muted">Sin especificar</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-success">{{ service.get_prices_count() }} tarifas</span>
+                                </td>
+                                <td>
+                                    {% if service.is_active %}
+                                        <span class="badge bg-success">Activo</span>
+                                    {% else %}
+                                        <span class="badge bg-danger">Inactivo</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <a href="{{ url_for('admin_services.show_service', service_id=service.id) }}" 
+                                       class="btn btn-sm btn-primary" title="Ver detalles">
+                                        <i class="fas fa-eye me-1"></i>
+                                        Ver
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="text-center py-5">
+                    <i class="fas fa-stethoscope fa-3x text-muted mb-3"></i>
+                    <h5 class="text-muted">No hay servicios registrados</h5>
+                    <p class="text-muted">Comienza creando el primer servicio de la cartera</p>
+                    <a href="{{ url_for('admin_services.new_service') }}" class="btn btn-primary">
+                        <i class="fas fa-plus me-2"></i>
+                        Crear Primer Servicio
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Información de Categorías -->
+    {% if categories %}
+    <div class="card shadow mt-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-info-circle me-2"></i>
+                Categorías de Servicios Disponibles
+            </h6>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                {% for category in categories %}
+                <div class="col-md-4 mb-3">
+                    <div class="card border-info">
+                        <div class="card-body text-center">
+                            <h6 class="card-title text-info">{{ category.name }}</h6>
+                            <p class="card-text small text-muted">
+                                {% if category.description %}
+                                    {{ category.description[:80] }}{% if category.description|length > 80 %}...{% endif %}
+                                {% else %}
+                                    Sin descripción
+                                {% endif %}
+                            </p>
+                            <span class="badge bg-secondary">{{ category.hotels|count }} hoteles</span>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <div class="text-center mt-3">
+                <a href="{{ url_for('admin_service_categories.index') }}" class="btn btn-outline-info">
+                    <i class="fas fa-cog me-2"></i>
+                    Gestionar Categorías
+                </a>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Scripts -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Auto-hide alerts after 5 seconds
+    setTimeout(function() {
+        const alerts = document.querySelectorAll('.alert');
+        alerts.forEach(function(alert) {
+            const bsAlert = new bootstrap.Alert(alert);
+            bsAlert.close();
+        });
+    }, 5000);
+
+    // Inicializar filtros
+    initializeFilters();
+});
+
+// Filtros y búsqueda
+function initializeFilters() {
+    const searchInput = document.getElementById('searchInput');
+    const typeFilter = document.getElementById('typeFilter');
+    
+    if (searchInput) {
+        searchInput.addEventListener('input', filterTable);
+    }
+    if (typeFilter) {
+        typeFilter.addEventListener('change', filterTable);
+    }
+}
+
+function filterTable() {
+    const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+    const typeFilter = document.getElementById('typeFilter').value;
+    const rows = document.querySelectorAll('tbody tr');
+    let visibleCount = 0;
+
+    rows.forEach(row => {
+        const name = row.dataset.name || '';
+        const type = row.dataset.category || ''; // data-category contiene el service_type
+        
+        const matchesSearch = !searchTerm || name.includes(searchTerm);
+        const matchesType = !typeFilter || type === typeFilter;
+        
+        if (matchesSearch && matchesType) {
+            row.style.display = '';
+            visibleCount++;
+        } else {
+            row.style.display = 'none';
+        }
+    });
+
+    // Actualizar contador
+    const visibleCountElement = document.getElementById('visibleCount');
+    if (visibleCountElement) {
+        visibleCountElement.textContent = visibleCount;
+    }
+}
+
+function clearFilters() {
+    const searchInput = document.getElementById('searchInput');
+    const typeFilter = document.getElementById('typeFilter');
+    
+    if (searchInput) {
+        searchInput.value = '';
+    }
+    if (typeFilter) {
+        typeFilter.value = '';
+    }
+    
+    filterTable();
+}
+
+// Funciones de exportación
+function exportToExcel() {
+    // Mostrar loading
+    const exportBtn = document.querySelector('button[onclick="exportToExcel()"]');
+    const originalText = exportBtn.innerHTML;
+    exportBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+    exportBtn.disabled = true;
+    
+    // Hacer petición al servidor
+    fetch('/admin/services/export/excel', {
+        method: 'GET',
+        headers: {
+            'Accept': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        }
+    })
+    .then(response => {
+
+        // Si hay error, intentar obtener el mensaje de error del servidor
+        if (!response.ok) {
+            return response.text().then(text => {
+                try {
+                    const errorData = JSON.parse(text);
+                    throw new Error(errorData.message || `Error ${response.status}: ${response.statusText}`);
+                } catch (e) {
+                    if (e.message) throw e;
+                    throw new Error(`Error ${response.status}: ${response.statusText}`);
+                }
+            });
+        }
+        
+        // Verificar que el content-type sea correcto
+        const contentType = response.headers.get('content-type');
+        if (!contentType || !contentType.includes('spreadsheetml')) {
+            throw new Error(`Content-Type incorrecto: ${contentType}. Se esperaba un archivo Excel.`);
+        }
+        
+        return response.blob();
+    })
+    .then(blob => {
+
+        // Verificar que el blob no esté vacío
+        if (blob.size === 0) {
+            throw new Error('El archivo Excel está vacío');
+        }
+        
+        // Crear URL para descargar el archivo
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = `servicios_${new Date().toISOString().split('T')[0]}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        
+        // Limpiar después de un delay
+        setTimeout(() => {
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        }, 100);
+        
+        // Mostrar mensaje de éxito
+        showAlert('success', 'Archivo Excel exportado exitosamente');
+    })
+    .catch(error => {
+        showAlert('danger', 'Error al exportar servicios: ' + error.message);
+    })
+    .finally(() => {
+        // Restaurar botón
+        exportBtn.innerHTML = originalText;
+        exportBtn.disabled = false;
+    });
+}
+
+function exportToCSV() {
+    // Mostrar loading
+    const exportBtn = document.querySelector('button[onclick="exportToCSV()"]');
+    const originalText = exportBtn.innerHTML;
+    exportBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+    exportBtn.disabled = true;
+    
+    // Hacer petición al servidor
+    fetch('/admin/services/export/csv', {
+        method: 'GET',
+        headers: {
+            'Accept': 'text/csv',
+        }
+    })
+    .then(response => {
+
+        // Si hay error, intentar obtener el mensaje de error del servidor
+        if (!response.ok) {
+            return response.text().then(text => {
+                try {
+                    const errorData = JSON.parse(text);
+                    throw new Error(errorData.message || `Error ${response.status}: ${response.statusText}`);
+                } catch (e) {
+                    if (e.message) throw e;
+                    throw new Error(`Error ${response.status}: ${response.statusText}`);
+                }
+            });
+        }
+        
+        // Verificar que el content-type sea correcto
+        const contentType = response.headers.get('content-type');
+        if (!contentType || !contentType.includes('text/csv')) {
+            throw new Error(`Content-Type incorrecto: ${contentType}. Se esperaba un archivo CSV.`);
+        }
+        
+        return response.blob();
+    })
+    .then(blob => {
+
+        // Verificar que el blob no esté vacío
+        if (blob.size === 0) {
+            throw new Error('El archivo CSV está vacío');
+        }
+        
+        // Crear URL para descargar el archivo
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = `servicios_${new Date().toISOString().split('T')[0]}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        
+        // Limpiar después de un delay
+        setTimeout(() => {
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        }, 100);
+        
+        // Mostrar mensaje de éxito
+        showAlert('success', 'Archivo CSV exportado exitosamente');
+    })
+    .catch(error => {
+        showAlert('danger', 'Error al exportar servicios CSV: ' + error.message);
+    })
+    .finally(() => {
+        // Restaurar botón
+        exportBtn.innerHTML = originalText;
+        exportBtn.disabled = false;
+    });
+}
+
+// Función para mostrar alertas
+function showAlert(type, message) {
+    // Buscar el contenedor de alertas o crear uno
+    let alertContainer = document.querySelector('.alert-container');
+    if (!alertContainer) {
+        alertContainer = document.createElement('div');
+        alertContainer.className = 'alert-container';
+        alertContainer.style.position = 'fixed';
+        alertContainer.style.top = '20px';
+        alertContainer.style.right = '20px';
+        alertContainer.style.zIndex = '9999';
+        document.body.appendChild(alertContainer);
+    }
+    
+    const alertId = 'alert-' + Date.now();
+    const alertHtml = `
+        <div class="alert alert-${type} alert-dismissible fade show" role="alert" id="${alertId}">
+            <i class="fas fa-${type === 'success' ? 'check-circle' : 'exclamation-triangle'} me-2"></i>
+            ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    `;
+    
+    alertContainer.insertAdjacentHTML('beforeend', alertHtml);
+    
+    // Auto-remover después de 5 segundos
+    setTimeout(() => {
+        const alert = document.getElementById(alertId);
+        if (alert) {
+            alert.remove();
+        }
+    }, 5000);
+}
+</script>
+{% endblock %}

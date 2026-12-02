@@ -1,0 +1,930 @@
+{% extends "base.html" %}
+
+{% block title %}Simulación de Atención Médica - Administración{% endblock %}
+
+{% block content %}
+<div class="container-fluid" id="medical-simulation-app">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-file-medical me-2"></i>Simulación de Atención Médica
+            </h1>
+            <p class="text-muted mb-0">
+                Genera una proforma rápida sin datos de paciente seleccionando ubicación, servicios y productos del inventario.
+            </p>
+        </div>
+        <div>
+            <a href="{{ url_for('admin.admin_dashboard') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver al panel
+            </a>
+        </div>
+    </div>
+
+    <div id="feedbackArea"></div>
+
+    <!-- Selección de ubicación -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header py-3">
+            <h5 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-map-marker-alt me-2"></i>1. Selecciona la ubicación de la atención
+            </h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 align-items-center">
+                <div class="col-lg-6">
+                    <label for="hotelSelector" class="form-label">Ubicación / Hotel</label>
+                    <select class="form-select" id="hotelSelector">
+                        <option value="">Seleccionar ubicación…</option>
+                        {% for hotel in hotels %}
+                            <option value="{{ hotel.id }}">
+                                {{ hotel.name }} — {{ hotel.service_category.name if hotel.service_category else 'Sin categoría asignada' }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">
+                        La categoría del hotel se utilizará para obtener los precios configurados por servicio.
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="alert alert-info mb-0" id="locationSummary">
+                        <div class="d-flex align-items-start">
+                            <i class="fas fa-info-circle fa-lg me-2 mt-1 text-primary"></i>
+                            <div>
+                                <strong>Ubicación no seleccionada.</strong>
+                                <div>Selecciona un hotel o ubicación para habilitar la simulación.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Servicios -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header py-3">
+            <h5 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-stethoscope me-2"></i>2. Agrega servicios a la simulación
+            </h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-xl-5 col-lg-6">
+                    <label for="serviceSearchInput" class="form-label">Buscar servicio</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="serviceSearchInput" placeholder="Nombre, código o palabra clave">
+                        <button class="btn btn-outline-secondary" type="button" id="serviceClearBtn" title="Limpiar búsqueda">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <div class="form-text">
+                        Escribe al menos 2 caracteres para buscar. El precio se ajusta según la ubicación seleccionada.
+                    </div>
+                </div>
+                <div class="col-xl-3 col-lg-6">
+                    <label class="form-label">Servicio seleccionado</label>
+                    <input type="text" class="form-control" id="serviceSelectedName" placeholder="Sin selección" readonly>
+                </div>
+                <div class="col-xl-2 col-md-4">
+                    <label for="serviceQuantity" class="form-label">Cantidad</label>
+                    <input type="number" class="form-control" id="serviceQuantity" min="1" value="1">
+                </div>
+                <div class="col-xl-2 col-md-4">
+                    <label for="serviceDiscount" class="form-label">Descuento (%)</label>
+                    <input type="number" class="form-control" id="serviceDiscount" min="0" max="100" step="0.1" value="0">
+                </div>
+            </div>
+
+            <div class="mt-3">
+                <div id="serviceResultsContainer" class="list-group small"></div>
+            </div>
+
+            <div class="d-flex justify-content-end mt-3">
+                <button type="button" class="btn btn-success" id="addServiceBtn" disabled>
+                    <i class="fas fa-plus me-2"></i>Agregar servicio
+                </button>
+            </div>
+
+            <div class="table-responsive mt-4">
+                <table class="table table-sm table-hover align-middle" id="servicesTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Servicio</th>
+                            <th style="width: 120px;">Cantidad</th>
+                            <th class="text-end">Precio unitario</th>
+                            <th class="text-end">Subtotal</th>
+                            <th style="width: 140px;">Descuento (%)</th>
+                            <th class="text-end">Descuento</th>
+                            <th class="text-end">Total</th>
+                            <th style="width: 60px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="text-muted" id="servicesEmptyRow">
+                            <td colspan="8" class="text-center py-4">Aún no has agregado servicios.</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p class="text-muted small mb-0">Puedes ajustar cantidades o descuentos directamente en la tabla.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Inventario -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header py-3">
+            <h5 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-boxes me-2"></i>3. Agrega productos del inventario
+            </h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-xl-5 col-lg-6">
+                    <label for="inventorySearchInput" class="form-label">Buscar producto</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="inventorySearchInput" placeholder="Nombre o descripción">
+                        <button class="btn btn-outline-secondary" type="button" id="inventoryClearBtn" title="Limpiar búsqueda">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <div class="form-text">
+                        Utiliza palabras clave. Se mostrará el precio de venta al público configurado para el item.
+                    </div>
+                </div>
+                <div class="col-xl-3 col-lg-6">
+                    <label class="form-label">Producto seleccionado</label>
+                    <input type="text" class="form-control" id="inventorySelectedName" placeholder="Sin selección" readonly>
+                </div>
+                <div class="col-xl-2 col-md-4">
+                    <label for="inventoryQuantity" class="form-label">Cantidad</label>
+                    <input type="number" class="form-control" id="inventoryQuantity" min="1" value="1">
+                </div>
+                <div class="col-xl-2 col-md-4">
+                    <label for="inventoryDiscount" class="form-label">Descuento (%)</label>
+                    <input type="number" class="form-control" id="inventoryDiscount" min="0" max="100" step="0.1" value="0">
+                </div>
+            </div>
+
+            <div class="mt-3">
+                <div id="inventoryResultsContainer" class="list-group small"></div>
+            </div>
+
+            <div class="d-flex justify-content-end mt-3">
+                <button type="button" class="btn btn-success" id="addInventoryBtn" disabled>
+                    <i class="fas fa-plus me-2"></i>Agregar producto
+                </button>
+            </div>
+
+            <div class="table-responsive mt-4">
+                <table class="table table-sm table-hover align-middle" id="inventoryTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Producto</th>
+                            <th style="width: 120px;">Cantidad</th>
+                            <th class="text-end">Precio unitario</th>
+                            <th class="text-end">Subtotal</th>
+                            <th style="width: 140px;">Descuento (%)</th>
+                            <th class="text-end">Descuento</th>
+                            <th class="text-end">Total</th>
+                            <th style="width: 60px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="text-muted" id="inventoryEmptyRow">
+                            <td colspan="8" class="text-center py-4">Aún no has agregado productos.</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p class="text-muted small mb-0">Los precios corresponden al valor de venta al público configurado.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Resumen -->
+    <div class="row" id="resumen">
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-header py-3">
+                    <h5 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-calculator me-2"></i>Resumen de totales
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <div class="border rounded p-3 h-100 bg-light">
+                                <small class="text-muted d-block">Subtotal servicios</small>
+                                <span class="fw-bold h5 mb-0 d-block" id="servicesSubtotal">$0.00</span>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="border rounded p-3 h-100 bg-light">
+                                <small class="text-muted d-block">Subtotal inventario</small>
+                                <span class="fw-bold h5 mb-0 d-block" id="inventorySubtotal">$0.00</span>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="border rounded p-3 h-100">
+                                <small class="text-muted d-block">Total descuentos</small>
+                                <span class="fw-bold h5 mb-0 text-danger" id="totalDiscounts">$0.00</span>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="border rounded p-3 h-100">
+                                <small class="text-muted d-block">Total a cobrar</small>
+                                <span class="fw-bold h4 mb-0 text-success" id="grandTotal">$0.00</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-header py-3">
+                    <h5 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-clipboard-list me-2"></i>Detalle de la simulación
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div id="summaryDetails" class="small text-muted">
+                        <p class="mb-2">Aún no se han agregado elementos a la simulación.</p>
+                    </div>
+                    <div class="d-flex justify-content-end mt-3">
+                        <button type="button" class="btn btn-outline-danger" id="resetSimulationBtn">
+                            <i class="fas fa-trash-restore me-2"></i>Limpiar simulación
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+(() => {
+    const HOTELS_DATA = {{ hotels_payload|tojson }};
+    const currencyFormatter = new Intl.NumberFormat('es-EC', {
+        style: 'currency',
+        currency: 'USD',
+        minimumFractionDigits: 2
+    });
+
+    const state = {
+        hotelId: null,
+        hotelInfo: null,
+        serviceSelection: null,
+        inventorySelection: null,
+        services: [],
+        inventory: []
+    };
+
+    const elements = {
+        hotelSelector: document.getElementById('hotelSelector'),
+        locationSummary: document.getElementById('locationSummary'),
+        feedbackArea: document.getElementById('feedbackArea'),
+        serviceSearchInput: document.getElementById('serviceSearchInput'),
+        serviceClearBtn: document.getElementById('serviceClearBtn'),
+        serviceResultsContainer: document.getElementById('serviceResultsContainer'),
+        serviceSelectedName: document.getElementById('serviceSelectedName'),
+        serviceQuantity: document.getElementById('serviceQuantity'),
+        serviceDiscount: document.getElementById('serviceDiscount'),
+        addServiceBtn: document.getElementById('addServiceBtn'),
+        servicesTableBody: document.querySelector('#servicesTable tbody'),
+        servicesEmptyRow: document.getElementById('servicesEmptyRow'),
+        inventorySearchInput: document.getElementById('inventorySearchInput'),
+        inventoryClearBtn: document.getElementById('inventoryClearBtn'),
+        inventoryResultsContainer: document.getElementById('inventoryResultsContainer'),
+        inventorySelectedName: document.getElementById('inventorySelectedName'),
+        inventoryQuantity: document.getElementById('inventoryQuantity'),
+        inventoryDiscount: document.getElementById('inventoryDiscount'),
+        addInventoryBtn: document.getElementById('addInventoryBtn'),
+        inventoryTableBody: document.querySelector('#inventoryTable tbody'),
+        inventoryEmptyRow: document.getElementById('inventoryEmptyRow'),
+        servicesSubtotal: document.getElementById('servicesSubtotal'),
+        inventorySubtotal: document.getElementById('inventorySubtotal'),
+        totalDiscounts: document.getElementById('totalDiscounts'),
+        grandTotal: document.getElementById('grandTotal'),
+        summaryDetails: document.getElementById('summaryDetails'),
+        resetSimulationBtn: document.getElementById('resetSimulationBtn')
+    };
+
+    const clearFeedback = () => {
+        elements.feedbackArea.innerHTML = '';
+    };
+
+    const showFeedback = (message, type = 'info', timeout = 4000) => {
+        const alert = document.createElement('div');
+        alert.className = `alert alert-${type} alert-dismissible fade show`;
+        alert.role = 'alert';
+        alert.innerHTML = `
+            <div>${message}</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        `;
+        elements.feedbackArea.appendChild(alert);
+
+        if (timeout) {
+            setTimeout(() => {
+                alert.classList.remove('show');
+                alert.addEventListener('transitionend', () => alert.remove(), { once: true });
+            }, timeout);
+        }
+    };
+
+    const formatServiceLabel = (service) => {
+        const description = service.description_es || service.description_en || '';
+        return `
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="fw-semibold">${service.name_es}</div>
+                    <div class="text-muted small">${service.name_en}</div>
+                    ${description ? `<div class="small text-muted mt-1">${description}</div>` : ''}
+                </div>
+                <span class="badge bg-light text-dark">${currencyFormatter.format(service.base_price || 0)}</span>
+            </div>
+        `;
+    };
+
+    const formatInventoryLabel = (item) => `
+        <div class="d-flex justify-content-between align-items-start">
+            <div>
+                <div class="fw-semibold">${item.name}</div>
+                ${item.description ? `<div class="small text-muted">${item.description}</div>` : ''}
+                <div class="small text-muted mt-1">Stock estimado: ${item.current_stock ?? 'N/D'} ${item.unit_measure || ''}</div>
+            </div>
+            <span class="badge bg-light text-dark">${currencyFormatter.format(item.sale_price || 0)}</span>
+        </div>
+    `;
+
+    const updateLocationSummary = () => {
+        if (!state.hotelInfo) {
+            elements.locationSummary.className = 'alert alert-info mb-0';
+            elements.locationSummary.innerHTML = `
+                <div class="d-flex align-items-start">
+                    <i class="fas fa-info-circle fa-lg me-2 mt-1 text-primary"></i>
+                    <div>
+                        <strong>Ubicación no seleccionada.</strong>
+                        <div>Selecciona un hotel o ubicación para habilitar la simulación.</div>
+                    </div>
+                </div>
+            `;
+            elements.addServiceBtn.disabled = true;
+            elements.addInventoryBtn.disabled = true;
+            return;
+        }
+
+        elements.locationSummary.className = 'alert alert-success mb-0';
+        elements.locationSummary.innerHTML = `
+            <div class="d-flex align-items-start">
+                <i class="fas fa-map-marker-alt fa-lg me-2 mt-1 text-success"></i>
+                <div>
+                    <strong>${state.hotelInfo.name}</strong>
+                    <div class="small text-muted mb-1">Categoría: ${state.hotelInfo.category_name}</div>
+                    <div class="small text-muted">Multiplicador estimado: ${state.hotelInfo.multiplier.toFixed(2)}</div>
+                </div>
+            </div>
+        `;
+
+        if (state.serviceSelection) {
+            elements.addServiceBtn.disabled = false;
+        }
+        if (state.inventorySelection) {
+            elements.addInventoryBtn.disabled = false;
+        }
+    };
+
+    const resetServiceSelection = () => {
+        state.serviceSelection = null;
+        elements.serviceSelectedName.value = '';
+        elements.addServiceBtn.disabled = true;
+        elements.serviceResultsContainer.innerHTML = '';
+    };
+
+    const resetInventorySelection = () => {
+        state.inventorySelection = null;
+        elements.inventorySelectedName.value = '';
+        elements.addInventoryBtn.disabled = true;
+        elements.inventoryResultsContainer.innerHTML = '';
+    };
+
+    const renderServicesTable = () => {
+        elements.servicesTableBody.innerHTML = '';
+
+        if (state.services.length === 0) {
+            elements.servicesTableBody.appendChild(elements.servicesEmptyRow);
+            elements.servicesEmptyRow.style.display = '';
+            return;
+        }
+
+        elements.servicesEmptyRow.style.display = 'none';
+
+        state.services.forEach((serviceItem, index) => {
+            const subtotal = serviceItem.unit_price * serviceItem.quantity;
+            const discountValue = subtotal * (serviceItem.discount_percent / 100);
+            const total = subtotal - discountValue;
+
+            serviceItem.subtotal = subtotal;
+            serviceItem.discount_value = discountValue;
+            serviceItem.total = total;
+
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>
+                    <div class="fw-semibold">${serviceItem.name_es}</div>
+                    <div class="small text-muted">${serviceItem.name_en}</div>
+                    ${serviceItem.price_source !== 'base_price' ? `
+                        <span class="badge bg-light text-dark mt-1">
+                            ${serviceItem.price_source === 'category_price' ? 'Tarifa por categoría' : 'Multiplicador de categoría'}
+                        </span>
+                    ` : ''}
+                </td>
+                <td>
+                    <input type="number"
+                        class="form-control form-control-sm editable-cell"
+                        data-collection="services"
+                        data-index="${index}"
+                        data-field="quantity"
+                        min="1"
+                        value="${serviceItem.quantity}">
+                </td>
+                <td class="text-end">${currencyFormatter.format(serviceItem.unit_price)}</td>
+                <td class="text-end">${currencyFormatter.format(subtotal)}</td>
+                <td>
+                    <input type="number"
+                        class="form-control form-control-sm editable-cell"
+                        data-collection="services"
+                        data-index="${index}"
+                        data-field="discount_percent"
+                        min="0"
+                        max="100"
+                        step="0.1"
+                        value="${serviceItem.discount_percent}">
+                </td>
+                <td class="text-end text-danger">${currencyFormatter.format(discountValue)}</td>
+                <td class="text-end text-success">${currencyFormatter.format(total)}</td>
+                <td class="text-end">
+                    <button type="button"
+                        class="btn btn-sm btn-outline-danger remove-item-btn"
+                        data-collection="services"
+                        data-index="${index}">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </td>
+            `;
+            elements.servicesTableBody.appendChild(row);
+        });
+    };
+
+    const renderInventoryTable = () => {
+        elements.inventoryTableBody.innerHTML = '';
+
+        if (state.inventory.length === 0) {
+            elements.inventoryTableBody.appendChild(elements.inventoryEmptyRow);
+            elements.inventoryEmptyRow.style.display = '';
+            return;
+        }
+
+        elements.inventoryEmptyRow.style.display = 'none';
+
+        state.inventory.forEach((inventoryItem, index) => {
+            const subtotal = inventoryItem.unit_price * inventoryItem.quantity;
+            const discountValue = subtotal * (inventoryItem.discount_percent / 100);
+            const total = subtotal - discountValue;
+
+            inventoryItem.subtotal = subtotal;
+            inventoryItem.discount_value = discountValue;
+            inventoryItem.total = total;
+
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>
+                    <div class="fw-semibold">${inventoryItem.name}</div>
+                    ${inventoryItem.description ? `<div class="small text-muted">${inventoryItem.description}</div>` : ''}
+                </td>
+                <td>
+                    <input type="number"
+                        class="form-control form-control-sm editable-cell"
+                        data-collection="inventory"
+                        data-index="${index}"
+                        data-field="quantity"
+                        min="1"
+                        value="${inventoryItem.quantity}">
+                </td>
+                <td class="text-end">${currencyFormatter.format(inventoryItem.unit_price)}</td>
+                <td class="text-end">${currencyFormatter.format(subtotal)}</td>
+                <td>
+                    <input type="number"
+                        class="form-control form-control-sm editable-cell"
+                        data-collection="inventory"
+                        data-index="${index}"
+                        data-field="discount_percent"
+                        min="0"
+                        max="100"
+                        step="0.1"
+                        value="${inventoryItem.discount_percent}">
+                </td>
+                <td class="text-end text-danger">${currencyFormatter.format(discountValue)}</td>
+                <td class="text-end text-success">${currencyFormatter.format(total)}</td>
+                <td class="text-end">
+                    <button type="button"
+                        class="btn btn-sm btn-outline-danger remove-item-btn"
+                        data-collection="inventory"
+                        data-index="${index}">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </td>
+            `;
+            elements.inventoryTableBody.appendChild(row);
+        });
+    };
+
+    const updateSummary = () => {
+        let servicesSubtotal = 0;
+        let servicesDiscounts = 0;
+        let inventorySubtotal = 0;
+        let inventoryDiscounts = 0;
+
+        state.services.forEach(service => {
+            servicesSubtotal += service.subtotal || 0;
+            servicesDiscounts += service.discount_value || 0;
+        });
+
+        state.inventory.forEach(item => {
+            inventorySubtotal += item.subtotal || 0;
+            inventoryDiscounts += item.discount_value || 0;
+        });
+
+        const totalDiscounts = servicesDiscounts + inventoryDiscounts;
+        const grandTotal = (servicesSubtotal - servicesDiscounts) + (inventorySubtotal - inventoryDiscounts);
+
+        elements.servicesSubtotal.textContent = currencyFormatter.format(servicesSubtotal);
+        elements.inventorySubtotal.textContent = currencyFormatter.format(inventorySubtotal);
+        elements.totalDiscounts.textContent = currencyFormatter.format(totalDiscounts);
+        elements.grandTotal.textContent = currencyFormatter.format(grandTotal);
+
+        if (state.services.length === 0 && state.inventory.length === 0) {
+            elements.summaryDetails.innerHTML = '<p class="mb-2">Aún no se han agregado elementos a la simulación.</p>';
+            return;
+        }
+
+        const servicesSummary = state.services.map(service => {
+            const total = service.total || 0;
+            return `<li>${service.quantity} × ${service.name_es} — ${currencyFormatter.format(total)}</li>`;
+        }).join('');
+
+        const inventorySummary = state.inventory.map(item => {
+            const total = item.total || 0;
+            return `<li>${item.quantity} × ${item.name} — ${currencyFormatter.format(total)}</li>`;
+        }).join('');
+
+        elements.summaryDetails.innerHTML = `
+            <p class="fw-semibold mb-1">Servicios (${state.services.length})</p>
+            <ul class="mb-3 ps-3">
+                ${servicesSummary || '<li class="text-muted">Sin servicios</li>'}
+            </ul>
+            <p class="fw-semibold mb-1">Productos (${state.inventory.length})</p>
+            <ul class="mb-3 ps-3">
+                ${inventorySummary || '<li class="text-muted">Sin productos</li>'}
+            </ul>
+            <p class="fw-semibold mb-0">Total estimado: ${currencyFormatter.format(grandTotal)}</p>
+        `;
+    };
+
+    const recompute = () => {
+        renderServicesTable();
+        renderInventoryTable();
+        updateSummary();
+    };
+
+    const handleHotelChange = (event) => {
+        const hotelId = Number(event.target.value) || null;
+        state.hotelId = hotelId;
+        state.hotelInfo = hotelId ? HOTELS_DATA.find(h => h.id === hotelId) || null : null;
+        updateLocationSummary();
+    };
+
+    const fetchServices = async (query) => {
+        const response = await fetch(`/api/services/search?q=${encodeURIComponent(query)}`);
+        if (!response.ok) {
+            throw new Error('No fue posible obtener los servicios.');
+        }
+        return response.json();
+    };
+
+    const fetchServicePrice = async (serviceId, hotelId) => {
+        const url = hotelId ? `/api/services/${serviceId}/price?hotel_id=${hotelId}` : `/api/services/${serviceId}/price`;
+        const response = await fetch(url);
+        if (!response.ok) {
+            const { message } = await response.json();
+            throw new Error(message || 'No fue posible obtener el precio del servicio.');
+        }
+        return response.json();
+    };
+
+    const fetchInventoryItems = async (query) => {
+        const response = await fetch(`/api/inventory-items/search?q=${encodeURIComponent(query)}`);
+        if (!response.ok) {
+            throw new Error('No fue posible obtener los productos de inventario.');
+        }
+        return response.json();
+    };
+
+    const searchServices = async (options = {}) => {
+        const { silent = false } = options;
+        const query = elements.serviceSearchInput.value.trim();
+        if (query.length < 2) {
+            if (!silent) {
+                showFeedback('Ingresa al menos 2 caracteres para buscar servicios.', 'warning');
+            }
+            elements.serviceResultsContainer.innerHTML = '';
+            resetServiceSelection();
+            return;
+        }
+
+        clearFeedback();
+        elements.serviceResultsContainer.innerHTML = '<div class="list-group-item">Buscando servicios…</div>';
+
+        try {
+            const data = await fetchServices(query);
+            if (!data.success || !data.services || data.services.length === 0) {
+                elements.serviceResultsContainer.innerHTML = '<div class="list-group-item text-muted">No se encontraron servicios para la búsqueda.</div>';
+                resetServiceSelection();
+                return;
+            }
+
+            elements.serviceResultsContainer.innerHTML = '';
+            data.services.forEach(service => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'list-group-item list-group-item-action service-result';
+                button.dataset.service = JSON.stringify(service);
+                button.innerHTML = formatServiceLabel(service);
+                elements.serviceResultsContainer.appendChild(button);
+            });
+        } catch (error) {
+            elements.serviceResultsContainer.innerHTML = '<div class="list-group-item text-danger">Ocurrió un error al buscar los servicios.</div>';
+            showFeedback(error.message, 'danger');
+        }
+    };
+
+    const searchInventory = async (options = {}) => {
+        const { silent = false } = options;
+        const query = elements.inventorySearchInput.value.trim();
+        if (query.length < 2) {
+            if (!silent) {
+                showFeedback('Ingresa al menos 2 caracteres para buscar productos.', 'warning');
+            }
+            elements.inventoryResultsContainer.innerHTML = '';
+            resetInventorySelection();
+            return;
+        }
+
+        clearFeedback();
+        elements.inventoryResultsContainer.innerHTML = '<div class="list-group-item">Buscando productos…</div>';
+
+        try {
+            const data = await fetchInventoryItems(query);
+            if (!data.success || !data.inventory_items || data.inventory_items.length === 0) {
+                elements.inventoryResultsContainer.innerHTML = '<div class="list-group-item text-muted">No se encontraron productos para la búsqueda.</div>';
+                resetInventorySelection();
+                return;
+            }
+
+            elements.inventoryResultsContainer.innerHTML = '';
+            data.inventory_items.forEach(item => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'list-group-item list-group-item-action inventory-result';
+                button.dataset.item = JSON.stringify(item);
+                button.innerHTML = formatInventoryLabel(item);
+                elements.inventoryResultsContainer.appendChild(button);
+            });
+        } catch (error) {
+            elements.inventoryResultsContainer.innerHTML = '<div class="list-group-item text-danger">Ocurrió un error al buscar los productos.</div>';
+            showFeedback(error.message, 'danger');
+        }
+    };
+
+    const handleServiceResultClick = (event) => {
+        const button = event.target.closest('.service-result');
+        if (!button) {
+            return;
+        }
+
+        const service = JSON.parse(button.dataset.service);
+        state.serviceSelection = service;
+        elements.serviceSelectedName.value = `${service.name_es} / ${service.name_en}`;
+        elements.addServiceBtn.disabled = !state.hotelInfo;
+    };
+
+    const handleInventoryResultClick = (event) => {
+        const button = event.target.closest('.inventory-result');
+        if (!button) {
+            return;
+        }
+
+        const item = JSON.parse(button.dataset.item);
+        state.inventorySelection = item;
+        elements.inventorySelectedName.value = item.name;
+        elements.addInventoryBtn.disabled = !state.hotelInfo;
+    };
+
+    const addServiceToSimulation = async () => {
+        if (!state.hotelInfo) {
+            showFeedback('Primero selecciona la ubicación de la atención.', 'warning');
+            return;
+        }
+
+        if (!state.serviceSelection) {
+            showFeedback('Selecciona un servicio antes de agregarlo.', 'warning');
+            return;
+        }
+
+        const quantity = Math.max(1, parseInt(elements.serviceQuantity.value, 10) || 1);
+        let discount = parseFloat(elements.serviceDiscount.value);
+        discount = Number.isFinite(discount) ? Math.min(Math.max(discount, 0), 100) : 0;
+
+        try {
+            elements.addServiceBtn.disabled = true;
+            const priceResponse = await fetchServicePrice(state.serviceSelection.id, state.hotelId);
+            if (!priceResponse.success) {
+                showFeedback(priceResponse.message || 'No fue posible obtener el precio del servicio.', 'danger');
+                return;
+            }
+
+            state.services.push({
+                id: state.serviceSelection.id,
+                name_es: state.serviceSelection.name_es,
+                name_en: state.serviceSelection.name_en,
+                quantity,
+                unit_price: priceResponse.unit_price || 0,
+                discount_percent: discount,
+                price_source: priceResponse.source || 'base_price'
+            });
+
+            resetServiceSelection();
+            elements.serviceQuantity.value = '1';
+            elements.serviceDiscount.value = '0';
+            recompute();
+            showFeedback('Servicio agregado a la simulación.', 'success');
+        } catch (error) {
+            showFeedback(error.message, 'danger');
+        } finally {
+            elements.addServiceBtn.disabled = !state.hotelInfo;
+        }
+    };
+
+    const addInventoryToSimulation = () => {
+        if (!state.inventorySelection) {
+            showFeedback('Selecciona un producto del inventario antes de agregarlo.', 'warning');
+            return;
+        }
+
+        const quantity = Math.max(1, parseInt(elements.inventoryQuantity.value, 10) || 1);
+        let discount = parseFloat(elements.inventoryDiscount.value);
+        discount = Number.isFinite(discount) ? Math.min(Math.max(discount, 0), 100) : 0;
+
+        const unitPrice = Number(state.inventorySelection.sale_price) || 0;
+
+        state.inventory.push({
+            id: state.inventorySelection.id,
+            name: state.inventorySelection.name,
+            description: state.inventorySelection.description || '',
+            quantity,
+            unit_price: unitPrice,
+            discount_percent: discount
+        });
+
+        resetInventorySelection();
+        elements.inventoryQuantity.value = '1';
+        elements.inventoryDiscount.value = '0';
+        recompute();
+        showFeedback('Producto agregado a la simulación.', 'success');
+    };
+
+    const handleEditableChange = (event) => {
+        const target = event.target;
+        if (!target.classList.contains('editable-cell')) {
+            return;
+        }
+
+        const collection = target.dataset.collection;
+        const index = Number(target.dataset.index);
+        const field = target.dataset.field;
+
+        if (!collection || Number.isNaN(index) || !field) {
+            return;
+        }
+
+        const value = parseFloat(target.value);
+        const normalized = field === 'quantity'
+            ? Math.max(1, Math.round(value || 1))
+            : Math.min(Math.max(value || 0, 0), 100);
+
+        if (collection === 'services' && state.services[index]) {
+            state.services[index][field] = normalized;
+        } else if (collection === 'inventory' && state.inventory[index]) {
+            state.inventory[index][field] = normalized;
+        }
+
+        recompute();
+    };
+
+    const handleRemoveItem = (event) => {
+        const button = event.target.closest('.remove-item-btn');
+        if (!button) {
+            return;
+        }
+
+        const collection = button.dataset.collection;
+        const index = Number(button.dataset.index);
+
+        if (collection === 'services' && state.services[index]) {
+            state.services.splice(index, 1);
+            recompute();
+            return;
+        }
+
+        if (collection === 'inventory' && state.inventory[index]) {
+            state.inventory.splice(index, 1);
+            recompute();
+        }
+    };
+
+    const resetSimulation = () => {
+        state.services = [];
+        state.inventory = [];
+        resetServiceSelection();
+        resetInventorySelection();
+        recompute();
+        showFeedback('La simulación se reinició correctamente.', 'success');
+    };
+
+    elements.hotelSelector.addEventListener('change', handleHotelChange);
+    const debounceSearch = (callback, timerRef) => {
+        if (timerRef.current) {
+            clearTimeout(timerRef.current);
+        }
+        timerRef.current = setTimeout(callback, 300);
+    };
+
+    const serviceTimerRef = { current: null };
+    const inventoryTimerRef = { current: null };
+
+    elements.serviceSearchInput.addEventListener('input', () => {
+        const query = elements.serviceSearchInput.value.trim();
+        if (query.length < 2) {
+            elements.serviceResultsContainer.innerHTML = '';
+            resetServiceSelection();
+            return;
+        }
+        debounceSearch(() => searchServices({ silent: true }), serviceTimerRef);
+    });
+
+    elements.inventorySearchInput.addEventListener('input', () => {
+        const query = elements.inventorySearchInput.value.trim();
+        if (query.length < 2) {
+            elements.inventoryResultsContainer.innerHTML = '';
+            resetInventorySelection();
+            return;
+        }
+        debounceSearch(() => searchInventory({ silent: true }), inventoryTimerRef);
+    });
+    elements.serviceResultsContainer.addEventListener('click', handleServiceResultClick);
+    elements.inventoryResultsContainer.addEventListener('click', handleInventoryResultClick);
+    elements.addServiceBtn.addEventListener('click', addServiceToSimulation);
+    elements.addInventoryBtn.addEventListener('click', addInventoryToSimulation);
+    elements.servicesTableBody.addEventListener('change', handleEditableChange);
+    elements.inventoryTableBody.addEventListener('change', handleEditableChange);
+    elements.servicesTableBody.addEventListener('click', handleRemoveItem);
+    elements.inventoryTableBody.addEventListener('click', handleRemoveItem);
+    elements.resetSimulationBtn.addEventListener('click', resetSimulation);
+
+    const clearServiceSearch = () => {
+        elements.serviceSearchInput.value = '';
+        elements.serviceResultsContainer.innerHTML = '';
+        resetServiceSelection();
+    };
+
+    const clearInventorySearch = () => {
+        elements.inventorySearchInput.value = '';
+        elements.inventoryResultsContainer.innerHTML = '';
+        resetInventorySelection();
+    };
+
+    elements.serviceClearBtn.addEventListener('click', () => {
+        clearServiceSearch();
+        elements.serviceSearchInput.focus();
+    });
+
+    elements.inventoryClearBtn.addEventListener('click', () => {
+        clearInventorySearch();
+        elements.inventorySearchInput.focus();
+    });
+})();
+</script>
+{% endblock %}
+

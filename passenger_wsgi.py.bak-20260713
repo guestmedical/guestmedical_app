@@ -1,0 +1,51 @@
+"""
+Passenger WSGI para cPanel/Hosting Compartido
+GUESTMEDICAL - Sistema de Gestión Médica Integral
+
+FIX HOSTING (2026-07-10):
+- No usar os.execl para cambiar de intérprete: Passenger ya usa el Python
+  definido en .htaccess (PassengerPython). El execl puede reiniciar el
+  proceso y contribuir a 404/502 intermitentes.
+- Solo crear la app una vez aquí (create_app('hosting')).
+"""
+
+import os
+import sys
+
+# Directorio base de la aplicación
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, APP_DIR)
+
+# site-packages del virtualenv (por si Passenger no lo inyecta completo)
+venv_site_packages = os.path.join(
+    os.environ.get('HOME', '/home/guestmedical'),
+    'virtualenv', 'app.guestmedical.com.ec', '3.9',
+    'lib', 'python3.9', 'site-packages'
+)
+if os.path.exists(venv_site_packages):
+    sys.path.insert(0, venv_site_packages)
+
+try:
+    from app import create_app
+
+    # Única creación de la app en producción/Passenger
+    application = create_app('hosting')
+
+except Exception as exc:
+    # App de emergencia para ver el error real en el navegador
+    import traceback
+    error_msg = str(exc)
+    error_trace = traceback.format_exc()
+
+    from flask import Flask, jsonify
+    application = Flask(__name__)
+
+    @application.route('/')
+    def error():
+        return jsonify({
+            'error': 'Error al iniciar la aplicación',
+            'mensaje': error_msg,
+            'traceback': error_trace,
+            'directorio': APP_DIR,
+            'python_path': sys.path
+        }), 500

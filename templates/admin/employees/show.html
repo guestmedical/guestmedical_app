@@ -1,0 +1,437 @@
+{% extends "base.html" %}
+
+{% block title %}{{ employee.first_name }} {{ employee.last_name }} - Detalles del Funcionario - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-user me-2"></i>{{ employee.first_name }} {{ employee.last_name }}
+            </h1>
+            <p class="text-muted mb-0">Detalles del funcionario y información completa</p>
+        </div>
+        <div>
+            <a href="{{ url_for('admin_employees.edit', employee_id=employee.id) }}" class="btn btn-warning">
+                <i class="fas fa-edit me-2"></i>Editar Funcionario
+            </a>
+            <a href="{{ url_for('admin_employees.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Información General del Funcionario -->
+        <div class="col-lg-4">
+            <!-- Información Personal -->
+            <div class="card mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-user me-2"></i>Información Personal
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="text-center mb-3">
+                        <div class="avatar-placeholder bg-primary text-white rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 80px; height: 80px; font-size: 2rem;">
+                            {% if employee.first_name and employee.last_name %}
+                                {{ employee.first_name[0] }}{{ employee.last_name[0] }}
+                            {% else %}
+                                {{ employee.username[0:2]|upper if employee.username else 'U' }}
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Cédula de Identidad</label>
+                        <p class="mb-0 fs-5">{{ employee.identification }}</p>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Nombre Completo</label>
+                        <p class="mb-0 fs-5">{{ employee.first_name }} {{ employee.last_name }}</p>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Tipo de Funcionario</label>
+                        <div>
+                            {% if employee.employee_type == 'planta' %}
+                                <span class="badge bg-primary fs-6">De Planta</span>
+                            {% else %}
+                                <span class="badge bg-info fs-6">Prestador de Servicio</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Dirección</label>
+                        <p class="mb-0">{{ employee.address }}</p>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Estado</label>
+                        <div>
+                            {% if employee.is_active %}
+                                <span class="badge bg-success">Activo</span>
+                            {% else %}
+                                <span class="badge bg-secondary">Inactivo</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Información de Acceso -->
+            <div class="card mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-key me-2"></i>Información de Acceso
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Nombre de Usuario</label>
+                        <p class="mb-0">
+                            <code>{{ employee.username }}</code>
+                        </p>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Rol Asignado</label>
+                        <div>
+                            {% if employee.role %}
+                                <span class="badge bg-secondary fs-6">{{ employee.role.name }}</span>
+                            {% else %}
+                                <span class="badge bg-warning fs-6">Sin Rol</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Estado de Acceso</label>
+                        <div>
+                            {% if employee.status %}
+                                <span class="badge bg-success">Habilitado</span>
+                            {% else %}
+                                <span class="badge bg-danger">Deshabilitado</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Acciones Rápidas -->
+            <div class="card">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-bolt me-2"></i>Acciones
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        <a href="{{ url_for('admin_employees.edit', employee_id=employee.id) }}" class="btn btn-warning">
+                            <i class="fas fa-edit me-2"></i>Editar Funcionario
+                        </a>
+                        {% if employee.is_active %}
+                        <button type="button" class="btn btn-outline-secondary" onclick="confirmToggle('desactivar')">
+                            <i class="fas fa-toggle-off me-2"></i>Desactivar Funcionario
+                        </button>
+                        {% else %}
+                        <button type="button" class="btn btn-outline-success" onclick="confirmToggle('activar')">
+                            <i class="fas fa-toggle-on me-2"></i>Activar Funcionario
+                        </button>
+                        {% endif %}
+                        <a href="{{ url_for('admin_employees.index') }}" class="btn btn-outline-secondary">
+                            <i class="fas fa-list me-2"></i>Ver Todos los Funcionarios
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Información Detallada -->
+        <div class="col-lg-8">
+            <!-- Información de Contacto -->
+            <div class="card mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-phone me-2"></i>Información de Contacto
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-muted">Correo Electrónico</label>
+                            <p class="mb-0">
+                                <a href="mailto:{{ employee.email }}" class="text-decoration-none">
+                                    <i class="fas fa-envelope me-2"></i>{{ employee.email }}
+                                </a>
+                            </p>
+                        </div>
+                        
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-muted">Teléfono</label>
+                            <p class="mb-0">
+                                <a href="tel:{{ employee.phone }}" class="text-decoration-none">
+                                    <i class="fas fa-phone me-2"></i>{{ employee.phone }}
+                                </a>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Información Bancaria -->
+            <div class="card mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-university me-2"></i>Información Bancaria
+                    </h6>
+                </div>
+                <div class="card-body">
+                    {% if employee.bank_name or employee.account_type or employee.account_number %}
+                        <div class="row">
+                            {% if employee.bank_name %}
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label fw-bold text-muted">Banco</label>
+                                <p class="mb-0">{{ employee.bank_name }}</p>
+                            </div>
+                            {% endif %}
+                            
+                            {% if employee.account_type %}
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label fw-bold text-muted">Tipo de Cuenta</label>
+                                <p class="mb-0">
+                                    {% if employee.account_type == 'ahorro' %}
+                                        Cuenta de Ahorro
+                                    {% elif employee.account_type == 'corriente' %}
+                                        Cuenta Corriente
+                                    {% else %}
+                                        {{ employee.account_type|title }}
+                                    {% endif %}
+                                </p>
+                            </div>
+                            {% endif %}
+                            
+                            {% if employee.account_number %}
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label fw-bold text-muted">Número de Cuenta</label>
+                                <p class="mb-0">
+                                    <code>{{ employee.account_number }}</code>
+                                </p>
+                            </div>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <div class="text-center py-3">
+                            <i class="fas fa-university fa-2x text-muted mb-2"></i>
+                            <p class="text-muted mb-0">No hay información bancaria registrada</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+            
+            <!-- Información del Rol y Permisos -->
+            {% if employee.role %}
+            <div class="card mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-shield-alt me-2"></i>Rol y Permisos
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-muted">Rol Asignado</label>
+                            <p class="mb-0">
+                                <span class="badge bg-primary fs-6">{{ employee.role.name }}</span>
+                            </p>
+                        </div>
+                        
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-muted">Descripción del Rol</label>
+                            <p class="mb-0">
+                                {% if employee.role.description %}
+                                    {{ employee.role.description }}
+                                {% else %}
+                                    <span class="text-muted fst-italic">Sin descripción</span>
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+                    
+                    {% if employee.role.permissions %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Permisos del Rol</label>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Módulo</th>
+                                        <th class="text-center">Ver</th>
+                                        <th class="text-center">Crear</th>
+                                        <th class="text-center">Editar</th>
+                                        <th class="text-center">Eliminar</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for permission in employee.role.permissions %}
+                                    <tr>
+                                        <td>
+                                            <strong>
+                                                {% if permission.module_name == 'patients' %}
+                                                    Pacientes
+                                                {% elif permission.module_name == 'medical_attention' %}
+                                                    Atención Médica
+                                                {% elif permission.module_name == 'inventory' %}
+                                                    Inventario
+                                                {% elif permission.module_name == 'formulas' %}
+                                                    Kit
+                                                {% elif permission.module_name == 'prescriptions' %}
+                                                    Prescripciones
+                                                {% elif permission.module_name == 'hospitalization' %}
+                                                    Hospitalización
+                                                {% elif permission.module_name == 'laboratory' %}
+                                                    Laboratorio
+                                                {% elif permission.module_name == 'admin' %}
+                                                    Administración
+                                                {% else %}
+                                                    {{ permission.module_name|title }}
+                                                {% endif %}
+                                            </strong>
+                                        </td>
+                                        <td class="text-center">
+                                            {% if permission.can_view %}
+                                                <i class="fas fa-check-circle text-success"></i>
+                                            {% else %}
+                                                <i class="fas fa-times-circle text-muted"></i>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-center">
+                                            {% if permission.can_create %}
+                                                <i class="fas fa-check-circle text-success"></i>
+                                            {% else %}
+                                                <i class="fas fa-times-circle text-muted"></i>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-center">
+                                            {% if permission.can_update %}
+                                                <i class="fas fa-check-circle text-success"></i>
+                                            {% else %}
+                                                <i class="fas fa-times-circle text-muted"></i>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-center">
+                                            {% if permission.can_delete %}
+                                                <i class="fas fa-check-circle text-success"></i>
+                                            {% else %}
+                                                <i class="fas fa-times-circle text-muted"></i>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+            
+            <!-- Información de Auditoría -->
+            <div class="card">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-history me-2"></i>Información de Auditoría
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-muted">Fecha de Registro</label>
+                            <p class="mb-0">{{ employee.created_at.strftime('%d/%m/%Y %H:%M') if employee.created_at else 'N/A' }}</p>
+                        </div>
+                        
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold text-muted">Última Modificación</label>
+                            <p class="mb-0">{{ employee.updated_at.strftime('%d/%m/%Y %H:%M') if employee.updated_at else 'N/A' }}</p>
+                        </div>
+                    </div>
+                    
+                    {% if employee.created_by %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-muted">Registrado por</label>
+                        <p class="mb-0">
+                            {% if employee.created_by_user %}
+                                {{ employee.created_by_user.username }}
+                            {% else %}
+                                Usuario ID: {{ employee.created_by }}
+                            {% endif %}
+                        </p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación de Cambio de Estado -->
+<div class="modal fade" id="toggleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="toggleModalTitle">Confirmar Cambio de Estado</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="toggleModalBody">
+                <p>¿Estás seguro de que deseas cambiar el estado de este funcionario?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form method="POST" action="{{ url_for('admin_employees.toggle_status', employee_id=employee.id) }}" style="display: inline;">
+                    <button type="submit" class="btn btn-primary" id="toggleButton">Confirmar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Función para confirmar cambio de estado
+function confirmToggle(action) {
+    const modal = new bootstrap.Modal(document.getElementById('toggleModal'));
+    const title = document.getElementById('toggleModalTitle');
+    const body = document.getElementById('toggleModalBody');
+    const button = document.getElementById('toggleButton');
+    
+    if (action === 'desactivar') {
+        title.textContent = 'Desactivar Funcionario';
+        body.innerHTML = `
+            <p>¿Estás seguro de que deseas <strong>desactivar</strong> a <strong>"{{ employee.first_name }} {{ employee.last_name }}"</strong>?</p>
+            <p class="text-warning">El funcionario no podrá acceder al sistema mientras esté desactivado.</p>
+        `;
+        button.className = 'btn btn-warning';
+        button.innerHTML = '<i class="fas fa-toggle-off me-2"></i>Desactivar';
+    } else {
+        title.textContent = 'Activar Funcionario';
+        body.innerHTML = `
+            <p>¿Estás seguro de que deseas <strong>activar</strong> a <strong>"{{ employee.first_name }} {{ employee.last_name }}"</strong>?</p>
+            <p class="text-success">El funcionario podrá volver a acceder al sistema.</p>
+        `;
+        button.className = 'btn btn-success';
+        button.innerHTML = '<i class="fas fa-toggle-on me-2"></i>Activar';
+    }
+    
+    modal.show();
+}
+</script>
+{% endblock %}
+
+
+
+
+
+

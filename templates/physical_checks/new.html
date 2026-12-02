@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+
+{% block title %}Nueva Constatación Física - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-clipboard-check me-2"></i>Nueva Constatación Física
+            </h1>
+            <p class="text-muted mb-0">Crear una nueva constatación física de inventario</p>
+        </div>
+        <div>
+            <a href="{{ url_for('physical_checks.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Formulario -->
+    <div class="row">
+        <div class="col-lg-8 mx-auto">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información de la Constatación
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST" id="newCheckForm">
+                        <div class="mb-4">
+                            <label for="location_type" class="form-label">
+                                Tipo de Ubicación <span class="text-danger">*</span>
+                            </label>
+                            <select class="form-select" id="location_type" name="location_type" required onchange="toggleLocationSelect()">
+                                <option value="">Seleccionar tipo...</option>
+                                <option value="BODEGA">Bodega</option>
+                                <option value="MALETA_EMERGENCIA">Maleta de Emergencia</option>
+                            </select>
+                            <small class="form-text text-muted">
+                                Selecciona si la constatación es para una bodega o una maleta de emergencia
+                            </small>
+                        </div>
+
+                        <!-- Selector de Bodega -->
+                        <div class="mb-4" id="bodegaSelector" style="display: none;">
+                            <label for="location_id" class="form-label">
+                                Bodega <span class="text-danger">*</span>
+                            </label>
+                            <select class="form-select" id="location_id" name="location_id">
+                                <option value="">Seleccionar bodega...</option>
+                                {% for bodega in bodegas %}
+                                <option value="{{ bodega.id }}">{{ bodega.name }} ({{ bodega.location_code }})</option>
+                                {% endfor %}
+                            </select>
+                            {% if not bodegas %}
+                            <div class="alert alert-warning mt-2">
+                                <i class="fas fa-exclamation-triangle me-1"></i>
+                                No hay bodegas disponibles. Por favor, crea una bodega primero.
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Selector de Maleta -->
+                        <div class="mb-4" id="maletaSelector" style="display: none;">
+                            <label for="emergency_bag_id" class="form-label">
+                                Maleta de Emergencia <span class="text-danger">*</span>
+                            </label>
+                            <select class="form-select" id="emergency_bag_id" name="emergency_bag_id">
+                                <option value="">Seleccionar maleta...</option>
+                                {% for maleta in maletas %}
+                                <option value="{{ maleta.id }}">
+                                    {{ maleta.name }} 
+                                    {% if maleta.bag_code %}({{ maleta.bag_code }}){% endif %}
+                                    {% if maleta.is_occupied %}
+                                        <span class="text-danger">- Ocupada</span>
+                                    {% else %}
+                                        <span class="text-success">- Disponible</span>
+                                    {% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            {% if not maletas %}
+                            <div class="alert alert-warning mt-2">
+                                <i class="fas fa-exclamation-triangle me-1"></i>
+                                No hay maletas disponibles. Por favor, crea una maleta primero.
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="notes" class="form-label">Observaciones</label>
+                            <textarea class="form-control" id="notes" name="notes" rows="3" 
+                                      placeholder="Ingresa observaciones generales sobre la constatación (opcional)"></textarea>
+                        </div>
+
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle me-2"></i>
+                            <strong>Nota:</strong> Una vez creada la constatación, podrás llenar los datos de cada item en la página de edición.
+                            No se permiten dos constataciones simultáneas para la misma ubicación.
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2">
+                            <a href="{{ url_for('physical_checks.index') }}" class="btn btn-secondary">
+                                <i class="fas fa-times me-2"></i>Cancelar
+                            </a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save me-2"></i>Crear Constatación
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleLocationSelect() {
+    const locationType = document.getElementById('location_type').value;
+    const bodegaSelector = document.getElementById('bodegaSelector');
+    const maletaSelector = document.getElementById('maletaSelector');
+    const locationId = document.getElementById('location_id');
+    const emergencyBagId = document.getElementById('emergency_bag_id');
+    
+    if (locationType === 'BODEGA') {
+        bodegaSelector.style.display = 'block';
+        maletaSelector.style.display = 'none';
+        locationId.required = true;
+        emergencyBagId.required = false;
+        emergencyBagId.value = '';
+    } else if (locationType === 'MALETA_EMERGENCIA') {
+        bodegaSelector.style.display = 'none';
+        maletaSelector.style.display = 'block';
+        locationId.required = false;
+        emergencyBagId.required = true;
+        locationId.value = '';
+    } else {
+        bodegaSelector.style.display = 'none';
+        maletaSelector.style.display = 'none';
+        locationId.required = false;
+        emergencyBagId.required = false;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    // Validar formulario antes de enviar
+    document.getElementById('newCheckForm').addEventListener('submit', function(e) {
+        const locationType = document.getElementById('location_type').value;
+        const locationId = document.getElementById('location_id').value;
+        const emergencyBagId = document.getElementById('emergency_bag_id').value;
+        
+        if (!locationType) {
+            e.preventDefault();
+            alert('Por favor selecciona el tipo de ubicación');
+            return false;
+        }
+        
+        if (locationType === 'BODEGA' && !locationId) {
+            e.preventDefault();
+            alert('Por favor selecciona una bodega');
+            return false;
+        }
+        
+        if (locationType === 'MALETA_EMERGENCIA' && !emergencyBagId) {
+            e.preventDefault();
+            alert('Por favor selecciona una maleta');
+            return false;
+        }
+    });
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

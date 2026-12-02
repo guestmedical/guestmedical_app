@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block title %}Proforma Hospitalización {{ hospitalization.hospitalization_code }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h3 class="mb-0">
+                <i class="fas fa-file-invoice-dollar text-info"></i>
+                Proforma / Prefactura - Hospitalización
+            </h3>
+            <small class="text-muted">Código: {{ hospitalization.hospitalization_code }}</small>
+        </div>
+        <div>
+            <a href="{{ url_for('hospitalization.show', hospitalization_id=hospitalization.id) }}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left me-1"></i> Volver
+            </a>
+            <button class="btn btn-outline-primary" onclick="window.print()">
+                <i class="fas fa-print me-1"></i> Imprimir
+            </button>
+        </div>
+    </div>
+    
+    <div class="card mb-3">
+        <div class="card-header bg-light">
+            <strong><i class="fas fa-user me-1"></i> Paciente</strong>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <div><strong>Nombre:</strong> {{ patient.first_name }} {{ patient.last_name }}</div>
+                    <div><strong>Identificación:</strong> {{ patient.identification or patient.billing_identification or 'N/A' }}</div>
+                    <div><strong>Teléfono:</strong> {{ patient.phone or 'N/A' }}</div>
+                </div>
+                <div class="col-md-6">
+                    <div><strong>Dirección:</strong> {{ hospitalization.address or 'N/A' }}</div>
+                    <div><strong>Fecha de Ingreso:</strong> {{ hospitalization.created_at.strftime('%d/%m/%Y %H:%M') if hospitalization.created_at else 'N/A' }}</div>
+                    <div><strong>Estado:</strong>
+                        {% if hospitalization.status and hospitalization.status|lower in ['completed','discharged'] %}
+                            <span class="badge bg-info">Completada</span>
+                        {% elif hospitalization.status and hospitalization.status|lower == 'active' %}
+                            <span class="badge bg-success">Activa</span>
+                        {% else %}
+                            <span class="badge bg-light text-dark">{{ hospitalization.status or 'N/A' }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="card">
+        <div class="card-header bg-light">
+            <strong><i class="fas fa-list me-1"></i> Detalle</strong>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 15%;">Tipo</th>
+                            <th>Descripción</th>
+                            <th style="width: 10%; text-align: right;">Cant.</th>
+                            <th style="width: 15%; text-align: right;">Precio Unit.</th>
+                            <th style="width: 15%; text-align: right;">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for it in items %}
+                        <tr>
+                            <td>{{ it.type }}</td>
+                            <td>{{ it.name }}</td>
+                            <td style="text-align: right;">{{ '%.0f'|format(it.quantity or 0) }}</td>
+                            <td style="text-align: right;">${{ '%.2f'|format(it.unit_price or 0) }}</td>
+                            <td style="text-align: right;">${{ '%.2f'|format(it.total or 0) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="4" class="text-end">Total Servicios</th>
+                            <th style="text-align: right;">${{ '%.2f'|format(total_services or 0) }}</th>
+                        </tr>
+                        <tr>
+                            <th colspan="4" class="text-end">Total Insumos</th>
+                            <th style="text-align: right;">${{ '%.2f'|format(total_inventory or 0) }}</th>
+                        </tr>
+                        <tr class="table-dark">
+                            <th colspan="4" class="text-end">Total General</th>
+                            <th style="text-align: right;">${{ '%.2f'|format(grand_total or 0) }}</th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <div class="mt-3 text-muted">
+                <small>Esta es una proforma/prefactura y no constituye un documento fiscal.</small>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+

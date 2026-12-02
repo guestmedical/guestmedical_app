@@ -1,0 +1,638 @@
+{% extends "base.html" %}
+
+{% block title %}Bitácora de Movimientos - {{ item.name }}{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/inventory_realtime.js') }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-history text-primary"></i> Bitácora de Movimientos
+            </h1>
+            <p class="mb-0 text-muted">Historial completo de movimientos para: <strong>{{ item.name }}</strong></p>
+        </div>
+        <div>
+            <a href="{{ url_for('inventory.show_item', item_id=item.id) }}" class="btn btn-secondary btn-sm">
+                <i class="fas fa-arrow-left"></i> Volver al Item
+            </a>
+        </div>
+    </div>
+
+    <!-- Información del Item -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                        <i class="fas fa-box" style="color: white !important;"></i> Información del Item
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <strong>Código:</strong><br>
+                            <span class="badge bg-info">{{ item.item_code }}</span>
+                        </div>
+                        <div class="col-md-3">
+                            <strong>Nombre:</strong><br>
+                            {{ item.name }}
+                        </div>
+                        <div class="col-md-3">
+                            <strong>Stock Actual:</strong><br>
+                            <span class="badge bg-{% if stats.current_stock > 0 %}success{% else %}danger{% endif %}">
+                                {{ stats.current_stock }} {{ item.unit_measure }}
+                            </span>
+                        </div>
+                        <div class="col-md-3">
+                            <strong>Precio de Venta:</strong><br>
+                            <span class="text-success fw-bold">
+                                {% if item.sale_price %}
+                                    ${{ "%.2f"|format(item.sale_price) }}
+                                {% else %}
+                                    <span class="text-muted">No definido</span>
+                                {% endif %}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Estadísticas -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card border-left-success shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
+                                Total Ingresos
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                {{ stats.total_entries }} {{ item.unit_measure }}
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-arrow-up fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-left-warning shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">
+                                Total Salidas
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                {{ stats.total_exits }} {{ item.unit_measure }}
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-arrow-down fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-left-info shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
+                                Stock Actual
+                            </div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                {{ stats.current_stock }} {{ item.unit_measure }}
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-boxes fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                <i class="fas fa-filter" style="color: white !important;"></i> Filtros
+            </h6>
+        </div>
+        <div class="card-body">
+            <form method="GET" class="row g-3">
+                <div class="col-md-3">
+                    <label for="type" class="form-label">Tipo de Movimiento</label>
+                    <select name="type" id="type" class="form-select">
+                        <option value="">Todos los tipos</option>
+                        {% for mt in movement_types %}
+                        <option value="{{ mt }}" {% if current_filters.type == mt %}selected{% endif %}>
+                            {{ mt|title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="date_from" class="form-label">Fecha Desde</label>
+                    <input type="date" name="date_from" id="date_from" class="form-control" 
+                           value="{{ current_filters.date_from }}">
+                </div>
+                <div class="col-md-3">
+                    <label for="date_to" class="form-label">Fecha Hasta</label>
+                    <input type="date" name="date_to" id="date_to" class="form-control" 
+                           value="{{ current_filters.date_to }}">
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary me-2">
+                        <i class="fas fa-search"></i> Filtrar
+                    </button>
+                    <a href="{{ url_for('inventory.item_movements', item_id=item.id) }}" class="btn btn-outline-secondary">
+                        <i class="fas fa-times"></i> Limpiar
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tabla de Movimientos -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold" style="color: white !important;">
+                <i class="fas fa-list" style="color: white !important;"></i> Historial de Movimientos
+            </h6>
+            <span class="badge bg-info">
+                {{ movements.total }} movimientos
+            </span>
+        </div>
+        <div class="card-body">
+            {% if movements.items %}
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover">
+                    <thead class="table-dark">
+                        <tr>
+                            <th width="100">Tipo</th>
+                            <th width="80">Cantidad</th>
+                            <th width="100">Precio Unit.</th>
+                            <th width="100">Total</th>
+                            <th width="120">Lote</th>
+                            <th width="100">Vencimiento</th>
+                            <th width="150">Proveedor</th>
+                            <th width="150">Fabricante</th>
+                            <th width="100">Fecha</th>
+                            <th width="200">Motivo</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for movement in movements.items %}
+                        <tr>
+                            <td>
+                                {% if movement.movement_type == 'ingreso' or movement.movement_type == 'entrada' %}
+                                    <span class="badge bg-success">
+                                        <i class="fas fa-arrow-up"></i> {% if movement.movement_type == 'entrada' %}Entrada{% else %}Ingreso{% endif %}
+                                    </span>
+                                {% elif movement.movement_type == 'egreso' %}
+                                    <span class="badge bg-warning">
+                                        <i class="fas fa-arrow-down"></i> Egreso
+                                    </span>
+                                {% elif movement.movement_type == 'transferencia' %}
+                                    <span class="badge bg-info">
+                                        <i class="fas fa-arrows-alt"></i> Transferencia
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-secondary">
+                                        <i class="fas fa-cog"></i> {{ movement.movement_type|title }}
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="fw-bold {% if movement.movement_type in ['ingreso', 'entrada'] %}text-success{% elif movement.movement_type == 'egreso' %}text-danger{% endif %}">
+                                    {% if movement.movement_type == 'egreso' %}-{% endif %}{{ movement.quantity }}
+                                </span>
+                                <br><small class="text-muted">{{ item.unit_measure }}</small>
+                            </td>
+                            <td>
+                                {% if movement.unit_price %}
+                                    <span class="text-success fw-bold">${{ "%.2f"|format(movement.unit_price) }}</span>
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if movement.unit_price %}
+                                    <span class="text-success fw-bold">${{ "%.2f"|format(movement.calculate_total_cost()) }}</span>
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if movement.batch_number %}
+                                    <span class="badge bg-light text-dark">{{ movement.batch_number }}</span>
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if movement.expiry_date %}
+                                    <span class="badge bg-success">{{ movement.expiry_date.strftime('%d/%m/%Y') }}</span>
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if movement.provider %}
+                                    <div>
+                                        <strong>{{ movement.provider }}</strong>
+                                        {% if movement.provider_contact %}
+                                            <br><small class="text-muted">{{ movement.provider_contact }}</small>
+                                        {% endif %}
+                                    </div>
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if movement.manufacturer %}
+                                    <strong>{{ movement.manufacturer }}</strong>
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="text-muted">{{ movement.movement_date.strftime('%d/%m/%Y') }}</span>
+                                <br><small class="text-muted">{{ movement.movement_date.strftime('%H:%M') }}</small>
+                            </td>
+                            <td>
+                                {% if movement.notes %}
+                                    <span class="text-muted">{{ movement.notes }}</span>
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Paginación -->
+            {% if movements.pages > 1 %}
+            <nav aria-label="Paginación de movimientos">
+                <ul class="pagination justify-content-center">
+                    {% if movements.has_prev %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('inventory.item_movements', item_id=item.id, page=movements.prev_num, **current_filters) }}">
+                            <i class="fas fa-chevron-left"></i> Anterior
+                        </a>
+                    </li>
+                    {% endif %}
+                    
+                    {% for page_num in movements.iter_pages() %}
+                        {% if page_num %}
+                            {% if page_num != movements.page %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('inventory.item_movements', item_id=item.id, page=page_num, **current_filters) }}">
+                                    {{ page_num }}
+                                </a>
+                            </li>
+                            {% else %}
+                            <li class="page-item active">
+                                <span class="page-link">{{ page_num }}</span>
+                            </li>
+                            {% endif %}
+                        {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link">...</span>
+                        </li>
+                        {% endif %}
+                    {% endfor %}
+                    
+                    {% if movements.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('inventory.item_movements', item_id=item.id, page=movements.next_num, **current_filters) }}">
+                            Siguiente <i class="fas fa-chevron-right"></i>
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+            {% endif %}
+
+            {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                <h5 class="text-muted">No hay movimientos registrados</h5>
+                <p class="text-muted">Este item no tiene movimientos de inventario registrados.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    'use strict';
+    
+    const itemId = {{ item.id }};
+    let lastUpdateTime = Date.now();
+    let isUpdating = false;
+    let updateInterval = null;
+    
+    // Función para obtener los parámetros de filtro actuales
+    function getCurrentFilters() {
+        const urlParams = new URLSearchParams(window.location.search);
+        return {
+            page: urlParams.get('page') || '1',
+            type: urlParams.get('type') || '',
+            date_from: urlParams.get('date_from') || '',
+            date_to: urlParams.get('date_to') || ''
+        };
+    }
+    
+    // Función para actualizar los datos desde la API
+    async function updateData() {
+        if (isUpdating) return;
+        
+        isUpdating = true;
+        const filters = getCurrentFilters();
+        const params = new URLSearchParams({
+            page: filters.page,
+            ...(filters.type && { type: filters.type }),
+            ...(filters.date_from && { date_from: filters.date_from }),
+            ...(filters.date_to && { date_to: filters.date_to })
+        });
+        
+        try {
+            // Usar fetch sin caché para asegurar datos frescos
+            const fetchFn = (window.realtimeUpdates && window.realtimeUpdates.fetchNoCache) || fetch;
+            const fetchOptions = window.realtimeUpdates ? {
+                cache: 'no-store',
+                headers: {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}
+            } : {};
+            
+            const response = await fetchFn(`/inventory/api/items/${itemId}/movements?${params}`, fetchOptions);
+            const data = await response.json();
+            
+            if (data.success) {
+                // Actualizar estadísticas
+                updateStats(data.stats, data.item);
+                
+                // Actualizar tabla de movimientos
+                updateMovementsTable(data.movements, data.pagination);
+                
+                lastUpdateTime = Date.now();
+            }
+        } catch (error) {
+            console.error('Error al actualizar datos:', error);
+        } finally {
+            isUpdating = false;
+        }
+    }
+    
+    // Función para actualizar las estadísticas
+    function updateStats(stats, item) {
+        // Actualizar Total Ingresos
+        const totalEntriesEl = document.querySelector('.card.border-left-success .h5');
+        if (totalEntriesEl) {
+            totalEntriesEl.textContent = `${stats.total_entries} ${item.unit_measure}`;
+        }
+        
+        // Actualizar Total Salidas
+        const totalExitsEl = document.querySelector('.card.border-left-warning .h5');
+        if (totalExitsEl) {
+            totalExitsEl.textContent = `${stats.total_exits} ${item.unit_measure}`;
+        }
+        
+        // Actualizar Stock Actual
+        const currentStockEl = document.querySelector('.card.border-left-info .h5');
+        if (currentStockEl) {
+            currentStockEl.textContent = `${stats.current_stock} ${item.unit_measure}`;
+        }
+        
+        // Actualizar stock en la información del item
+        const stockBadge = document.querySelector('.card.shadow .badge.bg-success, .card.shadow .badge.bg-danger');
+        if (stockBadge) {
+            const stockClass = stats.current_stock > 0 ? 'bg-success' : 'bg-danger';
+            stockBadge.className = `badge ${stockClass}`;
+            stockBadge.textContent = `${stats.current_stock} ${item.unit_measure}`;
+        }
+        
+        // Actualizar precio de venta si cambió
+        const priceEl = document.querySelector('.text-success.fw-bold');
+        if (priceEl && item.sale_price) {
+            priceEl.textContent = `$${item.sale_price.toFixed(2)}`;
+        }
+    }
+    
+    // Función para actualizar la tabla de movimientos
+    function updateMovementsTable(movements, pagination) {
+        const tbody = document.querySelector('table.table tbody');
+        if (!tbody) return;
+        
+        // Limpiar tabla
+        tbody.innerHTML = '';
+        
+        // Agregar nuevos movimientos
+        movements.forEach(movement => {
+            const row = createMovementRow(movement);
+            tbody.appendChild(row);
+        });
+        
+        // Actualizar contador de movimientos
+        const badgeEl = document.querySelector('.card-header .badge.bg-info');
+        if (badgeEl) {
+            badgeEl.textContent = `${pagination.total} movimientos`;
+        }
+        
+        // Actualizar paginación si es necesario
+        updatePagination(pagination);
+    }
+    
+    // Función para crear una fila de movimiento
+    function createMovementRow(movement) {
+        const tr = document.createElement('tr');
+        
+        // Tipo de movimiento
+        let typeBadge = '';
+        if (movement.movement_type === 'ingreso' || movement.movement_type === 'entrada') {
+            typeBadge = `<span class="badge bg-success"><i class="fas fa-arrow-up"></i> ${movement.movement_type === 'entrada' ? 'Entrada' : 'Ingreso'}</span>`;
+        } else if (movement.movement_type === 'egreso') {
+            typeBadge = `<span class="badge bg-warning"><i class="fas fa-arrow-down"></i> Egreso</span>`;
+        } else if (movement.movement_type === 'transferencia') {
+            typeBadge = `<span class="badge bg-info"><i class="fas fa-arrows-alt"></i> Transferencia</span>`;
+        } else {
+            typeBadge = `<span class="badge bg-secondary"><i class="fas fa-cog"></i> ${movement.movement_type.charAt(0).toUpperCase() + movement.movement_type.slice(1)}</span>`;
+        }
+        
+        // Cantidad con signo
+        const quantityClass = movement.movement_type === 'egreso' ? 'text-danger' : 'text-success';
+        const quantitySign = movement.movement_type === 'egreso' ? '-' : '';
+        
+        // Precio unitario
+        const unitPrice = movement.unit_price ? `$${movement.unit_price.toFixed(2)}` : '<span class="text-muted">-</span>';
+        
+        // Total
+        const total = movement.total_cost ? `$${movement.total_cost.toFixed(2)}` : '<span class="text-muted">-</span>';
+        
+        // Lote
+        const batch = movement.batch_number ? `<span class="badge bg-light text-dark">${movement.batch_number}</span>` : '<span class="text-muted">-</span>';
+        
+        // Vencimiento
+        const expiry = movement.expiry_date ? `<span class="badge bg-success">${movement.expiry_date}</span>` : '<span class="text-muted">-</span>';
+        
+        // Proveedor
+        const provider = movement.provider ? 
+            `<div><strong>${movement.provider}</strong>${movement.provider_contact ? `<br><small class="text-muted">${movement.provider_contact}</small>` : ''}</div>` : 
+            '<span class="text-muted">-</span>';
+        
+        // Fabricante
+        const manufacturer = movement.manufacturer ? `<strong>${movement.manufacturer}</strong>` : '<span class="text-muted">-</span>';
+        
+        // Fecha (ya viene en formato dd/mm/yyyy HH:MM desde el API)
+        const [date, time] = movement.movement_date.split(' ');
+        
+        // Notas
+        const notes = movement.notes || '<span class="text-muted">-</span>';
+        
+        tr.innerHTML = `
+            <td>${typeBadge}</td>
+            <td>
+                <span class="fw-bold ${quantityClass}">${quantitySign}${movement.quantity}</span>
+                <br><small class="text-muted">{{ item.unit_measure }}</small>
+            </td>
+            <td>${unitPrice}</td>
+            <td>${total}</td>
+            <td>${batch}</td>
+            <td>${expiry}</td>
+            <td>${provider}</td>
+            <td>${manufacturer}</td>
+            <td>
+                <span class="text-muted">${date}</span>
+                <br><small class="text-muted">${time}</small>
+            </td>
+            <td>${notes}</td>
+        `;
+        
+        return tr;
+    }
+    
+    // Función para actualizar la paginación
+    function updatePagination(pagination) {
+        const paginationEl = document.querySelector('.pagination');
+        if (!paginationEl || pagination.pages <= 1) {
+            if (paginationEl) paginationEl.style.display = 'none';
+            return;
+        }
+        
+        paginationEl.style.display = 'flex';
+        paginationEl.innerHTML = '';
+        
+        const filters = getCurrentFilters();
+        
+        // Botón anterior
+        if (pagination.has_prev) {
+            const prevLi = document.createElement('li');
+            prevLi.className = 'page-item';
+            const prevLink = document.createElement('a');
+            prevLink.className = 'page-link';
+            prevLink.href = `?page=${pagination.prev_num}${filters.type ? `&type=${filters.type}` : ''}${filters.date_from ? `&date_from=${filters.date_from}` : ''}${filters.date_to ? `&date_to=${filters.date_to}` : ''}`;
+            prevLink.innerHTML = '<i class="fas fa-chevron-left"></i> Anterior';
+            prevLi.appendChild(prevLink);
+            paginationEl.appendChild(prevLi);
+        }
+        
+        // Números de página
+        for (let i = 1; i <= pagination.pages; i++) {
+            const li = document.createElement('li');
+            li.className = `page-item ${i === pagination.page ? 'active' : ''}`;
+            
+            if (i === pagination.page) {
+                const span = document.createElement('span');
+                span.className = 'page-link';
+                span.textContent = i;
+                li.appendChild(span);
+            } else {
+                const link = document.createElement('a');
+                link.className = 'page-link';
+                link.href = `?page=${i}${filters.type ? `&type=${filters.type}` : ''}${filters.date_from ? `&date_from=${filters.date_from}` : ''}${filters.date_to ? `&date_to=${filters.date_to}` : ''}`;
+                link.textContent = i;
+                li.appendChild(link);
+            }
+            
+            paginationEl.appendChild(li);
+        }
+        
+        // Botón siguiente
+        if (pagination.has_next) {
+            const nextLi = document.createElement('li');
+            nextLi.className = 'page-item';
+            const nextLink = document.createElement('a');
+            nextLink.className = 'page-link';
+            nextLink.href = `?page=${pagination.next_num}${filters.type ? `&type=${filters.type}` : ''}${filters.date_from ? `&date_from=${filters.date_from}` : ''}${filters.date_to ? `&date_to=${filters.date_to}` : ''}`;
+            nextLink.innerHTML = 'Siguiente <i class="fas fa-chevron-right"></i>';
+            nextLi.appendChild(nextLink);
+            paginationEl.appendChild(nextLi);
+        }
+    }
+    
+    // Escuchar eventos de storage para actualizar cuando se crea un movimiento desde otra pestaña
+    window.addEventListener('storage', function(e) {
+        if (e.key === 'inventory_movement_created' && e.newValue) {
+            try {
+                const data = JSON.parse(e.newValue);
+                if (data.item_id === itemId) {
+                    // Pequeño delay para asegurar que el servidor procesó el cambio
+                    setTimeout(() => {
+                        updateData();
+                    }, 800);
+                }
+            } catch (error) {
+                console.error('Error al procesar evento de storage:', error);
+            }
+        }
+    });
+    
+    // También escuchar eventos personalizados (para la misma pestaña)
+    window.addEventListener('inventoryMovementCreated', function(e) {
+        if (e.detail && e.detail.item_id === itemId) {
+            // Pequeño delay para asegurar que el servidor procesó el cambio
+            setTimeout(() => {
+                updateData();
+            }, 800);
+        }
+    });
+    
+    // Actualizar inmediatamente al cargar la página para obtener datos frescos
+    updateData();
+    
+    // Iniciar polling cada 5 segundos
+    updateInterval = setInterval(updateData, 5000);
+    
+    // Actualizar cuando la pestaña vuelve a estar visible
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) {
+            updateData();
+        }
+    });
+    
+    // Limpiar intervalo cuando se sale de la página
+    window.addEventListener('beforeunload', function() {
+        if (updateInterval) {
+            clearInterval(updateInterval);
+        }
+    });
+})();
+</script>
+{% endblock %}

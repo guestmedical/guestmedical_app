@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+
+{% block title %}Cotización #{{ quote.id }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-file-invoice-dollar me-2"></i>Cotización #{{ quote.id }}
+            </h1>
+            <p class="text-muted">Estado: 
+                {% if quote.status == 'active' %}
+                    <span class="badge bg-success">Activa</span>
+                {% elif quote.status == 'completed' %}
+                    <span class="badge bg-primary">Completada</span>
+                {% else %}
+                    <span class="badge bg-secondary">{{ quote.status|title }}</span>
+                {% endif %}
+            </p>
+        </div>
+        <div>
+            <a href="{{ url_for('laboratory.quotes_index') }}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Acciones Rápidas -->
+    <div class="row g-2 mb-4 quick-actions">
+        <div class="col-6 col-lg-2">
+            <a href="{{ url_for('laboratory.download_quote_pdf', id=quote.id) }}" class="btn btn-outline-success w-100">
+                <i class="fas fa-file-pdf me-2"></i>Descargar PDF
+            </a>
+        </div>
+        <div class="col-6 col-lg-2">
+            <a href="{{ url_for('laboratory.new_quote') }}" class="btn btn-outline-info w-100">
+                <i class="fas fa-plus me-2"></i>Nueva Cotización
+            </a>
+        </div>
+        <div class="col-6 col-lg-2">
+            <a href="{{ url_for('laboratory.quotes_index') }}" class="btn btn-outline-secondary w-100">
+                <i class="fas fa-list me-2"></i>Ver Todas
+            </a>
+        </div>
+        <div class="col-12 col-lg-4">
+            {% if quote.status == 'pendiente' %}
+            <form method="POST" action="{{ url_for('laboratory.change_quote_status', id=quote.id) }}" class="d-inline w-100">
+                <input type="hidden" name="status" value="aprobada">
+                <button type="submit" class="btn btn-success w-100" onclick="return confirm('¿Aprobar esta cotización?')">
+                    <i class="fas fa-check me-2"></i>Aprobar Cotización
+                </button>
+            </form>
+            {% elif quote.status == 'aprobada' %}
+            <form method="POST" action="{{ url_for('laboratory.change_quote_status', id=quote.id) }}" class="d-inline w-100">
+                <input type="hidden" name="status" value="pendiente">
+                <button type="submit" class="btn btn-warning w-100" onclick="return confirm('¿Volver a pendiente esta cotización?')">
+                    <i class="fas fa-clock me-2"></i>Volver a Pendiente
+                </button>
+            </form>
+            {% else %}
+            <button class="btn btn-outline-secondary w-100" disabled>
+                <i class="fas fa-cog me-2"></i>Sin Acciones Disponibles
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Información de la Cotización -->
+        <div class="col-lg-8">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-info-circle"></i> Detalles de la Cotización
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6>Información General</h6>
+                            <table class="table table-sm">
+                                <tr>
+                                    <td><strong>ID:</strong></td>
+                                    <td>#{{ quote.id }}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Fecha:</strong></td>
+                                    <td>{{ quote.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Total:</strong></td>
+                                    <td><strong class="text-success">${{ "%.2f"|format(quote.total_amount) }}</strong></td>
+                                </tr>
+                            </table>
+                        </div>
+                        <div class="col-md-6">
+                            <h6>Información del Cliente</h6>
+                            {% if quote.patient %}
+                                <table class="table table-sm">
+                                    <tr>
+                                        <td><strong>Paciente:</strong></td>
+                                        <td>{{ quote.patient.first_name }} {{ quote.patient.last_name }}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Documento:</strong></td>
+                                        <td>{{ quote.patient.identification }}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Teléfono:</strong></td>
+                                        <td>{{ quote.patient.phone or 'No registrado' }}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Email:</strong></td>
+                                        <td>{{ quote.patient.email or 'No registrado' }}</td>
+                                    </tr>
+                                </table>
+                            {% else %}
+                                <p class="text-muted">Sin información de paciente asociada</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lista de Exámenes -->
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-microscope"></i> Exámenes Incluidos
+                    </h6>
+                </div>
+                <div class="card-body">
+                    {% if quote.quote_items %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Examen</th>
+                                        <th>Código</th>
+                                        <th>Descripción</th>
+                                        <th>Precio Unitario</th>
+                                        <th>Cantidad</th>
+                                        <th>Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for item in quote.quote_items %}
+                                    <tr>
+                                        <td>
+                                            <strong>{{ item.item_name or item.exam_name }}</strong>
+                                        </td>
+                                        <td>
+                                            {% if item.laboratory_exam %}
+                                                <span class="badge bg-info">{{ item.laboratory_exam.exam_code }}</span>
+                                            {% else %}
+                                                <span class="text-muted">-</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {{ item.item_description or item.exam_description or 'Sin descripción' }}
+                                        </td>
+                                        <td>
+                                            <strong>${{ "%.2f"|format(item.unit_price) }}</strong>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-secondary">{{ item.quantity }}</span>
+                                        </td>
+                                        <td>
+                                            <strong class="text-success">${{ "%.2f"|format(item.total_price) }}</strong>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                                <tfoot class="table-light">
+                                    <tr>
+                                        <th colspan="5" class="text-end">Total:</th>
+                                        <th class="text-success">${{ "%.2f"|format(quote.total_amount) }}</th>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="fas fa-microscope fa-3x text-muted mb-3"></i>
+                            <h5 class="text-muted">No hay exámenes en esta cotización</h5>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Panel Lateral -->
+        <div class="col-lg-4">
+            <!-- Resumen -->
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-calculator"></i> Resumen
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between">
+                            <span>Exámenes:</span>
+                            <strong>{{ quote.quote_items|count }}</strong>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between">
+                            <span>Subtotal:</span>
+                            <strong>${{ "%.2f"|format(quote.total_amount) }}</strong>
+                        </div>
+                    </div>
+                    <hr>
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between">
+                            <span class="h5">Total:</span>
+                            <strong class="h5 text-success">${{ "%.2f"|format(quote.total_amount) }}</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tiempo de Entrega -->
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-clock"></i> Tiempo de Entrega
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="text-center">
+                        <i class="fas fa-clock fa-3x text-primary mb-3"></i>
+                        <h4>24-48 horas</h4>
+                        <p class="text-muted">Tiempo estimado de entrega de resultados</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+/* Estilos para acciones rápidas */
+.quick-actions .btn {
+    font-size: 0.9rem;
+    padding: 0.5rem 0.75rem;
+}
+
+@media (max-width: 768px) {
+    .quick-actions .btn {
+        font-size: 0.8rem;
+        padding: 0.4rem 0.5rem;
+    }
+    
+    .quick-actions .btn i {
+        font-size: 0.8rem;
+    }
+}
+
+/* Ajustes para el header */
+.header-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+@media (min-width: 768px) {
+    .header-info {
+        flex-direction: row;
+        align-items: center;
+        gap: 1rem;
+    }
+}
+</style>
+{% endblock %}

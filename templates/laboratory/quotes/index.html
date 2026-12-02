@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+
+{% block title %}Cotizaciones de Laboratorio{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">
+            <i class="fas fa-file-invoice-dollar me-2"></i>Cotizaciones de Laboratorio
+        </h1>
+        <a href="{{ url_for('laboratory.new_quote') }}" class="btn btn-primary">
+            <i class="fas fa-plus"></i> Nueva Cotización
+        </a>
+    </div>
+
+    <!-- Filtros -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-filter"></i> Filtros de Búsqueda
+            </h6>
+        </div>
+        <div class="card-body">
+            <form method="GET" id="filterForm">
+                <div class="row">
+                    <div class="col-md-4">
+                        <label for="searchInput" class="form-label">Buscar</label>
+                        <input type="text" class="form-control" id="searchInput" name="search" 
+                               value="{{ search }}" placeholder="Código, nombre del paciente, documento...">
+                    </div>
+                    <div class="col-md-3">
+                        <label for="statusSelect" class="form-label">Estado</label>
+                        <select class="form-select" id="statusSelect" name="status">
+                            <option value="">Todos los estados</option>
+                            {% for status_option in statuses %}
+                            <option value="{{ status_option }}" {% if status == status_option %}selected{% endif %}>
+                                {{ status_option|title }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label for="perPageSelect" class="form-label">Por página</label>
+                        <select class="form-select" id="perPageSelect" name="per_page">
+                            <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
+                            <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+                            <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+                            <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button type="button" class="btn btn-secondary me-2" onclick="clearFilters()">
+                            <i class="fas fa-times"></i> Limpiar Filtros
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Lista de Cotizaciones -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-white">
+                <i class="fas fa-list"></i> Lista de Cotizaciones
+                {% if quotes.total %}
+                    <span class="badge bg-primary ms-2">{{ quotes.total }} cotizaciones</span>
+                {% endif %}
+            </h6>
+        </div>
+        <div class="card-body">
+            {% if quotes.items %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Código</th>
+                                <th>Cliente/Paciente</th>
+                                <th>Exámenes</th>
+                                <th>Total</th>
+                                <th>Estado</th>
+                                <th>Fecha</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for quote in quotes.items %}
+                            <tr>
+                                <td>
+                                    <span class="badge bg-primary">{{ quote.quote_code or ('#' + quote.id|string) }}</span>
+                                </td>
+                                <td>
+                                    {% if quote.patient %}
+                                        <strong>{{ quote.patient.first_name }} {{ quote.patient.last_name }}</strong>
+                                        <br>
+                                        <small class="text-muted">{{ quote.patient.identification }}</small>
+                                    {% else %}
+                                        <span class="text-muted">Sin paciente asociado</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-info">{{ quote.quote_items|count }} exámenes</span>
+                                </td>
+                                <td>
+                                    <strong class="text-success">${{ "%.2f"|format(quote.total_amount) }}</strong>
+                                </td>
+                                <td>
+                                    {% if quote.status == 'pendiente' %}
+                                        <span class="badge bg-warning">Pendiente</span>
+                                    {% elif quote.status == 'aprobada' %}
+                                        <span class="badge bg-success">Aprobada</span>
+                                    {% elif quote.status == 'rechazada' %}
+                                        <span class="badge bg-danger">Rechazada</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">{{ quote.status|title }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <small>{{ quote.created_at.strftime('%d/%m/%Y %H:%M') }}</small>
+                                </td>
+                                <td>
+                                    <div class="btn-group" role="group">
+                                        <a href="{{ url_for('laboratory.show_quote', id=quote.id) }}" 
+                                           class="btn btn-sm btn-outline-primary" title="Ver detalles">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                        <a href="{{ url_for('laboratory.download_quote_pdf', id=quote.id) }}" 
+                                           class="btn btn-sm btn-outline-success" title="Descargar PDF">
+                                            <i class="fas fa-file-pdf"></i>
+                                        </a>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" 
+                                                title="Eliminar" onclick="confirmDelete({{ quote.id }}, '{{ quote.quote_code or ('#' + quote.id|string) }}')">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Paginación -->
+                {% if quotes.pages > 1 %}
+                <nav aria-label="Paginación de cotizaciones">
+                    <ul class="pagination justify-content-center">
+                        {% if quotes.has_prev %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('laboratory.quotes_index', page=quotes.prev_num, search=search, status=status, per_page=per_page) }}">
+                                    <i class="fas fa-chevron-left"></i> Anterior
+                                </a>
+                            </li>
+                        {% endif %}
+                        
+                        {% for page_num in quotes.iter_pages() %}
+                            {% if page_num %}
+                                {% if page_num != quotes.page %}
+                                    <li class="page-item">
+                                        <a class="page-link" href="{{ url_for('laboratory.quotes_index', page=page_num, search=search, status=status, per_page=per_page) }}">
+                                            {{ page_num }}
+                                        </a>
+                                    </li>
+                                {% else %}
+                                    <li class="page-item active">
+                                        <span class="page-link">{{ page_num }}</span>
+                                    </li>
+                                {% endif %}
+                            {% else %}
+                                <li class="page-item disabled">
+                                    <span class="page-link">...</span>
+                                </li>
+                            {% endif %}
+                        {% endfor %}
+                        
+                        {% if quotes.has_next %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('laboratory.quotes_index', page=quotes.next_num, search=search, status=status, per_page=per_page) }}">
+                                    Siguiente <i class="fas fa-chevron-right"></i>
+                                </a>
+                            </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+                {% endif %}
+            {% else %}
+                <div class="text-center py-5">
+                    <i class="fas fa-file-invoice fa-4x text-muted mb-3"></i>
+                    <h5 class="text-muted">No hay cotizaciones registradas</h5>
+                    <p class="text-muted">Comienza creando tu primera cotización de laboratorio</p>
+                    <a href="{{ url_for('laboratory.new_quote') }}" class="btn btn-primary">
+                        <i class="fas fa-plus"></i> Crear Primera Cotización
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal de confirmación de eliminación -->
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deleteModalLabel">
+                    <i class="fas fa-exclamation-triangle text-warning me-2"></i>Confirmar Eliminación
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Estás seguro de que deseas eliminar la cotización <strong id="quoteCodeToDelete"></strong>?</p>
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    <strong>Advertencia:</strong> Esta acción no se puede deshacer. Se eliminarán todos los datos asociados a esta cotización.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-2"></i>Cancelar
+                </button>
+                <form id="deleteForm" method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-danger">
+                        <i class="fas fa-trash me-2"></i>Eliminar Cotización
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Filtros en tiempo real
+let searchTimeout;
+
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInput = document.getElementById('searchInput');
+    const statusSelect = document.getElementById('statusSelect');
+    const perPageSelect = document.getElementById('perPageSelect');
+    
+    function submitForm() {
+        document.getElementById('filterForm').submit();
+    }
+    
+    searchInput.addEventListener('input', function() {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(submitForm, 500);
+    });
+    
+    statusSelect.addEventListener('change', submitForm);
+    perPageSelect.addEventListener('change', submitForm);
+});
+
+function clearFilters() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('statusSelect').value = '';
+    document.getElementById('perPageSelect').value = '10';
+    document.getElementById('filterForm').submit();
+}
+
+function confirmDelete(quoteId, quoteCode) {
+    // Configurar el modal
+    document.getElementById('quoteCodeToDelete').textContent = quoteCode;
+    document.getElementById('deleteForm').action = `/laboratory/quotes/${quoteId}/delete`;
+    
+    // Mostrar el modal
+    const deleteModal = new bootstrap.Modal(document.getElementById('deleteModal'));
+    deleteModal.show();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+
+{% block title %}Prueba Simple - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row">
+        <div class="col-12">
+            <h1>Prueba Simple de JavaScript</h1>
+            
+            <div class="card">
+                <div class="card-header">
+                    <h5>Estado de las Funciones</h5>
+                </div>
+                <div class="card-body">
+                    <div id="statusContainer">
+                        <div class="text-center">
+                            <div class="spinner-border" role="status"></div>
+                            <p>Verificando funciones...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-3">
+                <button class="btn btn-primary" onclick="testFunction()">Probar Función</button>
+                <button class="btn btn-secondary" onclick="checkVariables()">Verificar Variables</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Variables globales -->
+<script>
+console.log('=== INICIANDO SCRIPT INLINE ===');
+
+// Variables globales
+const hospitalizationId = '{{ hospitalization.id }}';
+const currentUserId = '{{ current_user.id }}';
+const isAdmin = {% if current_user.role_id in [1, 5] %}true{% else %}false{% endif %};
+
+console.log('Variables definidas:', {
+    hospitalizationId: hospitalizationId,
+    currentUserId: currentUserId,
+    isAdmin: isAdmin
+});
+
+// Función de prueba
+function testFunction() {
+    console.log('=== EJECUTANDO testFunction ===');
+    alert('Función testFunction ejecutada correctamente');
+}
+
+// Función para verificar variables
+function checkVariables() {
+    console.log('=== EJECUTANDO checkVariables ===');
+    const status = `
+        hospitalizationId: ${typeof hospitalizationId !== 'undefined' ? hospitalizationId : 'NO DEFINIDA'}
+        currentUserId: ${typeof currentUserId !== 'undefined' ? currentUserId : 'NO DEFINIDA'}
+        isAdmin: ${typeof isAdmin !== 'undefined' ? isAdmin : 'NO DEFINIDA'}
+    `;
+    alert(status);
+}
+
+// Función para cargar turnos (versión simple)
+function loadShifts() {
+    console.log('=== EJECUTANDO loadShifts ===');
+    alert('Función loadShifts ejecutada');
+}
+
+// Función para alternar jornada (versión simple)
+function toggleJourney() {
+    console.log('=== EJECUTANDO toggleJourney ===');
+    alert('Función toggleJourney ejecutada');
+}
+
+// Función para verificar estado de jornada (versión simple)
+function checkJourneyStatus() {
+    console.log('=== EJECUTANDO checkJourneyStatus ===');
+    alert('Función checkJourneyStatus ejecutada');
+}
+
+// Actualizar estado al cargar
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('=== DOM CARGADO ===');
+    
+    const statusDiv = document.getElementById('statusContainer');
+    if (statusDiv) {
+        let html = '<h6>Estado de las Funciones:</h6><ul class="list-group">';
+        
+        // Verificar cada función
+        const functions = ['testFunction', 'checkVariables', 'loadShifts', 'toggleJourney', 'checkJourneyStatus'];
+        
+        functions.forEach(funcName => {
+            if (typeof window[funcName] === 'function') {
+                html += `<li class="list-group-item list-group-item-success">✓ ${funcName} está definida</li>`;
+            } else {
+                html += `<li class="list-group-item list-group-item-danger">✗ ${funcName} NO está definida</li>`;
+            }
+        });
+        
+        html += '</ul>';
+        statusDiv.innerHTML = html;
+    }
+    
+    console.log('=== INICIALIZACIÓN COMPLETADA ===');
+});
+
+console.log('=== SCRIPT INLINE CARGADO ===');
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

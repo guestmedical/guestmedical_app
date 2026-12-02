@@ -1,0 +1,459 @@
+{% extends "base.html" %}
+
+{% block title %}Reportes PDF - GUESTMEDICAL{% endblock %}
+
+{% block extra_css %}
+<style>
+    .report-card {
+        transition: transform 0.2s ease-in-out;
+        border: 1px solid #e0e0e0;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+        background: white;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .report-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+    }
+    
+    .report-icon {
+        font-size: 2.5rem;
+        color: #007bff;
+        margin-bottom: 15px;
+    }
+    
+    .report-title {
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 10px;
+    }
+    
+    .report-description {
+        color: #666;
+        margin-bottom: 15px;
+        line-height: 1.5;
+    }
+    
+    .report-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    
+    .btn-report {
+        padding: 8px 16px;
+        border: none;
+        border-radius: 4px;
+        text-decoration: none;
+        font-size: 0.9rem;
+        transition: background-color 0.2s;
+    }
+    
+    .btn-primary {
+        background-color: #007bff;
+        color: white;
+    }
+    
+    .btn-primary:hover {
+        background-color: #0056b3;
+        color: white;
+    }
+    
+    .btn-secondary {
+        background-color: #6c757d;
+        color: white;
+    }
+    
+    .btn-secondary:hover {
+        background-color: #545b62;
+        color: white;
+    }
+    
+    .filter-section {
+        background: #f8f9fa;
+        padding: 20px;
+        border-radius: 8px;
+        margin-bottom: 30px;
+    }
+    
+    .form-group {
+        margin-bottom: 15px;
+    }
+    
+    .form-label {
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 5px;
+        display: block;
+    }
+    
+    .form-control {
+        width: 100%;
+        padding: 8px 12px;
+        border: 1px solid #ced4da;
+        border-radius: 4px;
+        font-size: 0.9rem;
+    }
+    
+    .form-control:focus {
+        outline: none;
+        border-color: #007bff;
+        box-shadow: 0 0 0 2px rgba(0,123,255,0.25);
+    }
+    
+    .row {
+        display: flex;
+        flex-wrap: wrap;
+        margin: -10px;
+    }
+    
+    .col-md-6 {
+        flex: 0 0 50%;
+        padding: 10px;
+    }
+    
+    .col-md-4 {
+        flex: 0 0 33.333%;
+        padding: 10px;
+    }
+    
+    .col-md-3 {
+        flex: 0 0 25%;
+        padding: 10px;
+    }
+    
+    .col-md-12 {
+        flex: 0 0 100%;
+        padding: 10px;
+    }
+    
+    @media (max-width: 768px) {
+        .col-md-6, .col-md-4, .col-md-3 {
+            flex: 0 0 100%;
+        }
+    }
+    
+    .loading {
+        display: none;
+        text-align: center;
+        padding: 20px;
+    }
+    
+    .spinner {
+        border: 4px solid #f3f3f3;
+        border-top: 4px solid #007bff;
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        animation: spin 1s linear infinite;
+        margin: 0 auto 10px;
+    }
+    
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1 class="h3 mb-0">Reportes PDF</h1>
+                <div>
+                    <button class="btn btn-outline-primary" onclick="refreshReports()">
+                        <i class="fas fa-sync-alt"></i> Actualizar
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Filtros para reportes -->
+            <div class="filter-section">
+                <h5 class="mb-3">Filtros de Reportes</h5>
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="form-group">
+                            <label class="form-label">Fecha Desde</label>
+                            <input type="date" class="form-control" id="dateFrom">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-group">
+                            <label class="form-label">Fecha Hasta</label>
+                            <input type="date" class="form-control" id="dateTo">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-group">
+                            <label class="form-label">Estado</label>
+                            <select class="form-control" id="statusFilter">
+                                <option value="">Todos</option>
+                                <option value="iniciada">Iniciada</option>
+                                <option value="en_proceso">En Proceso</option>
+                                <option value="completada">Completada</option>
+                                <option value="cancelada">Cancelada</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-group">
+                            <label class="form-label">Categoría</label>
+                            <select class="form-control" id="categoryFilter">
+                                <option value="">Todas</option>
+                                <!-- Se llenará dinámicamente -->
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Loading indicator -->
+            <div class="loading" id="loadingIndicator">
+                <div class="spinner"></div>
+                <p>Generando reporte...</p>
+            </div>
+            
+            <!-- Reportes disponibles -->
+            <div class="row" id="reportsContainer">
+                <!-- Reporte de Atención Médica -->
+                <div class="col-md-6">
+                    <div class="report-card">
+                        <div class="text-center">
+                            <div class="report-icon">
+                                <i class="fas fa-user-md"></i>
+                            </div>
+                            <div class="report-title">Reporte de Atención Médica</div>
+                            <div class="report-description">
+                                Reporte detallado de una atención médica específica incluyendo servicios, fórmulas, inventario y laboratorios.
+                            </div>
+                            <div class="report-actions">
+                                <input type="number" class="form-control mb-2" id="attentionId" placeholder="ID de Atención" style="width: 200px;">
+                                <button class="btn btn-primary btn-report" onclick="generateMedicalAttentionReport()">
+                                    <i class="fas fa-file-pdf"></i> Generar PDF
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Reporte de Inventario -->
+                <div class="col-md-6">
+                    <div class="report-card">
+                        <div class="text-center">
+                            <div class="report-icon">
+                                <i class="fas fa-boxes"></i>
+                            </div>
+                            <div class="report-title">Reporte de Inventario</div>
+                            <div class="report-description">
+                                Reporte de stock de inventario con opciones para filtrar por categoría, stock bajo o sin stock.
+                            </div>
+                            <div class="report-actions">
+                                <div class="mb-2">
+                                    <label class="form-check-label">
+                                        <input type="checkbox" class="form-check-input" id="lowStockOnly"> Solo stock bajo
+                                    </label>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-check-label">
+                                        <input type="checkbox" class="form-check-input" id="outOfStockOnly"> Solo sin stock
+                                    </label>
+                                </div>
+                                <button class="btn btn-primary btn-report" onclick="generateInventoryReport()">
+                                    <i class="fas fa-file-pdf"></i> Generar PDF
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Lista de Pacientes -->
+                <div class="col-md-6">
+                    <div class="report-card">
+                        <div class="text-center">
+                            <div class="report-icon">
+                                <i class="fas fa-users"></i>
+                            </div>
+                            <div class="report-title">Lista de Pacientes</div>
+                            <div class="report-description">
+                                Reporte de lista de pacientes con información básica y filtros por fecha de creación y estado.
+                            </div>
+                            <div class="report-actions">
+                                <button class="btn btn-primary btn-report" onclick="generatePatientsReport()">
+                                    <i class="fas fa-file-pdf"></i> Generar PDF
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Resumen de Atenciones -->
+                <div class="col-md-6">
+                    <div class="report-card">
+                        <div class="text-center">
+                            <div class="report-icon">
+                                <i class="fas fa-chart-line"></i>
+                            </div>
+                            <div class="report-title">Resumen de Atenciones</div>
+                            <div class="report-description">
+                                Reporte de resumen de atenciones médicas con estadísticas y filtros por período y doctor.
+                            </div>
+                            <div class="report-actions">
+                                <button class="btn btn-primary btn-report" onclick="generateAttentionsSummaryReport()">
+                                    <i class="fas fa-file-pdf"></i> Generar PDF
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Función para mostrar/ocultar loading
+    function showLoading(show = true) {
+        const loading = document.getElementById('loadingIndicator');
+        loading.style.display = show ? 'block' : 'none';
+    }
+    
+    // Función para generar reporte de atención médica
+    function generateMedicalAttentionReport() {
+        const attentionId = document.getElementById('attentionId').value;
+        
+        if (!attentionId) {
+            alert('Por favor ingrese el ID de la atención médica');
+            return;
+        }
+        
+        showLoading(true);
+        
+        // Abrir en nueva ventana
+        const url = `/api/reports/medical-attention/${attentionId}`;
+        window.open(url, '_blank');
+        
+        // Ocultar loading después de un momento
+        setTimeout(() => {
+            showLoading(false);
+        }, 2000);
+    }
+    
+    // Función para generar reporte de inventario
+    function generateInventoryReport() {
+        const lowStockOnly = document.getElementById('lowStockOnly').checked;
+        const outOfStockOnly = document.getElementById('outOfStockOnly').checked;
+        const categoryId = document.getElementById('categoryFilter').value;
+        
+        let url = '/api/reports/inventory/stock?';
+        const params = [];
+        
+        if (lowStockOnly) params.push('low_stock_only=true');
+        if (outOfStockOnly) params.push('out_of_stock_only=true');
+        if (categoryId) params.push(`category_id=${categoryId}`);
+        
+        url += params.join('&');
+        
+        showLoading(true);
+        
+        // Abrir en nueva ventana
+        window.open(url, '_blank');
+        
+        // Ocultar loading después de un momento
+        setTimeout(() => {
+            showLoading(false);
+        }, 2000);
+    }
+    
+    // Función para generar reporte de pacientes
+    function generatePatientsReport() {
+        const dateFrom = document.getElementById('dateFrom').value;
+        const dateTo = document.getElementById('dateTo').value;
+        const status = document.getElementById('statusFilter').value;
+        
+        let url = '/api/reports/patients/list?';
+        const params = [];
+        
+        if (dateFrom) params.push(`created_from=${dateFrom}`);
+        if (dateTo) params.push(`created_to=${dateTo}`);
+        if (status) params.push(`status=${status}`);
+        
+        url += params.join('&');
+        
+        showLoading(true);
+        
+        // Abrir en nueva ventana
+        window.open(url, '_blank');
+        
+        // Ocultar loading después de un momento
+        setTimeout(() => {
+            showLoading(false);
+        }, 2000);
+    }
+    
+    // Función para generar reporte de resumen de atenciones
+    function generateAttentionsSummaryReport() {
+        const dateFrom = document.getElementById('dateFrom').value;
+        const dateTo = document.getElementById('dateTo').value;
+        const status = document.getElementById('statusFilter').value;
+        
+        let url = '/api/reports/medical-attentions/summary?';
+        const params = [];
+        
+        if (dateFrom) params.push(`date_from=${dateFrom}`);
+        if (dateTo) params.push(`date_to=${dateTo}`);
+        if (status) params.push(`status=${status}`);
+        
+        url += params.join('&');
+        
+        showLoading(true);
+        
+        // Abrir en nueva ventana
+        window.open(url, '_blank');
+        
+        // Ocultar loading después de un momento
+        setTimeout(() => {
+            showLoading(false);
+        }, 2000);
+    }
+    
+    // Función para refrescar reportes
+    function refreshReports() {
+        location.reload();
+    }
+    
+    // Cargar categorías al cargar la página
+    document.addEventListener('DOMContentLoaded', function() {
+        loadCategories();
+    });
+    
+    // Función para cargar categorías
+    function loadCategories() {
+        fetch('/api/categories')
+            .then(response => response.json())
+            .then(data => {
+                const categorySelect = document.getElementById('categoryFilter');
+                categorySelect.innerHTML = '<option value="">Todas</option>';
+                
+                if (data.success && data.categories) {
+                    data.categories.forEach(category => {
+                        const option = document.createElement('option');
+                        option.value = category.id;
+                        option.textContent = category.name;
+                        categorySelect.appendChild(option);
+                    });
+                }
+            })
+            .catch(error => {
+            });
+    }
+</script>
+{% endblock %}
+

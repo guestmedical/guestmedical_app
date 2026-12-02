@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+
+{% block title %}Fórmulas Médicas - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-pills me-2"></i>Kits
+            </h1>
+            <p class="text-muted mb-0">Administra los Kits predeterminadas con insumos específicos</p>
+        </div>
+        <div>
+            <a href="{{ url_for('formulas.new') }}" class="btn btn-primary">
+                <i class="fas fa-plus me-2"></i>Nuevo Kit
+            </a>
+        </div>
+    </div>
+
+    <!-- Filtros y Búsqueda -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="GET" id="filterForm" class="row g-3">
+                <div class="col-md-3">
+                    <input type="text" class="form-control" id="searchInput" name="search" placeholder="Buscar por nombre o código..." value="{{ search }}">
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" id="categorySelect" name="category">
+                        <option value="">Todas las categorías</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat }}" {% if category == cat %}selected{% endif %}>{{ cat|title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" id="statusSelect" name="status">
+                        <option value="">Solo activas</option>
+                        <option value="active" {% if status == 'active' %}selected{% endif %}>Solo activas</option>
+                        <option value="inactive" {% if status == 'inactive' %}selected{% endif %}>Solo inactivas</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" id="perPageSelect" name="per_page">
+                        <option value="10" {% if per_page == 10 %}selected{% endif %}>10 por página</option>
+                        <option value="25" {% if per_page == 25 %}selected{% endif %}>25 por página</option>
+                        <option value="50" {% if per_page == 50 %}selected{% endif %}>50 por página</option>
+                        <option value="100" {% if per_page == 100 %}selected{% endif %}>100 por página</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button type="button" class="btn btn-outline-secondary w-100" onclick="clearFilters()">
+                        <i class="fas fa-times me-2"></i>Limpiar Filtros
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Lista de Fórmulas -->
+    <div class="card">
+        <div class="card-body">
+            {% if formulas %}
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Código</th>
+                            <th>Nombre</th>
+                            <th>Categoría</th>
+                            <th>Descripción</th>
+                            <th>Items</th>
+                            <th>Fecha Creación</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for formula in formulas.items %}
+                        <tr>
+                            <td>
+                                <span class="badge bg-primary">{{ formula.formula_code }}</span>
+                            </td>
+                            <td>
+                                <div>
+                                    <strong>{{ formula.name }}</strong>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge bg-info">{{ formula.category|title }}</span>
+                            </td>
+                            <td>
+                                {% if formula.description %}
+                                    {{ formula.description[:50] }}{% if formula.description|length > 50 %}...{% endif %}
+                                {% else %}
+                                    <span class="text-muted">Sin descripción</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge bg-secondary">{{ formula.items|count }} items</span>
+                            </td>
+                            <td>
+                                <small class="text-muted">{{ formula.created_at.strftime('%d/%m/%Y') if formula.created_at }}</small>
+                            </td>
+                            <td>
+                                <div class="btn-group" role="group">
+                                    <a href="{{ url_for('formulas.show', formula_id=formula.id) }}" class="btn btn-sm btn-outline-primary" title="Ver">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <a href="{{ url_for('formulas.edit', formula_id=formula.id) }}" class="btn btn-sm btn-outline-warning" title="Editar">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" title="Eliminar" onclick="confirmDelete({{ formula.id }})">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- Paginación -->
+            {% if formulas.pages > 1 %}
+            <nav aria-label="Paginación de fórmulas" class="mt-4">
+                <ul class="pagination justify-content-center">
+                    {% if formulas.has_prev %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('formulas.index', page=formulas.prev_num, search=search, category=category, status=status, per_page=per_page) }}">
+                            <i class="fas fa-chevron-left"></i>
+                        </a>
+                    </li>
+                    {% endif %}
+                    
+                    {% for page_num in formulas.iter_pages() %}
+                        {% if page_num %}
+                            {% if page_num != formulas.page %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('formulas.index', page=page_num, search=search, category=category, status=status, per_page=per_page) }}">{{ page_num }}</a>
+                            </li>
+                            {% else %}
+                            <li class="page-item active">
+                                <span class="page-link">{{ page_num }}</span>
+                            </li>
+                            {% endif %}
+                        {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link">...</span>
+                        </li>
+                        {% endif %}
+                    {% endfor %}
+                    
+                    {% if formulas.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('formulas.index', page=formulas.next_num, search=search, category=category, status=status, per_page=per_page) }}">
+                            <i class="fas fa-chevron-right"></i>
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+                
+                <div class="text-center text-muted">
+                    <small>
+                        Mostrando {{ formulas.per_page * (formulas.page - 1) + 1 }} a 
+                        {{ formulas.per_page * (formulas.page - 1) + formulas.items|count }} 
+                        de {{ formulas.total }} fórmulas
+                    </small>
+                </div>
+            </nav>
+            {% endif %}
+            
+            {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-pills fa-3x text-muted mb-3"></i>
+                <h4 class="text-muted">No hay fórmulas registradas</h4>
+                <p class="text-muted">Comienza creando la primera fórmula médica del sistema.</p>
+                <a href="{{ url_for('formulas.new') }}" class="btn btn-primary">
+                    <i class="fas fa-plus me-2"></i>Crear Fórmula
+                </a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación de Eliminación -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirmar Eliminación</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Estás seguro de que deseas eliminar esta fórmula médica?</p>
+                <p class="text-danger"><strong>Esta acción no se puede deshacer.</strong></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form id="deleteForm" method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-danger">Eliminar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function confirmDelete(formulaId) {
+    const modal = new bootstrap.Modal(document.getElementById('deleteModal'));
+    const form = document.getElementById('deleteForm');
+    form.action = `/formulas/${formulaId}/delete`;
+    modal.show();
+}
+
+// Filtros en tiempo real
+let searchTimeout;
+
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInput = document.getElementById('searchInput');
+    const categorySelect = document.getElementById('categorySelect');
+    const statusSelect = document.getElementById('statusSelect');
+    const perPageSelect = document.getElementById('perPageSelect');
+    
+    // Función para enviar el formulario
+    function submitForm() {
+        document.getElementById('filterForm').submit();
+    }
+    
+    // Búsqueda con debounce
+    searchInput.addEventListener('input', function() {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(submitForm, 500);
+    });
+    
+    // Cambios inmediatos en selects
+    categorySelect.addEventListener('change', submitForm);
+    statusSelect.addEventListener('change', submitForm);
+    perPageSelect.addEventListener('change', submitForm);
+});
+
+// Función para limpiar filtros
+function clearFilters() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('categorySelect').value = '';
+    document.getElementById('statusSelect').value = '';
+    document.getElementById('perPageSelect').value = '10';
+    document.getElementById('filterForm').submit();
+}
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+

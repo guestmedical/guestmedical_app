@@ -1,0 +1,529 @@
+{% extends "base.html" %}
+
+{% block title %}Nuevo Paciente - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-plus text-dark"></i>
+                Nuevo Paciente
+            </h1>
+            <p class="text-muted">Registra la información de un nuevo paciente en el sistema</p>
+        </div>
+        <div>
+            <a href="{{ url_for('patients.index') }}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Formulario -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-user"></i> Información del Paciente
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST" class="needs-validation" novalidate id="patientForm">
+                        <!-- Información Personal -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-primary mb-3">
+                                    <i class="fas fa-user"></i> Información Personal
+                                </h5>
+                            </div>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="identification" class="form-label">Cédula/Pasaporte *</label>
+                                <input type="text" class="form-control" id="identification" name="identification" required>
+                                <div class="invalid-feedback">Por favor ingresa la cédula o pasaporte.</div>
+                                <div id="identification-feedback" class="mt-1"></div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="first_name" class="form-label">Nombre *</label>
+                                <input type="text" class="form-control" id="first_name" name="first_name" required>
+                                <div class="invalid-feedback">Por favor ingresa el nombre.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="last_name" class="form-label">Apellido *</label>
+                                <input type="text" class="form-control" id="last_name" name="last_name" required>
+                                <div class="invalid-feedback">Por favor ingresa el apellido.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="gender" class="form-label">Género *</label>
+                                <select class="form-select" id="gender" name="gender" required>
+                                    <option value="">Seleccionar...</option>
+                                    <option value="M">Masculino</option>
+                                    <option value="F">Femenino</option>
+                                    <option value="O">Otro</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona el género.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="date_of_birth" class="form-label">Fecha de Nacimiento *</label>
+                                <input type="date" class="form-control" id="date_of_birth" name="date_of_birth" required>
+                                <div class="invalid-feedback">Por favor ingresa la fecha de nacimiento.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="age_display" class="form-label">Edad</label>
+                                <input type="text" class="form-control" id="age_display" readonly placeholder="Se calculará automáticamente">
+                            </div>
+                        </div>
+
+                        <!-- Información de Contacto -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-primary mb-3">
+                                    <i class="fas fa-phone"></i> Información de Contacto
+                                </h5>
+                            </div>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="email" class="form-label">Email *</label>
+                                <input type="email" class="form-control" id="email" name="email" required>
+                                <div class="invalid-feedback">Por favor ingresa un email válido.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="phone" class="form-label">Teléfono *</label>
+                                <input type="tel" class="form-control" id="phone" name="phone" required>
+                                <div class="invalid-feedback">Por favor ingresa el teléfono.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="marital_status" class="form-label">Estado Civil</label>
+                                <select class="form-select" id="marital_status" name="marital_status">
+                                    <option value="">Seleccionar...</option>
+                                    <option value="single">Soltero/a</option>
+                                    <option value="married">Casado/a</option>
+                                    <option value="divorced">Divorciado/a</option>
+                                    <option value="widowed">Viudo/a</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Información de Contacto de Emergencia -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-primary mb-3">
+                                    <i class="fas fa-exclamation-triangle"></i> Información de Contacto de Emergencia
+                                </h5>
+                            </div>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="emergency_contact_name" class="form-label">Nombre del Contacto *</label>
+                                <input type="text" class="form-control" id="emergency_contact_name" name="emergency_contact_name" required>
+                                <div class="invalid-feedback">Por favor ingresa el nombre del contacto de emergencia.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="emergency_contact_lastname" class="form-label">Apellido del Contacto *</label>
+                                <input type="text" class="form-control" id="emergency_contact_lastname" name="emergency_contact_lastname" required>
+                                <div class="invalid-feedback">Por favor ingresa el apellido del contacto de emergencia.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="emergency_contact_phone" class="form-label">Teléfono del Contacto *</label>
+                                <input type="tel" class="form-control" id="emergency_contact_phone" name="emergency_contact_phone" required>
+                                <div class="invalid-feedback">Por favor ingresa el teléfono del contacto de emergencia.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="emergency_contact_relationship" class="form-label">Parentesco *</label>
+                                <select class="form-select" id="emergency_contact_relationship" name="emergency_contact_relationship" required>
+                                    <option value="">Seleccionar...</option>
+                                    <option value="hijo">Hijo</option>
+                                    <option value="hija">Hija</option>
+                                    <option value="padre">Padre</option>
+                                    <option value="madre">Madre</option>
+                                    <option value="hermano">Hermano</option>
+                                    <option value="hermana">Hermana</option>
+                                    <option value="esposo">Esposo</option>
+                                    <option value="esposa">Esposa</option>
+                                    <option value="abuelo">Abuelo</option>
+                                    <option value="abuela">Abuela</option>
+                                    <option value="tio">Tío</option>
+                                    <option value="tia">Tía</option>
+                                    <option value="primo">Primo</option>
+                                    <option value="prima">Prima</option>
+                                    <option value="amigo">Amigo</option>
+                                    <option value="amiga">Amiga</option>
+                                    <option value="otro">Otro</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona el parentesco.</div>
+                            </div>
+                            <div class="col-md-6" id="other_relationship_div" style="display: none;">
+                                <label for="other_relationship" class="form-label">Especificar Parentesco</label>
+                                <input type="text" class="form-control" id="other_relationship" name="other_relationship" placeholder="Especifica el tipo de parentesco">
+                            </div>
+                        </div>
+
+                        <!-- Dirección -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-primary mb-3">
+                                    <i class="fas fa-map-marker-alt"></i> Dirección
+                                </h5>
+                            </div>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <label for="address" class="form-label">Dirección <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="address" name="address" required>
+                                <div class="invalid-feedback">Por favor ingresa la dirección.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="city" class="form-label">Ciudad</label>
+                                <input type="text" class="form-control" id="city" name="city">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="state" class="form-label">Estado/Provincia</label>
+                                <input type="text" class="form-control" id="state" name="state">
+                            </div>
+                        </div>
+
+                        <!-- Información Médica -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-primary mb-3">
+                                    <i class="fas fa-heartbeat"></i> Información Médica
+                                </h5>
+                            </div>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="blood_type" class="form-label">Tipo de Sangre</label>
+                                <select class="form-select" id="blood_type" name="blood_type">
+                                    <option value="">Seleccionar...</option>
+                                    <option value="A+">A+</option>
+                                    <option value="A-">A-</option>
+                                    <option value="B+">B+</option>
+                                    <option value="B-">B-</option>
+                                    <option value="AB+">AB+</option>
+                                    <option value="AB-">AB-</option>
+                                    <option value="O+">O+</option>
+                                    <option value="O-">O-</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="occupation" class="form-label">Ocupación</label>
+                                <input type="text" class="form-control" id="occupation" name="occupation">
+                            </div>
+                            <div class="col-12">
+                                <label for="allergies" class="form-label">Alergias</label>
+                                <textarea class="form-control" id="allergies" name="allergies" rows="2" placeholder="Lista de alergias conocidas..."></textarea>
+                            </div>
+                            <div class="col-12">
+                                <label for="chronic_conditions" class="form-label">Condiciones Crónicas</label>
+                                <textarea class="form-control" id="chronic_conditions" name="chronic_conditions" rows="2" placeholder="Condiciones médicas crónicas..."></textarea>
+                            </div>
+                            <div class="col-12">
+                                <label for="current_medications" class="form-label">Medicamentos Actuales</label>
+                                <textarea class="form-control" id="current_medications" name="current_medications" rows="2" placeholder="Medicamentos que está tomando actualmente..."></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Información de Seguro -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-primary mb-3">
+                                    <i class="fas fa-shield-alt"></i> Información de Seguro
+                                </h5>
+                            </div>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="insurance_provider" class="form-label">Proveedor de Seguro</label>
+                                <input type="text" class="form-control" id="insurance_provider" name="insurance_provider">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="insurance_number" class="form-label">Número de Seguro</label>
+                                <input type="text" class="form-control" id="insurance_number" name="insurance_number">
+                            </div>
+                        </div>
+
+                        <!-- Información de Facturación -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-primary mb-3">
+                                    <i class="fas fa-file-invoice-dollar"></i> Información de Facturación
+                                </h5>
+                            </div>
+                        
+                        <div class="row g-3 mb-4">
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="same_as_patient" name="same_as_patient" checked>
+                                    <label class="form-check-label" for="same_as_patient">
+                                        <strong>Facturar a los mismos datos del paciente</strong>
+                                    </label>
+                                </div>
+                                <small class="text-muted">Si está marcado, se usarán los datos del paciente para la facturación</small>
+                            </div>
+                        </div>
+                        
+                        <div id="billing_fields" style="display: none;">
+                            <div class="row g-3 mb-4">
+                                <div class="col-md-6">
+                                    <label for="billing_name" class="form-label">Nombre de Facturación</label>
+                                    <input type="text" class="form-control" id="billing_name" name="billing_name" placeholder="Nombre para facturación">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="billing_lastname" class="form-label">Apellido de Facturación</label>
+                                    <input type="text" class="form-control" id="billing_lastname" name="billing_lastname" placeholder="Apellido para facturación">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="billing_identification" class="form-label">Cédula/RUC</label>
+                                    <input type="text" class="form-control" id="billing_identification" name="billing_identification" placeholder="Cédula o RUC para facturación">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="billing_phone" class="form-label">Teléfono de Facturación</label>
+                                    <input type="tel" class="form-control" id="billing_phone" name="billing_phone" placeholder="Teléfono para facturación">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="billing_email" class="form-label">Correo Electrónico</label>
+                                    <input type="email" class="form-control" id="billing_email" name="billing_email" placeholder="Email para facturación">
+                                </div>
+                                <div class="col-12">
+                                    <label for="billing_address" class="form-label">Dirección de Facturación</label>
+                                    <input type="text" class="form-control" id="billing_address" name="billing_address" placeholder="Dirección completa para facturación">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Botones -->
+                        <div class="d-flex justify-content-end gap-2">
+                            <a href="{{ url_for('patients.index') }}" class="btn btn-secondary">Cancelar</a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save me-2"></i>Guardar Paciente
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+// Cálculo automático de edad
+function calculateAge(birthDate) {
+    if (!birthDate) {
+        document.getElementById('age_display').value = '';
+        return;
+    }
+    
+    const today = new Date();
+    const birth = new Date(birthDate);
+    
+    let years = today.getFullYear() - birth.getFullYear();
+    let months = today.getMonth() - birth.getMonth();
+    
+    if (months < 0 || (months === 0 && today.getDate() < birth.getDate())) {
+        years--;
+        months += 12;
+    }
+    
+    let ageText = '';
+    if (years > 0) {
+        ageText += years + ' año' + (years !== 1 ? 's' : '');
+    }
+    if (months > 0) {
+        if (ageText) ageText += ' y ';
+        ageText += months + ' mes' + (months !== 1 ? 'es' : '');
+    }
+    
+    document.getElementById('age_display').value = ageText || 'Menos de 1 mes';
+}
+
+// Validación de cédula/pasaporte único
+let patientExists = false;
+
+// Prevenir recarga accidental de la página
+let formChanged = false;
+let formSubmitting = false;
+
+// Prevenir recarga accidental
+window.addEventListener('beforeunload', function(e) {
+    // Solo mostrar advertencia si el formulario ha sido modificado y no se está enviando
+    if (formChanged && !formSubmitting) {
+        // Mensaje estándar (los navegadores modernos muestran su propio mensaje)
+        e.preventDefault();
+        e.returnValue = '¿Estás seguro de que quieres salir? Los datos ingresados se perderán.';
+        return e.returnValue;
+    }
+});
+
+// Inicialización cuando el DOM esté listo
+document.addEventListener('DOMContentLoaded', function() {
+    // Detectar cambios en el formulario para prevenir recarga accidental
+    const form = document.getElementById('patientForm');
+    if (form) {
+        // Marcar que el formulario se está enviando para no mostrar advertencia
+        form.addEventListener('submit', function() {
+            formSubmitting = true;
+            formChanged = false; // Resetear para permitir el envío
+        });
+        
+        // Detectar cambios en todos los campos del formulario
+        const inputs = form.querySelectorAll('input, select, textarea');
+        inputs.forEach(input => {
+            // Detectar cambios al escribir o modificar
+            input.addEventListener('input', function() {
+                formChanged = true;
+            });
+            
+            input.addEventListener('change', function() {
+                formChanged = true;
+            });
+        });
+    }
+    
+    // Prevenir navegación cuando hay cambios en el formulario (botones Volver, Cancelar, etc.)
+    const cancelLinks = document.querySelectorAll('a[href*="patients"]');
+    cancelLinks.forEach(link => {
+        link.addEventListener('click', function(e) {
+            if (formChanged && !formSubmitting) {
+                const confirmLeave = confirm('¿Estás seguro de que quieres salir? Los datos ingresados se perderán.');
+                if (!confirmLeave) {
+                    e.preventDefault();
+                    return false;
+                } else {
+                    formSubmitting = true; // Permitir la navegación
+                }
+            }
+        });
+    });
+    // Validación del formulario
+    const forms = document.getElementsByClassName('needs-validation');
+    Array.prototype.filter.call(forms, function(form) {
+        form.addEventListener('submit', function(event) {
+            if (form.checkValidity() === false) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            
+            // Verificar si el paciente ya existe
+            if (patientExists) {
+                event.preventDefault();
+                alert('No se puede crear el paciente. La cédula ya existe en el sistema.');
+                return false;
+            }
+            
+            form.classList.add('was-validated');
+        }, false);
+    });
+
+    // Manejo del campo "otro" parentesco
+    const emergencyContactRelationship = document.getElementById('emergency_contact_relationship');
+    if (emergencyContactRelationship) {
+        emergencyContactRelationship.addEventListener('change', function() {
+            const otherDiv = document.getElementById('other_relationship_div');
+            const otherInput = document.getElementById('other_relationship');
+            
+            if (this.value === 'otro') {
+                otherDiv.style.display = 'block';
+                otherInput.required = true;
+            } else {
+                otherDiv.style.display = 'none';
+                otherInput.required = false;
+                otherInput.value = '';
+            }
+        });
+    }
+
+    // Manejo del checkbox de facturación
+    const sameAsPatient = document.getElementById('same_as_patient');
+    if (sameAsPatient) {
+        sameAsPatient.addEventListener('change', function() {
+            const billingFields = document.getElementById('billing_fields');
+            const billingInputs = billingFields.querySelectorAll('input');
+            
+            if (this.checked) {
+                billingFields.style.display = 'none';
+                billingInputs.forEach(input => {
+                    input.required = false;
+                    input.value = '';
+                });
+            } else {
+                billingFields.style.display = 'block';
+                billingInputs.forEach(input => {
+                    if (input.name !== 'billing_address') { // Solo hacer requeridos los campos principales
+                        input.required = true;
+                    }
+                });
+            }
+        });
+    }
+
+    // Validación de cédula/pasaporte único
+    const identificationInput = document.getElementById('identification');
+    if (identificationInput) {
+        identificationInput.addEventListener('blur', function() {
+            const identification = this.value.trim();
+            if (identification) {
+                checkPatientExists(identification);
+            }
+        });
+
+        identificationInput.addEventListener('input', function() {
+            // Limpiar feedback al escribir
+            this.classList.remove('is-invalid', 'is-valid');
+            const feedback = document.getElementById('identification-feedback');
+            feedback.innerHTML = '';
+            feedback.className = 'mt-1';
+            patientExists = false;
+        });
+    }
+
+    // Cálculo automático de edad al cambiar la fecha
+    const dateInput = document.getElementById('date_of_birth');
+    if (dateInput) {
+        dateInput.addEventListener('change', function() {
+            calculateAge(this.value);
+        });
+    }
+});
+
+function checkPatientExists(identification) {
+    const feedback = document.getElementById('identification-feedback');
+    const input = document.getElementById('identification');
+    
+    // Mostrar indicador de carga
+    feedback.innerHTML = '<small class="text-info"><i class="fas fa-spinner fa-spin"></i> Verificando...</small>';
+    feedback.className = 'mt-1';
+    
+    fetch(`/patients/check-exists/${identification}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.exists) {
+                patientExists = true;
+                input.classList.add('is-invalid');
+                feedback.innerHTML = '<small class="text-danger"><i class="fas fa-exclamation-triangle"></i> Este paciente ya existe en el sistema</small>';
+                feedback.className = 'mt-1';
+                
+                // Deshabilitar el botón de envío
+                document.querySelector('button[type="submit"]').disabled = true;
+            } else {
+                patientExists = false;
+                input.classList.add('is-valid');
+                feedback.innerHTML = '<small class="text-success"><i class="fas fa-check-circle"></i> Cédula disponible</small>';
+                feedback.className = 'mt-1';
+                
+                // Habilitar el botón de envío
+                document.querySelector('button[type="submit"]').disabled = false;
+            }
+        })
+        .catch(error => {
+            // Error en la verificación - mostrar mensaje genérico
+            feedback.innerHTML = '<small class="text-warning"><i class="fas fa-exclamation-triangle"></i> Error al verificar</small>';
+            feedback.className = 'mt-1';
+        });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+
+{% block title %}Configuración de Empresa{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2><i class="fas fa-building me-2"></i>Configuración de Empresa</h2>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item"><a href="{{ url_for('main.dashboard') }}">Inicio</a></li>
+                        <li class="breadcrumb-item"><a href="{{ url_for('admin.admin_dashboard') }}">Administración</a></li>
+                        <li class="breadcrumb-item active">Configuración de Empresa</li>
+                    </ol>
+                </nav>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Configuración de Empresa -->
+        <div class="col-md-6 mb-4">
+            <div class="card h-100">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-building me-2"></i>Datos de la Empresa
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if company %}
+                        <div class="row">
+                            <div class="col-sm-4"><strong>Razón Social:</strong></div>
+                            <div class="col-sm-8">{{ company.business_name }}</div>
+                        </div>
+                        <hr>
+                        <div class="row">
+                            <div class="col-sm-4"><strong>RUC:</strong></div>
+                            <div class="col-sm-8">{{ company.ruc }}</div>
+                        </div>
+                        <hr>
+                        <div class="row">
+                            <div class="col-sm-4"><strong>Dirección:</strong></div>
+                            <div class="col-sm-8">{{ company.address }}</div>
+                        </div>
+                        <hr>
+                        <div class="row">
+                            <div class="col-sm-4"><strong>Teléfono:</strong></div>
+                            <div class="col-sm-8">{{ company.phone }}</div>
+                        </div>
+                        <hr>
+                        <div class="row">
+                            <div class="col-sm-4"><strong>Email:</strong></div>
+                            <div class="col-sm-8">{{ company.email }}</div>
+                        </div>
+                        <hr>
+                        <div class="row">
+                            <div class="col-sm-4"><strong>Representante Legal:</strong></div>
+                            <div class="col-sm-8">{{ company.legal_representative }}</div>
+                        </div>
+                    {% else %}
+                        <div class="text-center text-muted">
+                            <i class="fas fa-exclamation-triangle fa-3x mb-3"></i>
+                            <p>No se ha configurado la información de la empresa.</p>
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="card-footer">
+                    <a href="{{ url_for('company_config.company_settings') }}" class="btn btn-primary">
+                        <i class="fas fa-edit me-1"></i>
+                        {% if company %}Editar{% else %}Configurar{% endif %} Empresa
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Representantes por Módulo -->
+        <div class="col-md-6 mb-4">
+            <div class="card h-100">
+                <div class="card-header bg-success text-white">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-users me-2"></i>Representantes por Módulo
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if representatives %}
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Módulo</th>
+                                        <th>Representante</th>
+                                        <th>Cargo</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for rep in representatives %}
+                                    <tr>
+                                        <td>
+                                            <strong>{{ rep.module_name }}</strong>
+                                            <br><small class="text-muted">{{ rep.module_code }}</small>
+                                        </td>
+                                        <td>{{ rep.representative_name }}</td>
+                                        <td>{{ rep.representative_position }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center text-muted">
+                            <i class="fas fa-user-plus fa-3x mb-3"></i>
+                            <p>No se han configurado representantes por módulo.</p>
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="card-footer">
+                    <a href="{{ url_for('company_config.representatives') }}" class="btn btn-success">
+                        <i class="fas fa-users me-1"></i>Gestionar Representantes
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Información Adicional -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-info text-white">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información Importante
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-file-pdf me-1"></i>Reportes PDF</h6>
+                            <p class="text-muted small">
+                                Los datos de la empresa y representantes se utilizarán automáticamente 
+                                en la generación de reportes PDF para personalizar los documentos.
+                            </p>
+                        </div>
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-signature me-1"></i>Firmas Digitales</h6>
+                            <p class="text-muted small">
+                                Los representantes configurados aparecerán como firmantes en los 
+                                documentos generados según el módulo correspondiente.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

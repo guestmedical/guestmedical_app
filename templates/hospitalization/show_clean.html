@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% block title %}Hospitalización {{ hospitalization.id }} - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header con información del paciente -->
+    <div class="row mb-3">
+        <div class="col-12">
+            <div class="card bg-primary text-white">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <h4 class="mb-1">
+                                <i class="fas fa-user-injured me-2"></i>
+                                {{ patient.first_name }} {{ patient.last_name }}
+                            </h4>
+                            <p class="mb-0">
+                                <strong>ID:</strong> {{ hospitalization.id }} | 
+                                <strong>Habitación:</strong> {{ hospitalization.room_number or 'N/A' }} | 
+                                <strong>Estado:</strong> {{ hospitalization.status }}
+                            </p>
+                        </div>
+                        <div class="col-md-4 text-end">
+                            <div class="btn-group" role="group">
+                                <button class="btn btn-outline-light btn-sm" onclick="loadShifts()">
+                                    <i class="fas fa-sync-alt me-1"></i> Actualizar Turnos
+                                </button>
+                                <button id="journeyToggleBtn" class="btn btn-outline-light btn-sm" onclick="toggleJourney()" style="display: none;">
+                                    <i class="fas fa-play me-1"></i> Iniciar Turno
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Contenido principal -->
+    <div class="row">
+        <!-- Columna izquierda - Turnos y Servicios -->
+        <div class="col-md-6">
+            <!-- Turnos -->
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-clock me-2"></i>Turnos
+                    </h5>
+                    <button class="btn btn-primary btn-sm" onclick="loadShifts()">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div id="shiftsContainer">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando turnos...
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Servicios -->
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-stethoscope me-2"></i>Servicios
+                    </h5>
+                    <button class="btn btn-success btn-sm" onclick="loadServices()">
+                        <i class="fas fa-plus"></i> Agregar
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div id="servicesContainer">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando servicios...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Columna derecha - Medicamentos y Equipos -->
+        <div class="col-md-6">
+            <!-- Medicamentos -->
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-pills me-2"></i>Medicamentos
+                    </h5>
+                    <button class="btn btn-success btn-sm" onclick="loadMedications()">
+                        <i class="fas fa-plus"></i> Agregar
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div id="medicationsContainer">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando medicamentos...
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Equipos Médicos -->
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-tools me-2"></i>Equipos Médicos
+                    </h5>
+                    <button class="btn btn-success btn-sm" onclick="loadEquipment()">
+                        <i class="fas fa-plus"></i> Agregar
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div id="equipmentContainer">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando equipos...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Fila inferior - Laboratorio y Transportes -->
+    <div class="row">
+        <div class="col-md-6">
+            <!-- Laboratorio -->
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-flask me-2"></i>Laboratorio
+                    </h5>
+                    <button class="btn btn-success btn-sm" onclick="loadLaboratory()">
+                        <i class="fas fa-plus"></i> Agregar
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div id="laboratoryContainer">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando laboratorio...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <!-- Transportes -->
+            <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-ambulance me-2"></i>Transportes
+                    </h5>
+                    <button class="btn btn-success btn-sm" onclick="loadTransports()">
+                        <i class="fas fa-plus"></i> Agregar
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div id="transportsContainer">
+                        <div class="text-center text-muted py-3">
+                            <i class="fas fa-spinner fa-spin"></i> Cargando transportes...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Variables globales para JavaScript -->
+<script>
+// Variables globales
+const hospitalizationId = '{{ hospitalization.id }}';
+const currentUserId = '{{ current_user.id }}';
+const isAdmin = {% if current_user.role_id in [1, 5] %}true{% else %}false{% endif %};
+
+console.log('Variables cargadas:', {
+    hospitalizationId: hospitalizationId,
+    currentUserId: currentUserId,
+    isAdmin: isAdmin
+});
+</script>
+
+<!-- Cargar JavaScript externo -->
+<script src="{{ url_for('static', filename='js/hospitalization-show.js') }}"></script>
+
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

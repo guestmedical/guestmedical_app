@@ -1,0 +1,244 @@
+
+{% extends "base.html" %}
+{% block title %}Nueva Maleta de Emergencia{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-dark">
+                <i class="fas fa-plus-circle text-primary me-2"></i>Nueva Maleta de Emergencia
+            </h1>
+        </div>
+        <div>
+            <a href="{{ url_for('inventory.emergency_bags') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-1"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información de la Maleta
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST" id="bagForm">
+                        <div class="row">
+                            <!-- Código de la maleta -->
+                            <div class="col-md-6 mb-3">
+                                <label for="bag_code" class="form-label fw-bold">
+                                    <i class="fas fa-barcode text-primary me-1"></i>Código de la Maleta
+                                </label>
+                                <input type="text" class="form-control form-control-lg" id="bag_code" 
+                                       value="{{ next_code }}" readonly>
+                                <div class="form-text">
+                                    <small class="text-muted">Código generado automáticamente</small>
+                                </div>
+                            </div>
+
+                            <!-- Tipo de maleta -->
+                            <div class="col-md-6 mb-3">
+                                <label for="bag_type" class="form-label fw-bold">
+                                    <i class="fas fa-tag text-primary me-1"></i>Tipo de Maleta
+                                </label>
+                                <select class="form-select" id="bag_type" name="type" required>
+                                    <option value="">Seleccionar tipo...</option>
+                                    <option value="EMERGENCIA">EMERGENCIA</option>
+                                    <option value="MEDICO">MEDICO</option>
+                                    <option value="HOSPITALIZACIÓN">HOSPITALIZACIÓN</option>
+                                    <option value="GINECOLÓGICA">GINECOLÓGICA</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona un tipo de maleta.</div>
+                            </div>
+
+                            <div class="col-md-6 mb-3">
+                                <label for="status" class="form-label fw-bold">
+                                    <i class="fas fa-check-circle text-primary me-1"></i>Estado
+                                </label>
+                                <select class="form-select" id="status" name="status" required>
+                                    <option value="">Seleccionar estado...</option>
+                                    <option value="ACTIVA">ACTIVA</option>
+                                    <option value="INACTIVA">INACTIVA</option>
+                                    <option value="MANTENIMIENTO">MANTENIMIENTO</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona un estado.</div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <!-- Nombre de la maleta -->
+                            <div class="col-md-8 mb-3">
+                                <label for="name" class="form-label fw-bold">
+                                    <i class="fas fa-medical-kit text-primary me-1"></i>Nombre de la Maleta
+                                </label>
+                                <input type="text" class="form-control" id="name" name="name" 
+                                       placeholder="Ej: Maleta de Resucitación - Piso 2" required>
+                                <div class="invalid-feedback">Por favor ingresa un nombre para la maleta.</div>
+                            </div>
+
+                            <!-- Ubicación actual -->
+                            <div class="col-md-4 mb-3">
+                                <label for="location" class="form-label fw-bold">
+                                    <i class="fas fa-map-marker-alt text-primary me-1"></i>Ubicación Actual
+                                </label>
+                                <input type="text" class="form-control" id="location" name="location" 
+                                       placeholder="Ej: Piso 2 - Habitación 205" required>
+                                <div class="invalid-feedback">Por favor ingresa la ubicación actual.</div>
+                            </div>
+                        </div>
+
+                        <!-- Descripción -->
+                        <div class="mb-4">
+                            <label for="description" class="form-label fw-bold">
+                                <i class="fas fa-align-left text-primary me-1"></i>Descripción
+                            </label>
+                            <textarea class="form-control" id="description" name="description" rows="3" 
+                                      placeholder="Describe el propósito de esta maleta de emergencia..."></textarea>
+                        </div>
+
+                        <!-- Información adicional -->
+                        <div class="row">
+                            <!-- Persona Responsable -->
+                            <div class="col-md-6 mb-3">
+                                <label for="responsible_person" class="form-label fw-bold">
+                                    <i class="fas fa-user-md text-primary me-1"></i>Persona Responsable
+                                </label>
+                                <input type="text" class="form-control" id="responsible_person" name="responsible_person" 
+                                       placeholder="Ej: Dr. Juan Pérez" required>
+                                <div class="invalid-feedback">Por favor ingresa la persona responsable.</div>
+                            </div>
+
+                            <!-- Fecha de última revisión -->
+                            <div class="col-md-6 mb-3">
+                                <label for="last_review_date" class="form-label fw-bold">
+                                    <i class="fas fa-calendar-check text-primary me-1"></i>Última Revisión
+                                </label>
+                                <input type="date" class="form-control" id="last_review_date" name="last_review_date">
+                                <div class="form-text">Fecha de la última revisión realizada</div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <!-- Fecha de próxima revisión -->
+                            <div class="col-md-6 mb-3">
+                                <label for="next_review_date" class="form-label fw-bold">
+                                    <i class="fas fa-calendar-plus text-primary me-1"></i>Próxima Revisión
+                                </label>
+                                <input type="date" class="form-control" id="next_review_date" name="next_review_date">
+                                <div class="form-text">Fecha programada para la próxima revisión</div>
+                            </div>
+
+                            
+                        </div>
+
+                        <!-- Botones de acción -->
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-primary btn-lg">
+                                    <i class="fas fa-save me-1"></i>Crear Maleta
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary" onclick="clearForm()">
+                                    <i class="fas fa-undo me-1"></i>Limpiar
+                                </button>
+                            </div>
+                            <small class="text-muted">
+                                <i class="fas fa-info-circle me-1"></i>
+                                Podrás agregar productos después de crear la maleta
+                            </small>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Validación del formulario
+    const bagForm = document.getElementById('bagForm');
+    
+    bagForm.addEventListener('submit', function(event) {
+        event.preventDefault();
+        
+        // Validar campos requeridos
+        const name = document.getElementById('name').value.trim();
+        const type = document.getElementById('bag_type').value;
+        const status = document.getElementById('status').value;
+        const location = document.getElementById('location').value.trim();
+        const responsible_person = document.getElementById('responsible_person').value.trim();
+        
+        let isValid = true;
+        
+        // Limpiar estados previos
+        document.getElementById('name').classList.remove('is-invalid');
+        document.getElementById('bag_type').classList.remove('is-invalid');
+        document.getElementById('status').classList.remove('is-invalid');
+        document.getElementById('location').classList.remove('is-invalid');
+        document.getElementById('responsible_person').classList.remove('is-invalid');
+        
+        // Validar nombre
+        if (!name) {
+            document.getElementById('name').classList.add('is-invalid');
+            isValid = false;
+        }
+        
+        // Validar tipo
+        if (!type) {
+            document.getElementById('bag_type').classList.add('is-invalid');
+            isValid = false;
+        }
+        
+        // Validar estado
+        if (!status) {
+            document.getElementById('status').classList.add('is-invalid');
+            isValid = false;
+        }
+        
+        // Validar ubicación
+        if (!location) {
+            document.getElementById('location').classList.add('is-invalid');
+            isValid = false;
+        }
+        
+        // Validar persona responsable
+        if (!responsible_person) {
+            document.getElementById('responsible_person').classList.add('is-invalid');
+            isValid = false;
+        }
+        
+        if (isValid) {
+            bagForm.submit();
+        } else {
+        }
+    });
+
+    // Función para limpiar el formulario
+    function clearForm() {
+        document.getElementById('name').value = '';
+        document.getElementById('description').value = '';
+        document.getElementById('bag_type').value = '';
+        document.getElementById('status').value = '';
+        document.getElementById('location').value = '';
+        document.getElementById('responsible_person').value = '';
+        document.getElementById('last_review_date').value = '';
+        document.getElementById('next_review_date').value = '';
+        document.getElementById('assigned_to').value = '';
+        
+        // Limpiar clases de validación
+        document.getElementById('name').classList.remove('is-invalid');
+        document.getElementById('bag_type').classList.remove('is-invalid');
+        document.getElementById('status').classList.remove('is-invalid');
+        document.getElementById('location').classList.remove('is-invalid');
+        document.getElementById('responsible_person').classList.remove('is-invalid');
+    }
+
+    // Establecer fecha de próxima revisión por defecto (3 meses)
+    document.addEventListener('DOMContentLoaded', function() {
+    });
+</script>
+{% endblock %}
+

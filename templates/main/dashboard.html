@@ -1,0 +1,307 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Welcome Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-4">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <h1 class="h3 mb-2">¡Bienvenido, {{ current_user.get_full_name() }}!</h1>
+                            <p class="text-muted mb-0">
+                                <i class="fas fa-calendar me-2"></i>
+                                {{ momentjs().format('dddd, D [de] MMMM [de] YYYY') }}
+                            </p>
+                        </div>
+                        <div class="col-md-4 text-md-end">
+                            <span class="badge bg-primary fs-6 px-3 py-2">
+                                <i class="fas fa-user-shield me-2"></i>
+                                {{ current_user.role.name.title() }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Stats -->
+    <div class="row g-4 mb-4">
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="bg-primary bg-opacity-10 rounded-circle p-3">
+                                <i class="fas fa-users fa-2x text-primary"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h6 class="card-title text-muted mb-1">Pacientes</h6>
+                            <h3 class="mb-0">{{ patients_count }}</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="bg-success bg-opacity-10 rounded-circle p-3">
+                                <i class="fas fa-stethoscope fa-2x text-success"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h6 class="card-title text-muted mb-1">
+                                {% if current_user.has_role('admin') or current_user.has_role('recepcionista') %}
+                                    Total Atenciones
+                                {% else %}
+                                    Mis Atenciones
+                                {% endif %}
+                            </h6>
+                            <h3 class="mb-0">{{ attentions_count }}</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        {% if not current_user.has_role('doctor') and not current_user.has_role('enfermero') %}
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="bg-warning bg-opacity-10 rounded-circle p-3">
+                                <i class="fas fa-boxes fa-2x text-warning"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h6 class="card-title text-muted mb-1">Ítems Bajo Stock</h6>
+                            <h3 class="mb-0">{{ low_stock_count }}</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="bg-info bg-opacity-10 rounded-circle p-3">
+                                <i class="fas fa-hospital fa-2x text-info"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h6 class="card-title text-muted mb-1">Hospitalizaciones</h6>
+                            <h3 class="mb-0">{{ hospitalizations_count }}</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Attentions and Quick Actions -->
+    <div class="row g-4 mb-4">
+        <!-- Mis Atenciones Recientes - Ahora ocupa más espacio -->
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-stethoscope me-2"></i>
+                        {% if current_user.has_role('admin') or current_user.has_role('recepcionista') %}
+                            Atenciones Recientes
+                        {% else %}
+                            Mis Atenciones Recientes
+                        {% endif %}
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if recent_attentions %}
+                        <div class="list-group list-group-flush">
+                            {% for attention in recent_attentions %}
+                            <div class="list-group-item border-0 px-0 py-3">
+                                <div class="row align-items-center">
+                                    <div class="col-md-8">
+                                        <div class="d-flex align-items-start">
+                                            <div class="flex-shrink-0 me-3">
+                                                <div class="bg-{{ 'success' if attention.status == 'completada' else 'warning' if attention.status == 'en_proceso' else 'secondary' }} bg-opacity-10 rounded-circle p-2">
+                                                    <i class="fas fa-stethoscope text-{{ 'success' if attention.status == 'completada' else 'warning' if attention.status == 'en_proceso' else 'secondary' }}"></i>
+                                                </div>
+                                            </div>
+                                            <div class="flex-grow-1">
+                                                <h6 class="mb-1">
+                                                    <a href="{{ url_for('medical_attention.show', id=attention.id) }}" class="text-decoration-none">
+                                                        {{ attention.attention_code }}
+                                                    </a>
+                                                </h6>
+                                                <p class="text-muted small mb-1">
+                                                    <i class="fas fa-user me-1"></i>
+                                                    {{ attention.patient.full_name if attention.patient else 'Paciente no encontrado' }}
+                                                </p>
+                                                <p class="text-muted small mb-1">
+                                                    <i class="fas fa-calendar me-1"></i>
+                                                    {{ attention.start_datetime.strftime('%d/%m/%Y %H:%M') if attention.start_datetime else 'Sin fecha' }}
+                                                </p>
+                                                {% if attention.location_name %}
+                                                <p class="text-muted small mb-1">
+                                                    <i class="fas fa-map-marker-alt me-1"></i>
+                                                    {{ attention.location_name }}
+                                                </p>
+                                                {% endif %}
+                                                {% if attention.doctor %}
+                                                <p class="text-muted small mb-0">
+                                                    <i class="fas fa-user-md me-1"></i>
+                                                    Dr. {{ attention.doctor.get_full_name() }}
+                                                </p>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4 text-md-end">
+                                        <span class="badge bg-{{ 'success' if attention.status == 'completada' else 'warning' if attention.status == 'en_proceso' else 'secondary' }} fs-6 px-3 py-2">
+                                            {{ attention.status.replace('_', ' ').title() }}
+                                        </span>
+                                        {% if attention.is_emergency %}
+                                        <span class="badge bg-danger ms-2 fs-6 px-3 py-2">
+                                            <i class="fas fa-bolt me-1"></i>
+                                            Inicio Rápido
+                                        </span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div class="text-center mt-3">
+                            <a href="{{ url_for('medical_attention.index') }}" class="btn btn-outline-primary">
+                                <i class="fas fa-list me-2"></i>
+                                Ver Todas las Atenciones
+                            </a>
+                        </div>
+                    {% else %}
+                        <div class="text-center py-5">
+                            <i class="fas fa-stethoscope fa-4x text-muted mb-4"></i>
+                            <h5 class="text-muted mb-2">
+                                {% if current_user.has_role('admin') or current_user.has_role('recepcionista') %}
+                                    No hay atenciones recientes
+                                {% else %}
+                                    No tienes atenciones asignadas
+                                {% endif %}
+                            </h5>
+                            <p class="text-muted">
+                                {% if current_user.has_permission('medical_attention') %}
+                                    <a href="{{ url_for('medical_attention.index') }}" class="btn btn-primary">
+                                        <i class="fas fa-plus me-2"></i>
+                                        Crear Primera Atención
+                                    </a>
+                                {% endif %}
+                            </p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        
+        <!-- Acciones Rápidas - Ahora ocupa menos espacio -->
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-bolt me-2"></i>Acciones Rápidas
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-3">
+                        {% if current_user.has_permission('patients') %}
+                        <a href="{{ url_for('patients.new') }}" class="btn btn-outline-primary p-3 text-start">
+                            <i class="fas fa-user-plus fa-2x me-3 text-primary"></i>
+                            <div>
+                                <h6 class="mb-1">Nuevo Paciente</h6>
+                                <small class="text-muted">Registrar nuevo paciente</small>
+                            </div>
+                        </a>
+                        {% endif %}
+                        
+                        {% if current_user.has_permission('medical_attention') %}
+                        <a href="{{ url_for('medical_attention.index') }}" class="btn btn-outline-success p-3 text-start">
+                            <i class="fas fa-stethoscope fa-2x me-3 text-success"></i>
+                            <div>
+                                <h6 class="mb-1">Nueva Atención</h6>
+                                <small class="text-muted">Crear atención médica</small>
+                            </div>
+                        </a>
+                        {% endif %}
+                        
+                        {% if current_user.has_permission('inventory') %}
+                        <a href="{{ url_for('inventory.new_item') }}" class="btn btn-outline-warning p-3 text-start">
+                            <i class="fas fa-plus fa-2x me-3 text-warning"></i>
+                            <div>
+                                <h6 class="mb-1">Nuevo Ítem</h6>
+                                <small class="text-muted">Agregar al inventario</small>
+                            </div>
+                        </a>
+                        {% endif %}
+                        
+                        {% if current_user.has_permission('prescriptions') %}
+                        <a href="{{ url_for('prescriptions.new') }}" class="btn btn-outline-info p-3 text-start">
+                            <i class="fas fa-prescription fa-2x me-3 text-info"></i>
+                            <div>
+                                <h6 class="mb-1">Nueva Prescripción</h6>
+                                <small class="text-muted">Crear receta médica</small>
+                            </div>
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- System Info -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información del Sistema
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>Usuario:</strong> {{ current_user.username }}</p>
+                            <p><strong>Rol:</strong> {{ current_user.role.name.title() }}</p>
+                            <p><strong>Último Login:</strong> 
+                                {% if current_user.last_login %}
+                                    {{ current_user.last_login.strftime('%d/%m/%Y %H:%M') }}
+                                {% else %}
+                                    Primera vez
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Sistema:</strong> GUESTMEDICAL ASSISTANCE</p>
+                            <p><strong>Versión:</strong> 1.0.0</p>
+                            <p><strong>Estado:</strong> <span class="badge bg-success">Operativo</span></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+

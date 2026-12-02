@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+
+{% block title %}Pagos - {{ employee.get_full_name() }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <!-- Header del empleado -->
+            <div class="card mb-4">
+                <div class="card-body">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <div class="d-flex align-items-center">
+                                <div class="avatar-lg bg-primary rounded-circle d-flex align-items-center justify-content-center me-3">
+                                    <span class="text-white fw-bold fs-4">
+                                        {{ employee.first_name[0] }}{{ employee.last_name[0] }}
+                                    </span>
+                                </div>
+                                <div>
+                                    <h4 class="mb-1">{{ employee.get_full_name() }}</h4>
+                                    <p class="text-muted mb-1">
+                                        <strong>Identificación:</strong> {{ employee.identification }}
+                                        <br>
+                                        <strong>Rol:</strong> {{ employee.get_role_name() }}
+                                        <br>
+                                        <strong>Tipo:</strong> 
+                                        <span class="badge badge-info">Prestador de Servicio</span>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 text-md-end">
+                            <a href="{{ url_for('payments.index') }}" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left"></i> Volver
+                            </a>
+                            <a href="{{ url_for('payments.create_payment_order', employee_id=employee.id) }}" class="btn btn-success">
+                                <i class="fas fa-plus"></i> Nueva Orden de Pago
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Selector de período -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-calendar"></i>
+                        Crear Orden de Pago
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form method="GET" action="{{ url_for('payments.create_payment_order', employee_id=employee.id) }}">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <label for="year" class="form-label">Año</label>
+                                <select class="form-select" id="year" name="year" required>
+                                    {% for year in available_years %}
+                                        <option value="{{ year }}" {% if year == current_year %}selected{% endif %}>
+                                            {{ year }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="month" class="form-label">Mes</label>
+                                <select class="form-select" id="month" name="month" required>
+                                    <option value="1">Enero</option>
+                                    <option value="2">Febrero</option>
+                                    <option value="3">Marzo</option>
+                                    <option value="4">Abril</option>
+                                    <option value="5">Mayo</option>
+                                    <option value="6">Junio</option>
+                                    <option value="7">Julio</option>
+                                    <option value="8">Agosto</option>
+                                    <option value="9">Septiembre</option>
+                                    <option value="10">Octubre</option>
+                                    <option value="11">Noviembre</option>
+                                    <option value="12">Diciembre</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end">
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-search"></i> Buscar Atenciones
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Lista de órdenes de pago -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-file-invoice"></i>
+                        Órdenes de Pago
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if payment_orders %}
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Período</th>
+                                        <th>Estado</th>
+                                        <th>Atenciones</th>
+                                        <th>Total Horas</th>
+                                        <th>Monto Total</th>
+                                        <th>Creada</th>
+                                        <th>Última Actualización</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for order in payment_orders %}
+                                    <tr>
+                                        <td>
+                                            <strong>{{ order.get_period_display() }}</strong>
+                                        </td>
+                                        <td>
+                                            {% set status_colors = {
+                                                'pendiente': 'warning',
+                                                'calculado': 'info',
+                                                'aprobado': 'primary',
+                                                'pagado': 'success',
+                                                'cerrado': 'secondary'
+                                            } %}
+                                            <span class="badge badge-{{ status_colors.get(order.status, 'secondary') }}">
+                                                {{ order.get_status_display() }}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="badge badge-light">
+                                                {{ order.attentions_count }} atenciones
+                                            </span>
+                                        </td>
+                                        <td>
+                                            {{ "{:.1f}".format(order.total_hours) }}h
+                                        </td>
+                                        <td>
+                                            <strong class="text-success">
+                                                ${{ "{:,.2f}".format(order.total_amount) }}
+                                            </strong>
+                                        </td>
+                                        <td>
+                                            <small class="text-muted">
+                                                {{ order.created_at.strftime('%d/%m/%Y') }}
+                                                <br>
+                                                por {{ order.creator.get_full_name() if order.creator else 'Usuario' }}
+                                            </small>
+                                        </td>
+                                        <td>
+                                            <small class="text-muted">
+                                                {{ order.updated_at.strftime('%d/%m/%Y %H:%M') }}
+                                            </small>
+                                        </td>
+                                        <td>
+                                            <div class="btn-group" role="group">
+                                                <a href="{{ url_for('payments.payment_details', order_id=order.id) }}" 
+                                                   class="btn btn-sm btn-outline-primary" title="Ver detalles">
+                                                    <i class="fas fa-eye"></i>
+                                                </a>
+                                                
+                                                {% if order.can_be_approved() %}
+                                                    <form method="POST" action="{{ url_for('payments.approve_payment', order_id=order.id) }}" 
+                                                          style="display: inline;" 
+                                                          onsubmit="return confirm('¿Está seguro de aprobar esta orden de pago?')">
+                                                        <button type="submit" class="btn btn-sm btn-outline-success" title="Aprobar">
+                                                            <i class="fas fa-check"></i>
+                                                        </button>
+                                                    </form>
+                                                {% endif %}
+                                                
+                                                {% if order.can_be_paid() %}
+                                                    <button type="button" class="btn btn-sm btn-outline-info" 
+                                                            title="Marcar como pagado" 
+                                                            onclick="showMarkPaidModal({{ order.id }})">
+                                                        <i class="fas fa-money-bill-wave"></i>
+                                                    </button>
+                                                {% endif %}
+                                                
+                                                {% if order.can_be_closed() %}
+                                                    <form method="POST" action="{{ url_for('payments.close_payment', order_id=order.id) }}" 
+                                                          style="display: inline;" 
+                                                          onsubmit="return confirm('¿Está seguro de cerrar esta orden de pago?')">
+                                                        <button type="submit" class="btn btn-sm btn-outline-secondary" title="Cerrar">
+                                                            <i class="fas fa-lock"></i>
+                                                        </button>
+                                                    </form>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center py-5">
+                            <i class="fas fa-file-invoice fa-3x text-muted mb-3"></i>
+                            <h4 class="text-muted">No hay órdenes de pago</h4>
+                            <p class="text-muted">Este funcionario no tiene órdenes de pago registradas.</p>
+                            <a href="{{ url_for('payments.create_payment_order', employee_id=employee.id) }}" class="btn btn-success">
+                                <i class="fas fa-plus"></i> Crear Primera Orden
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para marcar como pagado -->
+<div class="modal fade" id="markPaidModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Marcar Orden como Pagada</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="markPaidForm" method="POST">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="payment_method" class="form-label">Método de Pago</label>
+                        <select class="form-select" id="payment_method" name="payment_method">
+                            <option value="transferencia">Transferencia Bancaria</option>
+                            <option value="efectivo">Efectivo</option>
+                            <option value="cheque">Cheque</option>
+                            <option value="otro">Otro</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="payment_reference" class="form-label">Referencia de Pago</label>
+                        <input type="text" class="form-control" id="payment_reference" name="payment_reference" 
+                               placeholder="Número de transferencia, cheque, etc.">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Marcar como Pagado</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<style>
+.avatar-lg {
+    width: 60px;
+    height: 60px;
+    font-size: 24px;
+}
+
+.table td {
+    vertical-align: middle;
+}
+
+.badge {
+    font-size: 0.75em;
+}
+
+/* Asegurar que el texto de los badges sea legible */
+.badge-info {
+    background-color: #17a2b8 !important;
+    color: #ffffff !important;
+}
+
+.badge-light {
+    background-color: #f8f9fa !important;
+    color: #212529 !important;
+    border: 1px solid #dee2e6 !important;
+}
+
+.badge-secondary {
+    background-color: #6c757d !important;
+    color: #ffffff !important;
+}
+
+.badge-success {
+    background-color: #28a745 !important;
+    color: #ffffff !important;
+}
+
+.badge-warning {
+    background-color: #ffc107 !important;
+    color: #212529 !important;
+}
+
+.badge-primary {
+    background-color: #007bff !important;
+    color: #ffffff !important;
+}
+</style>
+
+<script>
+function showMarkPaidModal(orderId) {
+    const form = document.getElementById('markPaidForm');
+    form.action = `/admin/payments/order/${orderId}/mark_paid`;
+    
+    const modal = new bootstrap.Modal(document.getElementById('markPaidModal'));
+    modal.show();
+}
+
+// Establecer mes actual por defecto
+document.addEventListener('DOMContentLoaded', function() {
+    const currentMonth = new Date().getMonth() + 1;
+    document.getElementById('month').value = currentMonth;
+});
+</script>
+{% endblock %}

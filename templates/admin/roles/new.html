@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+
+{% block title %}Nuevo Rol - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-plus me-2"></i>Crear Nuevo Rol
+            </h1>
+            <p class="text-muted mb-0">Define un nuevo rol con permisos específicos por módulo</p>
+        </div>
+        <div>
+            <a href="{{ url_for('admin_roles.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Formulario -->
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-user-tag me-2"></i>Información del Rol
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST" id="roleForm">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="name" class="form-label fw-bold">
+                                    <i class="fas fa-tag text-primary me-1"></i>Nombre del Rol
+                                </label>
+                                <input type="text" class="form-control" id="name" name="name" 
+                                       placeholder="Ej: Doctor, Enfermero, Recepcionista" required>
+                                <div class="invalid-feedback">Por favor ingresa el nombre del rol.</div>
+                                <div class="form-text">Nombre único que identifica el rol en el sistema</div>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="description" class="form-label fw-bold">
+                                    <i class="fas fa-align-left text-primary me-1"></i>Descripción
+                                </label>
+                                <textarea class="form-control" id="description" name="description" rows="3" 
+                                          placeholder="Describe el propósito y responsabilidades de este rol..."></textarea>
+                                <div class="form-text">Opcional: Explica para qué se usa este rol</div>
+                            </div>
+                        </div>
+                        
+                        <hr class="my-4">
+                        
+                        <!-- Sección de Permisos -->
+                        <div class="mb-4">
+                            <h6 class="mb-3">
+                                <i class="fas fa-shield-alt text-primary me-2"></i>Permisos por Módulo
+                            </h6>
+                            <p class="text-muted small mb-3">
+                                Selecciona qué permisos tendrá este rol en cada módulo del sistema.
+                            </p>
+                            
+                            <div class="table-responsive">
+                                <table class="table table-bordered">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Módulo</th>
+                                            <th class="text-center">
+                                                <i class="fas fa-eye text-success"></i><br>Ver
+                                            </th>
+                                            <th class="text-center">
+                                                <i class="fas fa-plus text-primary"></i><br>Crear
+                                            </th>
+                                            <th class="text-center">
+                                                <i class="fas fa-edit text-warning"></i><br>Editar
+                                            </th>
+                                            <th class="text-center">
+                                                <i class="fas fa-trash text-danger"></i><br>Eliminar
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for module in modules %}
+                                        <tr>
+                                            <td>
+                                                <strong>
+                                                    {% if module == 'patients' %}
+                                                        Pacientes
+                                                    {% elif module == 'medical_attention' %}
+                                                        Atención Médica
+                                                    {% elif module == 'inventory' %}
+                                                        Inventario
+                                                    {% elif module == 'formulas' %}
+                                                        Kit
+                                                    {% elif module == 'prescriptions' %}
+                                                        Prescripciones
+                                                    {% elif module == 'hospitalization' %}
+                                                        Hospitalización
+                                                    {% elif module == 'laboratory' %}
+                                                        Laboratorio
+                                                    {% elif module == 'admin' %}
+                                                        Administración
+                                                    {% else %}
+                                                        {{ module|title }}
+                                                    {% endif %}
+                                                </strong>
+                                                <br>
+                                                <small class="text-muted">
+                                                    {% if module == 'patients' %}
+                                                        Gestión de pacientes del sistema
+                                                    {% elif module == 'medical_attention' %}
+                                                        Registro y seguimiento de atenciones médicas
+                                                    {% elif module == 'inventory' %}
+                                                        Gestión de inventario y maletas de emergencia
+                                                    {% elif module == 'formulas' %}
+                                                        Creación y gestión de kits médicos
+                                                    {% elif module == 'prescriptions' %}
+                                                        Prescripciones médicas
+                                                    {% elif module == 'hospitalization' %}
+                                                        Gestión de hospitalizaciones
+                                                    {% elif module == 'laboratory' %}
+                                                        Exámenes y resultados de laboratorio
+                                                    {% elif module == 'admin' %}
+                                                        Administración del sistema
+                                                    {% endif %}
+                                                </small>
+                                            </td>
+                                            <td class="text-center">
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" 
+                                                           id="{{ module }}_view" name="{{ module }}_view" checked>
+                                                    <label class="form-check-label" for="{{ module }}_view">
+                                                        Ver
+                                                    </label>
+                                                </div>
+                                            </td>
+                                            <td class="text-center">
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" 
+                                                           id="{{ module }}_create" name="{{ module }}_create">
+                                                    <label class="form-check-label" for="{{ module }}_create">
+                                                        Crear
+                                                    </label>
+                                                </div>
+                                            </td>
+                                            <td class="text-center">
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" 
+                                                           id="{{ module }}_edit" name="{{ module }}_edit">
+                                                    <label class="form-check-label" for="{{ module }}_edit">
+                                                        Editar
+                                                    </label>
+                                                </div>
+                                            </td>
+                                            <td class="text-center">
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" 
+                                                           id="{{ module }}_delete" name="{{ module }}_delete">
+                                                    <label class="form-check-label" for="{{ module }}_delete">
+                                                        Eliminar
+                                                    </label>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        <div class="text-center mt-4">
+                            <button type="submit" class="btn btn-primary btn-lg">
+                                <i class="fas fa-save me-2"></i>Crear Rol
+                            </button>
+                            <a href="{{ url_for('admin_roles.index') }}" class="btn btn-outline-secondary btn-lg ms-2">
+                                <i class="fas fa-times me-2"></i>Cancelar
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Panel de Ayuda -->
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-question-circle me-2"></i>Ayuda para Crear Roles
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <h6>¿Qué es un Rol?</h6>
+                    <p class="small text-muted">
+                        Un rol define un conjunto de permisos que determinan qué puede hacer 
+                        un usuario en el sistema.
+                    </p>
+                    
+                    <h6>Tipos de Permisos:</h6>
+                    <ul class="small text-muted">
+                        <li><strong>Ver:</strong> Visualizar información del módulo</li>
+                        <li><strong>Crear:</strong> Agregar nuevos registros</li>
+                        <li><strong>Editar:</strong> Modificar registros existentes</li>
+                        <li><strong>Eliminar:</strong> Borrar registros del sistema</li>
+                    </ul>
+                    
+                    <h6>Ejemplos de Roles:</h6>
+                    <ul class="small text-muted">
+                        <li><strong>Administrador:</strong> Todos los permisos en todos los módulos</li>
+                        <li><strong>Doctor:</strong> Ver, crear y editar en pacientes y atenciones</li>
+                        <li><strong>Enfermero:</strong> Ver y editar en pacientes, crear atenciones</li>
+                        <li><strong>Recepcionista:</strong> Solo ver y crear en pacientes</li>
+                    </ul>
+                    
+                    <h6>Recomendaciones:</h6>
+                    <ul class="small text-muted">
+                        <li>Asigna solo los permisos necesarios</li>
+                        <li>Usa nombres descriptivos para los roles</li>
+                        <li>Revisa los permisos antes de crear el rol</li>
+                        <li>Considera la seguridad del sistema</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <!-- Acciones Rápidas -->
+            <div class="card mt-3">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-bolt me-2"></i>Acciones Rápidas
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="selectAllPermissions()">
+                            <i class="fas fa-check-double me-2"></i>Seleccionar Todos
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="clearAllPermissions()">
+                            <i class="fas fa-times me-2"></i>Limpiar Todos
+                        </button>
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="setViewOnly()">
+                            <i class="fas fa-eye me-2"></i>Solo Ver
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Funciones para acciones rápidas
+function selectAllPermissions() {
+    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+    checkboxes.forEach(checkbox => checkbox.checked = true);
+}
+
+function clearAllPermissions() {
+    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+    checkboxes.forEach(checkbox => checkbox.checked = false);
+}
+
+function setViewOnly() {
+    const viewCheckboxes = document.querySelectorAll('input[id$="_view"]');
+    const otherCheckboxes = document.querySelectorAll('input[type="checkbox"]:not([id$="_view"])');
+    
+    viewCheckboxes.forEach(checkbox => checkbox.checked = true);
+    otherCheckboxes.forEach(checkbox => checkbox.checked = false);
+}
+
+// Validación del formulario
+document.getElementById('roleForm').addEventListener('submit', function(e) {
+    const form = this;
+    if (!form.checkValidity()) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    form.classList.add('was-validated');
+});
+
+// Validación en tiempo real del nombre del rol
+document.getElementById('name').addEventListener('blur', function() {
+    const name = this.value.trim();
+    if (name) {
+        fetch(`/admin/roles/api/check-name?name=${encodeURIComponent(name)}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.exists) {
+                    this.setCustomValidity('Ya existe un rol con este nombre');
+                    this.classList.add('is-invalid');
+                } else {
+                    this.setCustomValidity('');
+                    this.classList.remove('is-invalid');
+                }
+            })
+            .catch(error => {
+            });
+    }
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+

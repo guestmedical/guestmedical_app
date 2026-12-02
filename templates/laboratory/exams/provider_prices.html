@@ -1,0 +1,674 @@
+{% extends "base.html" %}
+
+{% block title %}Precios de Proveedores - {{ exam.name_es }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .price-card {
+        border: 1px solid #e0e0e0;
+        border-radius: 8px;
+        padding: 1rem;
+        margin-bottom: 1rem;
+        background: #f8f9fa;
+    }
+    
+    .price-card.has-price {
+        background: #e8f5e8;
+        border-color: #28a745;
+    }
+    
+    .provider-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1rem;
+    }
+    
+    .provider-name {
+        font-weight: 600;
+        color: #333;
+    }
+    
+    .price-status {
+        font-size: 0.875rem;
+        padding: 0.25rem 0.5rem;
+        border-radius: 4px;
+    }
+    
+    .status-configured {
+        background: #d4edda;
+        color: #155724;
+    }
+    
+    .status-not-configured {
+        background: #f8d7da;
+        color: #721c24;
+    }
+    
+    .form-group {
+        margin-bottom: 1rem;
+    }
+    
+    .form-label {
+        font-weight: 500;
+        margin-bottom: 0.5rem;
+    }
+    
+    .btn-save-all {
+        margin-top: 2rem;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        min-width: 250px;
+    }
+    
+    .comparison-card {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-radius: 12px;
+        padding: 1.5rem;
+        margin-bottom: 2rem;
+    }
+    
+    .comparison-stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem;
+        margin-top: 1rem;
+    }
+    
+    .stat-item {
+        text-align: center;
+        padding: 1rem;
+        background: rgba(255,255,255,0.1);
+        border-radius: 8px;
+    }
+    
+    .stat-value {
+        font-size: 1.5rem;
+        font-weight: bold;
+        margin-bottom: 0.25rem;
+    }
+    
+    .stat-label {
+        font-size: 0.875rem;
+        opacity: 0.9;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h2 class="mb-1">
+                        <i class="fas fa-dollar-sign text-success me-2"></i>
+                        Precios de Proveedores
+                    </h2>
+                    <p class="text-muted mb-0">{{ exam.name_es }}</p>
+                </div>
+                <div>
+                    <a href="{{ url_for('laboratory.exams_index') }}" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-2"></i>Volver a Exámenes
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Información del Examen -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h5 class="card-title">
+                                <i class="fas fa-microscope text-primary me-2"></i>
+                                {{ exam.name_es }}
+                            </h5>
+                            <p class="card-text text-muted">{{ exam.description_es or 'Sin descripción' }}</p>
+                            <div class="row">
+                                <div class="col-sm-6">
+                                    <small class="text-muted">
+                                        <strong>Categoría:</strong> {{ exam.category or 'N/A' }}
+                                    </small>
+                                </div>
+                                <div class="col-sm-6">
+                                    <small class="text-muted">
+                                        <strong>Subcategoría:</strong> {{ exam.subcategory or 'N/A' }}
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <h6 class="text-muted mb-3">Precios al Público</h6>
+                            <div class="row">
+                                <div class="col-4">
+                                    <div class="text-center">
+                                        <div class="h5 text-primary mb-1">${{ "%.2f"|format(exam.base_price) }}</div>
+                                        <small class="text-muted">Precio Base</small>
+                                    </div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="text-center">
+                                        <div class="h5 text-warning mb-1">
+                                            {% if exam.urgent_price %}
+                                                ${{ "%.2f"|format(exam.urgent_price) }}
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                        </div>
+                                        <small class="text-muted">Precio Urgente</small>
+                                    </div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="text-center">
+                                        <div class="h5 text-info mb-1">
+                                            {% if exam.insurance_price %}
+                                                ${{ "%.2f"|format(exam.insurance_price) }}
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                        </div>
+                                        <small class="text-muted">Precio Seguro</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Estadísticas de Comparación -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="comparison-card">
+                <h5 class="mb-3">
+                    <i class="fas fa-chart-line me-2"></i>
+                    Análisis de Rentabilidad
+                </h5>
+                <div class="comparison-stats">
+                    <div class="stat-item">
+                        <div class="stat-value" id="totalProviders">0</div>
+                        <div class="stat-label">Proveedores Configurados</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="lowestCost">-</div>
+                        <div class="stat-label">Menor Costo</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="highestMargin">-</div>
+                        <div class="stat-label">Mayor Margen</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="avgMargin">-</div>
+                        <div class="stat-label">Margen Promedio</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Formulario de Precios por Proveedor -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-cogs me-2"></i>
+                        Configurar Precios por Proveedor
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form id="providerPricesForm">
+                        <div class="row" id="providersContainer">
+                            {% for provider in providers %}
+                            <div class="col-lg-6 mb-4">
+                                <div class="price-card" id="provider-{{ provider.id }}">
+                                    <div class="provider-header">
+                                        <div class="provider-name">{{ provider.name_es }}</div>
+                                        <span class="price-status status-not-configured" id="status-{{ provider.id }}">
+                                            Sin configurar
+                                        </span>
+                                    </div>
+                                    
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <div class="form-group">
+                                                <label class="form-label">Precio Normal</label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text">$</span>
+                                                    <input type="number" 
+                                                           class="form-control provider-price" 
+                                                           data-provider="{{ provider.id }}" 
+                                                           data-type="cost_price"
+                                                           step="0.01" 
+                                                           min="0"
+                                                           placeholder="Ej: 25.50">
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="form-group">
+                                                <label class="form-label">Precio Urgente</label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text">$</span>
+                                                    <input type="number" 
+                                                           class="form-control provider-price" 
+                                                           data-provider="{{ provider.id }}" 
+                                                           data-type="urgent_cost_price"
+                                                           step="0.01" 
+                                                           min="0"
+                                                           placeholder="Ej: 25.50">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <div class="form-group">
+                                                <label class="form-label">Tiempo Entrega (horas)</label>
+                                                <input type="number" 
+                                                       class="form-control provider-price" 
+                                                       data-provider="{{ provider.id }}" 
+                                                       data-type="delivery_time_hours"
+                                                       name="delivery_time_hours_{{ provider.id }}"
+                                                       min="1"
+                                                       placeholder="Ej: 24 horas">
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="form-group">
+                                                <label class="form-label">Tiempo Urgente (horas)</label>
+                                                <input type="number" 
+                                                       class="form-control provider-price" 
+                                                       data-provider="{{ provider.id }}" 
+                                                       data-type="urgent_delivery_hours"
+                                                       name="urgent_delivery_hours_{{ provider.id }}"
+                                                       min="1"
+                                                       placeholder="Ej: 4 horas">
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <div class="margin-info" id="margin-{{ provider.id }}" style="display: none;">
+                                            <small class="text-muted">
+                                                <strong>Margen:</strong> <span class="margin-value">0%</span>
+                                            </small>
+                                        </div>
+                                        <button type="button" 
+                                                class="btn btn-sm btn-outline-danger remove-provider" 
+                                                data-provider="{{ provider.id }}"
+                                                style="display: none;">
+                                            <i class="fas fa-trash me-1"></i>Eliminar
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Botón de Guardar -->
+        <div class="row mt-4">
+            <div class="col-12 text-center">
+                <button type="button" class="btn btn-success btn-lg btn-save-all" id="saveAllPrices">
+                    <i class="fas fa-save me-2"></i>
+                    Guardar Todos los Precios
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de Confirmación -->
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirmar Cambios</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Está seguro de que desea guardar todos los precios de proveedores?</p>
+                <div id="changesSummary"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-success" id="confirmSave">Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    const examId = {{ exam.id }};
+    const basePrice = {{ exam.base_price }};
+    const urgentPrice = {{ exam.urgent_price or 0 }};
+    
+    // Cargar precios existentes
+    loadExistingPrices();
+    
+    // Verificar si hay datos después de la carga
+    setTimeout(function() {
+        $('.price-card').each(function() {
+            const providerId = $(this).attr('id').replace('provider-', '');
+            const costPrice = $(this).find('input[data-type="cost_price"]').val();
+            const inputElement = $(this).find('input[data-type="cost_price"]');
+
+
+        });
+        
+        // Verificar si hay precios existentes en el template
+    }, 1000);
+    
+    // Función para reinicializar event listeners
+    function initializeEventListeners() {
+        // Event listeners para análisis en tiempo real
+        $(document).off('input.provider-price').on('input.provider-price', '.provider-price', function() {
+            const providerId = $(this).data('provider');
+            updateProviderStatus(providerId);
+            calculateMargins();
+            updateStatistics();
+        });
+        
+        // Event listener adicional para cambios en los campos
+        $(document).off('change.provider-price').on('change.provider-price', '.provider-price', function() {
+            const providerId = $(this).data('provider');
+            updateProviderStatus(providerId);
+            calculateMargins();
+            updateStatistics();
+        });
+    }
+    
+    // Función para verificar y corregir el estado de los elementos
+    function refreshProviderStates() {
+        $('.price-card').each(function() {
+            const providerId = $(this).attr('id').replace('provider-', '');
+            const costPrice = $(this).find('input[data-type="cost_price"]').val();
+            
+            if (costPrice && costPrice.trim() !== '' && parseFloat(costPrice) > 0) {
+                $(this).addClass('has-price');
+            } else {
+                $(this).removeClass('has-price');
+            }
+        });
+        
+        // Recalcular márgenes y estadísticas
+        calculateMargins();
+        updateStatistics();
+    }
+    
+    // Función para recargar precios desde el servidor
+    function reloadProviderPrices() {
+        // Limpiar todos los campos primero
+        $('.provider-price').val('');
+        $('.price-card').removeClass('has-price');
+        
+        // Recargar la página para obtener los datos actualizados
+        location.reload();
+    }
+    
+    // Inicializar event listeners
+    initializeEventListeners();
+    
+    $('.remove-provider').on('click', function() {
+        const providerId = $(this).data('provider');
+        removeProviderPrice(providerId);
+    });
+    
+    $('#saveAllPrices').on('click', function() {
+        showConfirmModal();
+    });
+    
+    $('#confirmSave').on('click', function() {
+        saveAllPrices();
+    });
+    
+    function loadExistingPrices() {
+        {% for provider_id, price in existing_prices.items() %}
+        (function() {
+            const providerId_{{ provider_id }} = {{ provider_id }};
+            // Cargar precio costo
+            const costPriceInput = $('#provider-' + providerId_{{ provider_id }} + ' input[data-type="cost_price"]');
+            {% if price.cost_price %}
+            costPriceInput.val({{ price.cost_price }});
+            {% endif %}
+            {% if price.urgent_cost_price %}
+            const urgentPriceInput = $('#provider-' + providerId_{{ provider_id }} + ' input[data-type="urgent_cost_price"]');
+            urgentPriceInput.val({{ price.urgent_cost_price }});
+            {% endif %}
+            
+            {% if price.delivery_time_hours %}
+            const deliveryTimeInput = $('#provider-' + providerId_{{ provider_id }} + ' input[data-type="delivery_time_hours"]');
+            deliveryTimeInput.val({{ price.delivery_time_hours }});
+            {% endif %}
+            
+            {% if price.urgent_delivery_hours %}
+            const urgentDeliveryInput = $('#provider-' + providerId_{{ provider_id }} + ' input[data-type="urgent_delivery_hours"]');
+            urgentDeliveryInput.val({{ price.urgent_delivery_hours }});
+            {% endif %}
+            
+            updateProviderStatus(providerId_{{ provider_id }});
+        })();
+        {% endfor %}
+        calculateMargins();
+        updateStatistics();
+    }
+    
+    function updateProviderStatus(providerId) {
+        const costPrice = $('#provider-' + providerId + ' input[data-type="cost_price"]').val();
+        const urgentCostPrice = $('#provider-' + providerId + ' input[data-type="urgent_cost_price"]').val();
+        const deliveryTimeHours = $('#provider-' + providerId + ' input[data-type="delivery_time_hours"]').val();
+        const urgentDeliveryHours = $('#provider-' + providerId + ' input[data-type="urgent_delivery_hours"]').val();
+        
+        const card = $('#provider-' + providerId);
+        const status = $('#status-' + providerId);
+        const removeBtn = card.find('.remove-provider');
+
+
+
+
+        // Verificar si hay al menos un campo con valor
+        const hasCostPrice = costPrice && costPrice.trim() !== '' && parseFloat(costPrice) > 0;
+        const hasUrgentCostPrice = urgentCostPrice && urgentCostPrice.trim() !== '' && parseFloat(urgentCostPrice) > 0;
+        const hasDeliveryTime = deliveryTimeHours && deliveryTimeHours.trim() !== '' && parseInt(deliveryTimeHours) > 0;
+        const hasUrgentDeliveryTime = urgentDeliveryHours && urgentDeliveryHours.trim() !== '' && parseInt(urgentDeliveryHours) > 0;
+        
+        const hasAnyData = hasCostPrice || hasUrgentCostPrice || hasDeliveryTime || hasUrgentDeliveryTime;
+        
+        if (hasAnyData) {
+            card.addClass('has-price');
+            status.removeClass('status-not-configured').addClass('status-configured').text('Configurado');
+            removeBtn.show();
+        } else {
+            card.removeClass('has-price');
+            status.removeClass('status-configured').addClass('status-not-configured').text('Sin configurar');
+            removeBtn.hide();
+        }
+    }
+    
+    function calculateMargins() {
+        $('.price-card.has-price').each(function() {
+            const marginProviderId = $(this).attr('id').replace('provider-', '');
+            const costPrice = parseFloat($(this).find('input[data-type="cost_price"]').val()) || 0;
+            if (costPrice > 0) {
+                const margin = ((basePrice - costPrice) / basePrice) * 100;
+                const marginElement = $('#margin-' + marginProviderId);
+                const marginValue = marginElement.find('.margin-value');
+                marginValue.text(margin.toFixed(1) + '%');
+                marginValue.removeClass('text-success text-warning text-danger');
+                
+                if (margin >= 30) {
+                    marginValue.addClass('text-success');
+                } else if (margin >= 15) {
+                    marginValue.addClass('text-warning');
+                } else {
+                    marginValue.addClass('text-danger');
+                }
+                
+                marginElement.show();
+            }
+        });
+    }
+    
+    function updateStatistics() {
+        const configuredProviders = $('.price-card.has-price').length;
+        const costPrices = [];
+        const margins = [];
+        
+        $('.price-card.has-price').each(function() {
+            const costPrice = parseFloat($(this).find('input[data-type="cost_price"]').val()) || 0;
+            if (costPrice > 0) {
+                costPrices.push(costPrice);
+                const margin = ((basePrice - costPrice) / basePrice) * 100;
+                margins.push(margin);
+            }
+        });
+        
+        $('#totalProviders').text(configuredProviders);
+        
+        if (costPrices.length > 0) {
+            $('#lowestCost').text('$' + Math.min(...costPrices).toFixed(2));
+            $('#highestMargin').text(Math.max(...margins).toFixed(1) + '%');
+            $('#avgMargin').text((margins.reduce((a, b) => a + b, 0) / margins.length).toFixed(1) + '%');
+        }
+    }
+    
+    function removeProviderPrice(providerId) {
+        if (confirm('¿Está seguro de que desea eliminar el precio de este proveedor?')) {
+            $.ajax({
+                url: `/laboratory/api/exams/${examId}/provider-prices/${providerId}`,
+                method: 'DELETE',
+                success: function(response) {
+                    if (response.success) {
+                        // Limpiar formulario
+                        $('#provider-' + providerId + ' input').val('');
+                        updateProviderStatus(providerId);
+                        calculateMargins();
+                        updateStatistics();
+                        
+                        showAlert('success', 'Precio eliminado exitosamente');
+                    } else {
+                        showAlert('danger', response.message);
+                    }
+                },
+                error: function() {
+                    showAlert('danger', 'Error al eliminar el precio');
+                }
+            });
+        }
+    }
+    
+    function showConfirmModal() {
+        const changes = [];
+        let hasChanges = false;
+        
+        $('.price-card.has-price').each(function() {
+            const summaryProviderId = $(this).attr('id').replace('provider-', '');
+            const providerName = $(this).find('.provider-name').text();
+            const costPrice = $(this).find('input[data-type="cost_price"]').val();
+            
+            changes.push(`<li><strong>${providerName}:</strong> $${costPrice}</li>`);
+            hasChanges = true;
+        });
+        
+        if (!hasChanges) {
+            showAlert('warning', 'No hay precios configurados para guardar');
+            return;
+        }
+        
+        $('#changesSummary').html(`<ul class="mb-0">${changes.join('')}</ul>`);
+        $('#confirmModal').modal('show');
+    }
+    
+    function saveAllPrices() {
+        const prices = [];
+        
+        $('.price-card.has-price').each(function() {
+            const saveProviderId = $(this).attr('id').replace('provider-', '');
+            const costPrice = $(this).find('input[data-type="cost_price"]').val();
+            const urgentCostPrice = $(this).find('input[data-type="urgent_cost_price"]').val();
+            const deliveryTimeHours = $(this).find('input[data-type="delivery_time_hours"]').val();
+            const urgentDeliveryHours = $(this).find('input[data-type="urgent_delivery_hours"]').val();
+            
+            // Validar que cost_price no esté vacío
+            if (costPrice && costPrice.trim() !== '') {
+                prices.push({
+                    provider_id: parseInt(saveProviderId),
+                    cost_price: parseFloat(costPrice),
+                    urgent_cost_price: urgentCostPrice && urgentCostPrice.trim() !== '' ? parseFloat(urgentCostPrice) : null,
+                    delivery_time_hours: deliveryTimeHours && deliveryTimeHours.trim() !== '' ? parseInt(deliveryTimeHours) : null,
+                    urgent_delivery_hours: urgentDeliveryHours && urgentDeliveryHours.trim() !== '' ? parseInt(urgentDeliveryHours) : null
+                });
+            }
+        });
+        $.ajax({
+            url: `/laboratory/api/exams/${examId}/provider-prices`,
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ prices: prices }),
+            success: function(response) {
+                if (response.success) {
+                    $('#confirmModal').modal('hide');
+                    showAlert('success', response.message);
+                    // Recargar los datos desde el servidor en lugar de recargar la página
+                    setTimeout(function() {
+                        reloadProviderPrices();
+                    }, 1000);
+                } else {
+                    showAlert('danger', response.message);
+                    // No recargar la página si hay error, mantener el estado actual
+                    // Reinicializar event listeners y estado después del error
+                    setTimeout(function() {
+                        initializeEventListeners();
+                        refreshProviderStates();
+                    }, 100);
+                }
+            },
+            error: function(xhr, status, error) {
+                let errorMessage = 'Error al guardar los precios';
+                if (xhr.responseJSON && xhr.responseJSON.message) {
+                    errorMessage = xhr.responseJSON.message;
+                }
+                showAlert('danger', errorMessage);
+                // No recargar la página si hay error, mantener el estado actual
+                // Reinicializar event listeners y estado después del error
+                setTimeout(function() {
+                    initializeEventListeners();
+                    refreshProviderStates();
+                }, 100);
+            }
+        });
+    }
+    
+    function showAlert(type, message) {
+        const alertHtml = `
+            <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        `;
+        
+        $('body').prepend(alertHtml);
+        
+        setTimeout(function() {
+            $('.alert').fadeOut();
+        }, 5000);
+    }
+});
+</script>
+{% endblock %}
+

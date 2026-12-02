@@ -1,0 +1,96 @@
+<!-- Componente para mostrar distribución de stock por ubicaciones -->
+<div class="stock-distribution">
+    {% set stock_info = item.get_stock_by_location() %}
+    
+    {% if stock_info.distribution %}
+        <div class="row">
+            {% for location in stock_info.distribution %}
+            <div class="col-6 col-md-4 mb-2">
+                <div class="card border-0 bg-light">
+                    <div class="card-body p-2">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-0 text-truncate" title="{{ location.location_name }}">
+                                    {{ location.location_name }}
+                                </h6>
+                                <small class="text-muted">{{ location.location_code }}</small>
+                            </div>
+                            <div class="text-end">
+                                <span class="badge bg-primary fs-6">{{ location.stock }}</span>
+                                <br>
+                                <small class="text-muted">{{ item.unit_measure or 'unid' }}</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        
+        <!-- Total del item -->
+        <div class="row mt-2">
+            <div class="col-12">
+                <div class="alert alert-info mb-0 py-2">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span><i class="fas fa-calculator me-2"></i><strong>Total Disponible:</strong></span>
+                        <span class="badge bg-info fs-6">{{ stock_info.total_stock }} {{ item.unit_measure or 'unidades' }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% else %}
+        <div class="text-center py-3">
+            <i class="fas fa-box-open fa-2x text-muted mb-2"></i>
+            <p class="text-muted mb-0">Sin stock en ubicaciones</p>
+        </div>
+    {% endif %}
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

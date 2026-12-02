@@ -1,0 +1,357 @@
+{% extends "base.html" %}
+
+{% block title %}Nueva Fórmula - GUESTMEDICAL{% endblock %}
+
+{% block extra_css %}
+<style>
+.item-dropdown {
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
+    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+    background: white;
+    z-index: 1000;
+}
+
+.item-option:hover {
+    background-color: #f8f9fa;
+}
+
+.item-option:last-child {
+    border-bottom: none !important;
+}
+
+.item-search.is-valid {
+    border-color: #198754;
+}
+
+.item-search.is-invalid {
+    border-color: #dc3545;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-plus me-2"></i>Nuevo Kit
+            </h1>
+            <p class="text-muted mb-0">Crea un nuevo kit predeterminada con insumos específicos</p>
+        </div>
+        <div>
+            <a href="{{ url_for('formulas.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Formulario -->
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-pills me-2"></i>Información del Kit
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST" id="formulaForm">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="name" class="form-label fw-bold">
+                                    <i class="fas fa-tag text-primary me-1"></i>Nombre del Kit
+                                </label>
+                                <input type="text" class="form-control" id="name" name="name" 
+                                       placeholder="Ej: Medicina vía Suero" required>
+                                <div class="invalid-feedback">Por favor ingresa el nombre del kit.</div>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="category" class="form-label fw-bold">
+                                    <i class="fas fa-layer-group text-primary me-1"></i>Categoría
+                                </label>
+                                <select class="form-select" id="category" name="category" required>
+                                    <option value="">Seleccionar categoría...</option>
+                                    <option value="ENFERMEDADES GASTROINTESTINALES">ENFERMEDADES GASTROINTESTINALES</option>
+                                    <option value="MAL DE ALTURA">MAL DE ALTURA</option>
+                                    <option value="ENFERMEDAD RESPIRATORIA">ENFERMEDAD RESPIRATORIA</option>
+                                    <option value="ENFERMEDAD CARDIOVASCULAR">ENFERMEDAD CARDIOVASCULAR</option>
+                                    <option value="CURACIÓN AVANZADA">CURACIÓN AVANZADA</option>
+                                    <option value="OTRO">OTRO</option>
+                                </select>
+                                <div class="invalid-feedback">Por favor selecciona una categoría.</div>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="description" class="form-label fw-bold">
+                                <i class="fas fa-align-left text-primary me-1"></i>Descripción
+                            </label>
+                            <textarea class="form-control" id="description" name="description" rows="3" 
+                                      placeholder="Describe el propósito y uso de este kit..."></textarea>
+                            <div class="form-text">Opcional: Describe para qué se usa este kit</div>
+                        </div>
+                        
+                        <hr class="my-4">
+                        
+                        <!-- Sección de Items -->
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h6 class="mb-0">
+                                <i class="fas fa-list-ul text-primary me-2"></i>Insumos del kit
+                            </h6>
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="addItemRow()">
+                                <i class="fas fa-plus me-1"></i>Agregar Item
+                            </button>
+                        </div>
+                        
+                        <div id="itemsContainer">
+                            <!-- Las filas de items se agregarán dinámicamente aquí -->
+                        </div>
+                        
+                        <div class="text-center mt-4">
+                            <button type="submit" class="btn btn-primary btn-lg">
+                                <i class="fas fa-save me-2"></i>Crear Kit
+                            </button>
+                            <a href="{{ url_for('formulas.index') }}" class="btn btn-outline-secondary btn-lg ms-2">
+                                <i class="fas fa-times me-2"></i>Cancelar
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Panel de Ayuda -->
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header">
+                    <h6 class="card-title mb-0">
+                        <i class="fas fa-question-circle me-2"></i>Ayuda
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <h6>¿Qué es un kit Médico?</h6>
+                    <p class="small text-muted">
+                        Un Kit médico es una combinación predeterminada de insumos que se utilizan 
+                        juntos para un procedimiento o tratamiento específico.
+                    </p>
+                    
+                    <h6>Ejemplos de Kit:</h6>
+                    <ul class="small text-muted">
+                        <li><strong>Medicina vía Suero:</strong> Suero, jeringa, aguja, medicamento</li>
+                        <li><strong>Kit de Emergencia:</strong> Guantes, mascarilla, antiséptico, vendas</li>
+                        <li><strong>Procedimiento Quirúrgico:</strong> Bisturí, gasas, suturas, antiséptico</li>
+                    </ul>
+                    
+                    <h6>Beneficios:</h6>
+                    <ul class="small text-muted">
+                        <li>Estandarización de procedimientos</li>
+                        <li>Control de inventario</li>
+                        <li>Mejora en la atención médica</li>
+                        <li>Reducción de errores</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let itemCounter = 0;
+
+function addItemRow() {
+    itemCounter++;
+    const container = document.getElementById('itemsContainer');
+    
+    const row = document.createElement('div');
+    row.className = 'row mb-3 item-row';
+    row.id = `item-row-${itemCounter}`;
+    
+    row.innerHTML = `
+        <div class="col-md-5">
+            <div class="position-relative">
+                <input type="text" class="form-control item-search" 
+                       placeholder="Buscar insumo..." 
+                       data-counter="${itemCounter}"
+                       autocomplete="off">
+                <input type="hidden" name="item_id[]" class="item-id-input" required>
+                <div class="item-dropdown position-absolute w-100" style="display: none; z-index: 1000; background: white; border: 1px solid #ccc; max-height: 200px; overflow-y: auto;">
+                    <!-- Los resultados de búsqueda aparecerán aquí -->
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <input type="number" class="form-control" name="quantity[]" 
+                   placeholder="Cantidad" min="1" value="1" required>
+        </div>
+        <div class="col-md-3">
+            <input type="text" class="form-control" name="notes[]" 
+                   placeholder="Notas (opcional)">
+        </div>
+        <div class="col-md-1">
+            <button type="button" class="btn btn-outline-danger btn-sm" 
+                    onclick="removeItemRow(${itemCounter})" title="Eliminar">
+                <i class="fas fa-trash"></i>
+            </button>
+        </div>
+    `;
+    
+    container.appendChild(row);
+}
+
+function removeItemRow(counter) {
+    const row = document.getElementById(`item-row-${counter}`);
+    if (row) {
+                row.remove();
+            }
+}
+
+// Agregar primera fila al cargar la página
+document.addEventListener('DOMContentLoaded', function() {
+    addItemRow();
+    setupItemSearch();
+});
+
+// Configurar búsqueda de ítems
+function setupItemSearch() {
+    // Event delegation para manejar los campos de búsqueda dinámicos
+    document.addEventListener('input', function(e) {
+        if (e.target.classList.contains('item-search')) {
+            const searchTerm = e.target.value.trim();
+            const counter = e.target.dataset.counter;
+            
+            if (searchTerm.length >= 2) {
+                searchItems(searchTerm, counter);
+            } else {
+                hideDropdown(counter);
+            }
+        }
+    });
+    
+    // Ocultar dropdown al hacer clic fuera
+    document.addEventListener('click', function(e) {
+        if (!e.target.closest('.position-relative')) {
+            document.querySelectorAll('.item-dropdown').forEach(dropdown => {
+                dropdown.style.display = 'none';
+            });
+        }
+    });
+}
+
+// Buscar ítems
+function searchItems(searchTerm, counter) {
+    fetch(`/formulas/api/search-items?q=${encodeURIComponent(searchTerm)}`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            displaySearchResults(data, counter);
+        })
+        .catch(error => {
+            // Mostrar mensaje de error en el dropdown
+            const searchInput = document.querySelector(`[data-counter="${counter}"]`);
+            const dropdown = searchInput.nextElementSibling.nextElementSibling;
+            dropdown.innerHTML = '<div class="p-2 text-danger">Error al buscar ítems. Verifica tu conexión.</div>';
+            dropdown.style.display = 'block';
+        });
+}
+
+// Mostrar resultados de búsqueda
+function displaySearchResults(items, counter) {
+    const searchInput = document.querySelector(`[data-counter="${counter}"]`);
+    const dropdown = searchInput.nextElementSibling.nextElementSibling;
+    
+    dropdown.innerHTML = '';
+    
+    if (items.length === 0) {
+        dropdown.innerHTML = '<div class="p-2 text-muted">No se encontraron ítems</div>';
+    } else {
+        items.forEach((item, index) => {
+            const itemDiv = document.createElement('div');
+            itemDiv.className = 'p-2 border-bottom item-option';
+            itemDiv.style.cursor = 'pointer';
+            itemDiv.innerHTML = `
+                <div class="fw-bold">${item.name}</div>
+                <small class="text-muted">Código: ${item.item_code} | Stock: ${item.current_stock} ${item.unit_measure}</small>
+            `;
+            
+            itemDiv.addEventListener('click', function() {
+                selectItem(item, counter);
+            });
+            
+            dropdown.appendChild(itemDiv);
+        });
+    }
+    
+    dropdown.style.display = 'block';
+}
+
+// Seleccionar ítem
+function selectItem(item, counter) {
+    const searchInput = document.querySelector(`[data-counter="${counter}"]`);
+    const hiddenInput = searchInput.nextElementSibling;
+    const dropdown = hiddenInput.nextElementSibling;
+    
+    searchInput.value = `${item.name} (${item.item_code})`;
+    hiddenInput.value = item.id;
+    
+    dropdown.style.display = 'none';
+    
+    // Marcar como válido
+    searchInput.classList.remove('is-invalid');
+    searchInput.classList.add('is-valid');
+}
+
+// Ocultar dropdown
+function hideDropdown(counter) {
+    const dropdown = document.querySelector(`[data-counter="${counter}"]`).nextElementSibling.nextElementSibling;
+    dropdown.style.display = 'none';
+}
+
+// Validación del formulario
+document.getElementById('formulaForm').addEventListener('submit', function(e) {
+    const form = this;
+    
+    // Validar que todos los ítems estén seleccionados
+    const itemInputs = form.querySelectorAll('.item-id-input');
+    let isValid = true;
+    
+    itemInputs.forEach(input => {
+        if (!input.value) {
+            const searchInput = input.previousElementSibling;
+            searchInput.classList.add('is-invalid');
+            searchInput.classList.remove('is-valid');
+            isValid = false;
+        }
+    });
+    
+    if (!isValid) {
+        e.preventDefault();
+        e.stopPropagation();
+        alert('Por favor selecciona todos los insumos antes de continuar.');
+    }
+    
+    if (!form.checkValidity()) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    form.classList.add('was-validated');
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+

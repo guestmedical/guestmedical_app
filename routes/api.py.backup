@@ -1,0 +1,2293 @@
+"""
+API Routes para GUESTMEDICAL
+Endpoints para servicios, fórmulas, inventario y laboratorio
+"""
+
+from flask import Blueprint, jsonify, request
+from flask_login import login_required, current_user
+from models.service import Service
+from models.formula import Formula
+from models.inventory import InventoryItem
+from models.laboratory import LaboratoryExam
+
+api_bp = Blueprint('api', __name__, url_prefix='/api')
+
+@api_bp.route('/services')
+@login_required
+def get_services():
+    """Obtener lista de servicios"""
+    try:
+        services = Service.query.filter_by(is_active=True).all()
+        return jsonify({
+            'success': True,
+            'services': [{
+                'id': service.id,
+                'name': service.name_es,  # Usar name_es directamente
+                'name_es': service.name_es,
+                'description': service.description_es,  # Usar description_es directamente
+                'description_es': service.description_es,
+                'base_price': float(service.base_price) if service.base_price else 0
+            } for service in services]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@api_bp.route('/formulas')
+@login_required
+def get_formulas():
+    """Obtener lista de fórmulas"""
+    try:
+        formulas = Formula.query.filter_by(is_active=True).all()
+        return jsonify({
+            'success': True,
+            'formulas': [{
+                'id': formula.id,
+                'name': formula.name,
+                'description': formula.description,
+                'base_price': 0  # Las fórmulas no tienen precio base
+            } for formula in formulas]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@api_bp.route('/inventory-items')
+@login_required
+def get_inventory_items():
+    """Obtener lista de items de inventario"""
+    try:
+        items = InventoryItem.query.filter_by(is_active=True).all()
+        return jsonify({
+            'success': True,
+            'items': [{
+                'id': item.id,
+                'name': item.name,
+                'description': item.description,
+                'current_stock': item.current_stock,
+                'unit_measure': item.unit_measure,
+                'sale_price': float(item.sale_price) if item.sale_price else 0
+            } for item in items]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@api_bp.route('/laboratory-exams')
+@login_required
+def get_laboratory_exams():
+    """Obtener lista de exámenes de laboratorio"""
+    try:
+        exams = LaboratoryExam.query.filter_by(is_active=True).all()
+        return jsonify({
+            'success': True,
+            'exams': [{
+                'id': exam.id,
+                'name': exam.name_es,  # Usar name_es directamente
+                'name_es': exam.name_es,
+                'description': exam.description_es,  # Usar description_es directamente
+                'description_es': exam.description_es,
+                'base_price': float(exam.base_price) if exam.base_price else 0,
+                'urgent_price': float(exam.urgent_price) if exam.urgent_price else 0,
+                'insurance_price': float(exam.insurance_price) if exam.insurance_price else 0
+            } for exam in exams]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+# Rutas de búsqueda
+@api_bp.route('/services/search')
+@login_required
+def search_services():
+    """Buscar servicios por nombre"""
+    try:
+        query = request.args.get('q', '').strip()
+        if not query:
+            services = Service.query.filter_by(is_active=True).limit(20).all()
+        else:
+            services = Service.query.filter(
+                Service.is_active == True,
+                (Service.name_es.ilike(f'%{query}%') | 
+                 Service.name_en.ilike(f'%{query}%') |
+                 Service.description_es.ilike(f'%{query}%') |
+                 Service.description_en.ilike(f'%{query}%'))
+            ).limit(20).all()
+        
+        return jsonify({
+            'success': True,
+            'services': [{
+                'id': service.id,
+                'name': service.name_es,  # Usar name_es directamente
+                'name_es': service.name_es,
+                'description': service.description_es,  # Usar description_es directamente
+                'description_es': service.description_es,
+                'base_price': float(service.base_price) if service.base_price else 0
+            } for service in services]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@api_bp.route('/formulas/search')
+@login_required
+def search_formulas():
+    """Buscar fórmulas por nombre"""
+    try:
+        query = request.args.get('q', '').strip()
+        if not query:
+            formulas = Formula.query.filter_by(is_active=True).limit(20).all()
+        else:
+            formulas = Formula.query.filter(
+                Formula.is_active == True,
+                (Formula.name.ilike(f'%{query}%') | 
+                 Formula.description.ilike(f'%{query}%'))
+            ).limit(20).all()
+        
+        return jsonify({
+            'success': True,
+            'formulas': [{
+                'id': formula.id,
+                'name': formula.name,
+                'description': formula.description,
+                'base_price': 0  # Las fórmulas no tienen precio base
+            } for formula in formulas]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@api_bp.route('/inventory-items/search')
+@login_required
+def search_inventory_items():
+    """Buscar items de inventario por nombre"""
+    try:
+        query = request.args.get('q', '').strip()
+        if not query:
+            items = InventoryItem.query.filter_by(is_active=True).limit(20).all()
+        else:
+            items = InventoryItem.query.filter(
+                InventoryItem.is_active == True,
+                (InventoryItem.name.ilike(f'%{query}%') | 
+                 InventoryItem.description.ilike(f'%{query}%'))
+            ).limit(20).all()
+        
+        return jsonify({
+            'success': True,
+            'items': [{
+                'id': item.id,
+                'name': item.name,
+                'description': item.description,
+                'current_stock': item.current_stock,
+                'unit_measure': item.unit_measure,
+                'sale_price': float(item.sale_price) if item.sale_price else 0
+            } for item in items]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@api_bp.route('/laboratory-exams/search')
+@login_required
+def search_laboratory_exams():
+    """Buscar exámenes de laboratorio por nombre"""
+    try:
+        query = request.args.get('q', '').strip()
+        if not query:
+            exams = LaboratoryExam.query.filter_by(is_active=True).limit(20).all()
+        else:
+            exams = LaboratoryExam.query.filter(
+                LaboratoryExam.is_active == True,
+                (LaboratoryExam.name_es.ilike(f'%{query}%') | 
+                 LaboratoryExam.name_en.ilike(f'%{query}%') |
+                 LaboratoryExam.description_es.ilike(f'%{query}%') |
+                 LaboratoryExam.description_en.ilike(f'%{query}%'))
+            ).limit(20).all()
+        
+        return jsonify({
+            'success': True,
+            'exams': [{
+                'id': exam.id,
+                'name': exam.name_es,  # Usar name_es directamente
+                'name_es': exam.name_es,
+                'description': exam.description_es,  # Usar description_es directamente
+                'description_es': exam.description_es,
+                'base_price': float(exam.base_price) if exam.base_price else 0,
+                'urgent_price': float(exam.urgent_price) if exam.urgent_price else 0,
+                'insurance_price': float(exam.insurance_price) if exam.insurance_price else 0
+            } for exam in exams]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500# Rutas para agregar items a atención médica
+@api_bp.route('/medical-attention/<int:attention_id>/add-service', methods=['POST'])
+@login_required
+def add_service_to_attention(attention_id):
+    """Agregar servicio a atención médica"""
+    try:
+        data = request.get_json()
+        service_id = data.get('service_id')
+        quantity = data.get('quantity', 1)
+        
+        if not service_id:
+            return jsonify({'success': False, 'message': 'ID de servicio requerido'}), 400
+        
+        # Verificar que la atención médica existe
+        from models.medical_attention import MedicalAttention
+        attention = MedicalAttention.query.get_or_404(attention_id)
+        
+        # Verificar que el servicio existe
+        service = Service.query.get_or_404(service_id)
+        
+        # Crear relación
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Verificar si ya existe este servicio en la atención
+        existing_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if existing_service:
+            # Si ya existe, actualizar la cantidad
+            existing_service.quantity += quantity
+            db.session.commit()
+            message = f'Cantidad de servicio actualizada (total: {existing_service.quantity})'
+        else:
+            # Si no existe, crear nueva relación
+            attention_service = MedicalAttentionService(
+                medical_attention_id=attention_id,
+                service_id=service_id,
+                quantity=quantity,
+                created_by=current_user.id
+            )
+            db.session.add(attention_service)
+            db.session.commit()
+            message = 'Servicio agregado correctamente'
+        
+        return jsonify({
+            'success': True,
+            'message': message,
+            'service': {
+                'id': service.id,
+                'name': service.name_es,
+                'quantity': existing_service.quantity if existing_service else quantity
+            }
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@api_bp.route('/medical-attention/<int:attention_id>/add-formula', methods=['POST'])
+@login_required
+def add_formula_to_attention(attention_id):
+    """Agregar fórmula a atención médica"""
+    try:
+        data = request.get_json()
+        formula_id = data.get('formula_id')
+        quantity = data.get('quantity', 1)
+        
+        if not formula_id:
+            return jsonify({'success': False, 'message': 'ID de fórmula requerido'}), 400
+        
+        # Verificar que la atención médica existe
+        from models.medical_attention import MedicalAttention
+        attention = MedicalAttention.query.get_or_404(attention_id)
+        
+        # Verificar que la fórmula existe
+        formula = Formula.query.get_or_404(formula_id)
+        
+        # Crear relación
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Verificar si ya existe esta fórmula en la atención
+        existing_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if existing_formula:
+            # Si ya existe, actualizar la cantidad
+            existing_formula.quantity += quantity
+            db.session.commit()
+            message = f'Cantidad de fórmula actualizada (total: {existing_formula.quantity})'
+        else:
+            # Si no existe, crear nueva relación
+            attention_formula = MedicalAttentionFormula(
+                medical_attention_id=attention_id,
+                formula_id=formula_id,
+                quantity=quantity,
+                created_by=current_user.id
+            )
+            db.session.add(attention_formula)
+            db.session.commit()
+            message = 'Fórmula agregada correctamente'
+        
+        return jsonify({
+            'success': True,
+            'message': message,
+            'formula': {
+                'id': formula.id,
+                'name': formula.name,
+                'quantity': existing_formula.quantity if existing_formula else quantity
+            }
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@api_bp.route('/medical-attention/<int:attention_id>/add-inventory', methods=['POST'])
+@login_required
+def add_inventory_to_attention(attention_id):
+    """Agregar item de inventario a atención médica"""
+    try:
+        data = request.get_json()
+        inventory_id = data.get('inventory_id')
+        quantity = data.get('quantity', 1)
+        batch_number = data.get('batch_number', '')
+        
+        if not inventory_id:
+            return jsonify({'success': False, 'message': 'ID de inventario requerido'}), 400
+        
+        # Verificar que la atención médica existe
+        from models.medical_attention import MedicalAttention
+        attention = MedicalAttention.query.get_or_404(attention_id)
+        
+        # Verificar que el item de inventario existe
+        inventory_item = InventoryItem.query.get_or_404(inventory_id)
+        
+        # Crear relación
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Verificar si ya existe este item en la atención
+        existing_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if existing_inventory:
+            # Si ya existe, actualizar la cantidad
+            existing_inventory.quantity += quantity
+            if batch_number:
+                existing_inventory.notes = f"Lote: {batch_number}"
+            db.session.commit()
+            message = f'Cantidad de inventario actualizada (total: {existing_inventory.quantity})'
+        else:
+            # Si no existe, crear nueva relación
+            attention_inventory = MedicalAttentionInventory(
+                medical_attention_id=attention_id,
+                inventory_item_id=inventory_id,
+                quantity=quantity,
+                notes=f"Lote: {batch_number}" if batch_number else None,
+                created_by=current_user.id
+            )
+            db.session.add(attention_inventory)
+            db.session.commit()
+            message = 'Item de inventario agregado correctamente'
+        
+        return jsonify({
+            'success': True,
+            'message': message,
+            'inventory': {
+                'id': inventory_item.id,
+                'name': inventory_item.name,
+                'quantity': existing_inventory.quantity if existing_inventory else quantity,
+                'batch_number': batch_number
+            }
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@api_bp.route('/medical-attention/<int:attention_id>/add-laboratory', methods=['POST'])
+@login_required
+def add_laboratory_to_attention(attention_id):
+    """Agregar examen de laboratorio a atención médica"""
+    try:
+        data = request.get_json()
+        exam_id = data.get('exam_id')
+        quantity = data.get('quantity', 1)
+        price_type = data.get('price_type', 'base_price')  # base_price, urgent_price, insurance_price
+        
+        if not exam_id:
+            return jsonify({'success': False, 'message': 'ID de examen requerido'}), 400
+        
+        # Verificar que la atención médica existe
+        from models.medical_attention import MedicalAttention
+        attention = MedicalAttention.query.get_or_404(attention_id)
+        
+        # Verificar que el examen existe
+        exam = LaboratoryExam.query.get_or_404(exam_id)
+        
+        # Calcular precio según tipo
+        if price_type == 'urgent_price':
+            price = exam.urgent_price or exam.base_price or 0
+        elif price_type == 'insurance_price':
+            price = exam.insurance_price or exam.base_price or 0
+        else:
+            price = exam.base_price or 0
+        
+        # Crear relación
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar o crear cotización de laboratorio para esta atención
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            # Crear nueva cotización
+            lab_quote = LaboratoryQuote(
+                patient_id=attention.patient_id,
+                medical_attention_id=attention_id,
+                total_amount=0,
+                created_by=current_user.id
+            )
+            db.session.add(lab_quote)
+            db.session.flush()  # Para obtener el ID
+        
+        # Verificar si ya existe este examen en la cotización
+        existing_exam = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if existing_exam:
+            # Si ya existe, actualizar la cantidad
+            existing_exam.quantity += quantity
+            existing_exam.total_price = existing_exam.unit_price * existing_exam.quantity
+            db.session.commit()
+            message = f'Cantidad de examen actualizada (total: {existing_exam.quantity})'
+        else:
+            # Si no existe, crear nuevo item
+            attention_lab = LaboratoryQuoteItem(
+                laboratory_quote_id=lab_quote.id,
+                laboratory_exam_id=exam_id,
+                exam_name=exam.name_es,
+                exam_description=exam.description_es,
+                unit_price=price,
+                quantity=quantity,
+                total_price=price * quantity
+            )
+            db.session.add(attention_lab)
+            db.session.commit()
+            message = 'Examen de laboratorio agregado correctamente'
+        
+        return jsonify({
+            'success': True,
+            'message': message,
+            'laboratory': {
+                'id': exam.id,
+                'name': exam.name_es,
+                'quantity': existing_exam.quantity if existing_exam else quantity,
+                'price': float(price),
+                'price_type': price_type
+            }
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ===== RUTAS PARA ELIMINAR ITEMS =====
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-service/<int:service_id>', methods=['DELETE'])
+@login_required
+def remove_service_from_attention(attention_id, service_id):
+    """Eliminar servicio de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionService
+        from extensions import db
+        
+        # Buscar la relación
+        attention_service = MedicalAttentionService.query.filter_by(
+            medical_attention_id=attention_id,
+            service_id=service_id
+        ).first()
+        
+        if not attention_service:
+            return jsonify({'success': False, 'message': 'Servicio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_service.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este servicio'}), 403
+        
+        db.session.delete(attention_service)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Servicio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-formula/<int:formula_id>', methods=['DELETE'])
+@login_required
+def remove_formula_from_attention(attention_id, formula_id):
+    """Eliminar fórmula de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionFormula
+        from extensions import db
+        
+        # Buscar la relación
+        attention_formula = MedicalAttentionFormula.query.filter_by(
+            medical_attention_id=attention_id,
+            formula_id=formula_id
+        ).first()
+        
+        if not attention_formula:
+            return jsonify({'success': False, 'message': 'Fórmula no encontrada'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_formula.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar esta fórmula'}), 403
+        
+        db.session.delete(attention_formula)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Fórmula eliminada correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-inventory/<int:inventory_id>', methods=['DELETE'])
+@login_required
+def remove_inventory_from_attention(attention_id, inventory_id):
+    """Eliminar item de inventario de atención médica"""
+    try:
+        from models.medical_attention import MedicalAttentionInventory
+        from extensions import db
+        
+        # Buscar la relación
+        attention_inventory = MedicalAttentionInventory.query.filter_by(
+            medical_attention_id=attention_id,
+            inventory_item_id=inventory_id
+        ).first()
+        
+        if not attention_inventory:
+            return jsonify({'success': False, 'message': 'Item de inventario no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que lo creó puede eliminarlo
+        if attention_inventory.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este item de inventario'}), 403
+        
+        db.session.delete(attention_inventory)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Item de inventario eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@api_bp.route('/medical-attention/<int:attention_id>/remove-laboratory/<int:exam_id>', methods=['DELETE'])
+@login_required
+def remove_laboratory_from_attention(attention_id, exam_id):
+    """Eliminar examen de laboratorio de atención médica"""
+    try:
+        from models.medical_attention import LaboratoryQuote, LaboratoryQuoteItem
+        from extensions import db
+        
+        # Buscar la cotización de laboratorio
+        lab_quote = LaboratoryQuote.query.filter_by(
+            medical_attention_id=attention_id
+        ).first()
+        
+        if not lab_quote:
+            return jsonify({'success': False, 'message': 'Cotización de laboratorio no encontrada'}), 404
+        
+        # Buscar el item específico
+        lab_item = LaboratoryQuoteItem.query.filter_by(
+            laboratory_quote_id=lab_quote.id,
+            laboratory_exam_id=exam_id
+        ).first()
+        
+        if not lab_item:
+            return jsonify({'success': False, 'message': 'Examen de laboratorio no encontrado'}), 404
+        
+        # Verificar permisos - solo el usuario que creó la cotización puede eliminar
+        if lab_quote.created_by != current_user.id:
+            return jsonify({'success': False, 'message': 'No tienes permisos para eliminar este examen de laboratorio'}), 403
+        
+        db.session.delete(lab_item)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Examen de laboratorio eliminado correctamente'
+        })
+        
+    except Exception as e:
+        from extensions import db
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500

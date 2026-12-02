@@ -1,0 +1,305 @@
+{% extends "base.html" %}
+
+{% block title %}Nuevo Examen Complementario - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-plus text-dark"></i>
+                Nuevo Examen Complementario
+            </h1>
+            <p class="text-muted">Crear un nuevo examen Complementario</p>
+        </div>
+        <div>
+            <a href="{{ url_for('laboratory.exams_index') }}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Volver
+            </a>
+        </div>
+    </div>
+
+    <!-- Formulario -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-microscope"></i> Información del Examen
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST" id="examForm">
+                        <!-- Información Básica -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-primary mb-3">
+                                    <i class="fas fa-info-circle"></i> Información Básica
+                                </h5>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="name_es" class="form-label">
+                                    <i class="fas fa-language"></i> Nombre en Español *
+                                </label>
+                                <input type="text" class="form-control" id="name_es" name="name_es" 
+                                       required maxlength="200" placeholder="Ej: Hemograma Completo">
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="name_en" class="form-label">
+                                    <i class="fas fa-language"></i> Nombre en Inglés *
+                                </label>
+                                <input type="text" class="form-control" id="name_en" name="name_en" 
+                                       required maxlength="200" placeholder="Ej: Complete Blood Count">
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="metropolylab_code" class="form-label">
+                                    <i class="fas fa-barcode"></i> Código METROPOLYLAB
+                                </label>
+                                <input type="text" class="form-control" id="metropolylab_code" name="metropolylab_code" 
+                                       maxlength="50" placeholder="Ej: HEMO001, BIO002">
+                                <small class="form-text text-muted">Código independiente del laboratorio METROPOLYLAB</small>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="category" class="form-label">
+                                    <i class="fas fa-tags"></i> Categoría
+                                </label>
+                                <select class="form-control" id="category" name="category">
+                                    <option value="">Seleccionar categoría</option>
+                                    <option value="Sangre">Sangre</option>
+                                    <option value="Orina">Orina</option>
+                                    <option value="Heces">Heces</option>
+                                    <option value="Bioquímica">Bioquímica</option>
+                                    <option value="Hematología">Hematología</option>
+                                    <option value="Microbiología">Microbiología</option>
+                                    <option value="Inmunología">Inmunología</option>
+                                    <option value="Genética">Genética</option>
+                                    <option value="Imagen">Imagen</option>
+                                    <option value="Otros">Otros</option>
+                                </select>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="subcategory" class="form-label">
+                                    <i class="fas fa-tag"></i> Subcategoría
+                                </label>
+                                <input type="text" class="form-control" id="subcategory" name="subcategory" 
+                                       maxlength="100" placeholder="Ej: Bioquímica, Hematología">
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="description_es" class="form-label">
+                                    <i class="fas fa-align-left"></i> Descripción en Español
+                                </label>
+                                <textarea class="form-control" id="description_es" name="description_es" 
+                                          rows="3" placeholder="Descripción detallada del examen en español"></textarea>
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="description_en" class="form-label">
+                                    <i class="fas fa-align-left"></i> Descripción en Inglés
+                                </label>
+                                <textarea class="form-control" id="description_en" name="description_en" 
+                                          rows="3" placeholder="Descripción detallada del examen en inglés"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Precios al Público -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-success mb-3">
+                                    <i class="fas fa-dollar-sign"></i> Precios al Público
+                                </h5>
+                            </div>
+                            
+                            <div class="col-md-4 mb-3">
+                                <label for="base_price" class="form-label">
+                                    <i class="fas fa-tag"></i> Precio Base *
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+                                    <input type="number" class="form-control" id="base_price" name="base_price" 
+                                           required step="0.01" min="0" placeholder="0.00">
+                                </div>
+                            </div>
+                            
+                            <div class="col-md-4 mb-3">
+                                <label for="urgent_price" class="form-label">
+                                    <i class="fas fa-clock"></i> Precio Urgente
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+                                    <input type="number" class="form-control" id="urgent_price" name="urgent_price" 
+                                           step="0.01" min="0" placeholder="0.00">
+                                </div>
+                            </div>
+                            
+                            <div class="col-md-4 mb-3">
+                                <label for="insurance_price" class="form-label">
+                                    <i class="fas fa-shield-alt"></i> Precio con Seguro
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+                                    <input type="number" class="form-control" id="insurance_price" name="insurance_price" 
+                                           step="0.01" min="0" placeholder="0.00">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Tiempos de Entrega -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-info mb-3">
+                                    <i class="fas fa-clock"></i> Tiempos de Entrega
+                                </h5>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="delivery_time_hours" class="form-label">
+                                    <i class="fas fa-hourglass-half"></i> Tiempo de Entrega Estándar (horas)
+                                </label>
+                                <input type="number" class="form-control" id="delivery_time_hours" name="delivery_time_hours" 
+                                       min="1" value="24" placeholder="24">
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="urgent_delivery_hours" class="form-label">
+                                    <i class="fas fa-hourglass-end"></i> Tiempo de Entrega Urgente (horas)
+                                </label>
+                                <input type="number" class="form-control" id="urgent_delivery_hours" name="urgent_delivery_hours" 
+                                       min="1" value="4" placeholder="4">
+                            </div>
+                        </div>
+
+                        <!-- Requisitos y Preparación -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <h5 class="text-warning mb-3">
+                                    <i class="fas fa-exclamation-triangle"></i> Requisitos y Preparación
+                                </h5>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="fasting_required" name="fasting_required">
+                                    <label class="form-check-label" for="fasting_required">
+                                        <i class="fas fa-utensils"></i> Requiere Ayuno
+                                    </label>
+                                </div>
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="special_instructions" class="form-label">
+                                    <i class="fas fa-clipboard-list"></i> Instrucciones Especiales
+                                </label>
+                                <textarea class="form-control" id="special_instructions" name="special_instructions" 
+                                          rows="3" placeholder="Instrucciones especiales para el paciente"></textarea>
+                            </div>
+                            
+                            <div class="col-12 mb-3">
+                                <label for="preparation_notes" class="form-label">
+                                    <i class="fas fa-sticky-note"></i> Notas de Preparación
+                                </label>
+                                <textarea class="form-control" id="preparation_notes" name="preparation_notes" 
+                                          rows="3" placeholder="Notas adicionales sobre la preparación"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Botones de Acción -->
+                        <div class="row">
+                            <div class="col-12">
+                                <hr>
+                                <div class="d-flex justify-content-end gap-2">
+                                    <a href="{{ url_for('laboratory.exams_index') }}" class="btn btn-secondary">
+                                        <i class="fas fa-times"></i> Cancelar
+                                    </a>
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fas fa-save"></i> Crear Examen
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+$(document).ready(function() {
+    // Validación del formulario
+    $('#examForm').on('submit', function(e) {
+        const nameEs = $('#name_es').val().trim();
+        const nameEn = $('#name_en').val().trim();
+        const basePrice = $('#base_price').val();
+        
+        if (!nameEs) {
+            alert('Por favor ingrese el nombre en español');
+            $('#name_es').focus();
+            e.preventDefault();
+            return false;
+        }
+        
+        if (!nameEn) {
+            alert('Por favor ingrese el nombre en inglés');
+            $('#name_en').focus();
+            e.preventDefault();
+            return false;
+        }
+        
+        if (!basePrice || basePrice <= 0) {
+            alert('Por favor ingrese un precio base válido');
+            $('#base_price').focus();
+            e.preventDefault();
+            return false;
+        }
+        
+        // Validar precios
+        const urgentPrice = $('#urgent_price').val();
+        const insurancePrice = $('#insurance_price').val();
+        
+        if (urgentPrice && parseFloat(urgentPrice) <= parseFloat(basePrice)) {
+            alert('El precio urgente debe ser mayor al precio base');
+            $('#urgent_price').focus();
+            e.preventDefault();
+            return false;
+        }
+        
+        if (insurancePrice && parseFloat(insurancePrice) >= parseFloat(basePrice)) {
+            alert('El precio con seguro debe ser menor al precio base');
+            $('#insurance_price').focus();
+            e.preventDefault();
+            return false;
+        }
+    });
+    
+    // Auto-completar subcategoría basada en la categoría
+    $('#category').on('change', function() {
+        const category = $(this).val();
+        const subcategoryField = $('#subcategory');
+        
+        // Limpiar subcategoría si se cambia la categoría
+        if (category) {
+            subcategoryField.val('');
+        }
+    });
+    
+    // Formatear precios automáticamente
+    $('input[type="number"]').on('blur', function() {
+        const value = parseFloat($(this).val());
+        if (!isNaN(value)) {
+            $(this).val(value.toFixed(2));
+        }
+    });
+});
+</script>
+{% endblock %}
+
+

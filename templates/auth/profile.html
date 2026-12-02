@@ -1,0 +1,528 @@
+{% extends "base.html" %}
+
+{% block title %}Mi Perfil - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-4">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <h1 class="h3 mb-2">
+                                <i class="fas fa-user-circle me-2"></i>Mi Perfil
+                            </h1>
+                            <p class="text-muted mb-0">Gestiona tu información personal y configuración de cuenta</p>
+                        </div>
+                        <div class="col-md-4 text-md-end">
+                            <span class="badge bg-primary fs-6 px-3 py-2">
+                                <i class="fas fa-user-shield me-2"></i>
+                                {{ current_user.role.name.title() }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mensajes Flash -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} alert-dismissible fade show" role="alert">
+                    <i class="fas fa-{{ 'exclamation-triangle' if category == 'error' else 'check-circle' }} me-2"></i>
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- Botones de Acción -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-3">
+                    <div class="d-flex flex-wrap gap-3 justify-content-center">
+                        <a href="{{ url_for('auth.edit_profile') }}" class="btn btn-primary">
+                            <i class="fas fa-edit me-2"></i>Editar Perfil
+                        </a>
+                        
+                        <a href="{{ url_for('auth.change_password') }}" class="btn btn-outline-primary">
+                            <i class="fas fa-key me-2"></i>Cambiar Contraseña
+                        </a>
+                        
+                        <a href="{{ url_for('main.dashboard') }}" class="btn btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-2"></i>Volver al Dashboard
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Información Personal -->
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-id-card me-2"></i>Información Personal
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label text-muted">
+                                    <i class="fas fa-user me-2"></i>Nombre Completo
+                                </label>
+                                <div class="form-control-plaintext fw-bold">
+                                    {{ current_user.get_full_name() }}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label text-muted">
+                                    <i class="fas fa-at me-2"></i>Usuario
+                                </label>
+                                <div class="form-control-plaintext">
+                                    {{ current_user.username }}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label text-muted">
+                                    <i class="fas fa-envelope me-2"></i>Correo Electrónico
+                                </label>
+                                <div class="form-control-plaintext">
+                                    {{ current_user.email }}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label text-muted">
+                                    <i class="fas fa-phone me-2"></i>Teléfono
+                                </label>
+                                <div class="form-control-plaintext">
+                                    {{ current_user.phone or 'No especificado' }}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label text-muted">
+                                    <i class="fas fa-id-card me-2"></i>Cédula/Identificación
+                                </label>
+                                <div class="form-control-plaintext">
+                                    {{ current_user.identification }}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label text-muted">
+                                    <i class="fas fa-briefcase me-2"></i>Tipo de Empleado
+                                </label>
+                                <div class="form-control-plaintext">
+                                    {{ current_user.employee_type.title() if current_user.employee_type else 'No especificado' }}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-12">
+                            <div class="mb-3">
+                                <label class="form-label text-muted">
+                                    <i class="fas fa-map-marker-alt me-2"></i>Dirección
+                                </label>
+                                <div class="form-control-plaintext">
+                                    {{ current_user.address or 'No especificada' }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Información de Cuenta -->
+        <div class="col-lg-4">
+
+            <!-- Información Bancaria -->
+            {% if current_user.bank_name or current_user.account_number %}
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-university me-2"></i>Información Bancaria
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label text-muted">Banco</label>
+                        <div class="form-control-plaintext">
+                            {{ current_user.bank_name or 'No especificado' }}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label text-muted">Tipo de Cuenta</label>
+                        <div class="form-control-plaintext">
+                            {{ current_user.account_type or 'No especificado' }}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label text-muted">Número de Cuenta</label>
+                        <div class="form-control-plaintext">
+                            {% if current_user.account_number %}
+                                ****{{ current_user.account_number[-4:] }}
+                            {% else %}
+                                No especificado
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Mis Jornadas Iniciadas -->
+    {% if current_user.is_medical_staff() %}
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <div class="row align-items-center">
+                        <div class="col-md-6">
+                            <h5 class="mb-0">
+                                <i class="fas fa-clock me-2"></i>Mis Jornadas Iniciadas
+                            </h5>
+                        </div>
+                        <div class="col-md-6">
+                            <!-- Filtro de Fechas -->
+                            <form method="GET" class="d-flex gap-2 align-items-end">
+                                <div class="flex-grow-1">
+                                    <label for="start_date" class="form-label small mb-1">Desde:</label>
+                                    <input type="date" 
+                                           class="form-control form-control-sm" 
+                                           id="start_date" 
+                                           name="start_date" 
+                                           value="{{ start_date or '' }}"
+                                           title="Filtrar por fecha de inicio de servicio">
+                                </div>
+                                <div class="flex-grow-1">
+                                    <label for="end_date" class="form-label small mb-1">Hasta:</label>
+                                    <input type="date" 
+                                           class="form-control form-control-sm" 
+                                           id="end_date" 
+                                           name="end_date" 
+                                           value="{{ end_date or '' }}"
+                                           title="Filtrar por fecha de inicio de servicio">
+                                </div>
+                                <div class="d-flex gap-1">
+                                    <button type="submit" class="btn btn-primary btn-sm">
+                                        <i class="fas fa-filter me-1"></i>Filtrar
+                                    </button>
+                                    {% if start_date or end_date %}
+                                    <a href="{{ url_for('auth.profile') }}" class="btn btn-outline-secondary btn-sm">
+                                        <i class="fas fa-times me-1"></i>Limpiar
+                                    </a>
+                                    {% endif %}
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% if user_attentions %}
+                    {% for attention in user_attentions %}
+                    <div class="card mb-3 border-start border-primary border-4">
+                        <div class="card-body">
+                            <div class="row align-items-center mb-3">
+                                <div class="col-md-8">
+                                    <h6 class="mb-1">
+                                        <span class="badge bg-primary me-2">{{ attention.attention_code }}</span>
+                                        {% if attention.patient %}
+                                            {{ attention.patient.get_full_name() }}
+                                        {% else %}
+                                            <span class="text-muted">Sin paciente</span>
+                                        {% endif %}
+                                    </h6>
+                                    <small class="text-muted">
+                                        <i class="fas fa-calendar me-1"></i>
+                                        {{ attention.start_datetime.strftime('%d/%m/%Y %H:%M') }}
+                                        {% if attention.end_datetime %}
+                                            - {{ attention.end_datetime.strftime('%d/%m/%Y %H:%M') }}
+                                        {% endif %}
+                                    </small>
+                                </div>
+                                <div class="col-md-4 text-md-end">
+                                    {% if attention.end_datetime %}
+                                        <span class="badge bg-success">
+                                            <i class="fas fa-check-circle me-1"></i>Finalizada
+                                        </span>
+                                    {% else %}
+                                        <span class="badge bg-warning">
+                                            <i class="fas fa-play me-1"></i>En Ejecución
+                                        </span>
+                                    {% endif %}
+                                    <a href="{{ url_for('medical_attention.show', id=attention.id) }}" 
+                                       class="btn btn-sm btn-outline-primary ms-2" title="Ver detalles">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                </div>
+                            </div>
+                            
+                            <!-- Servicios realizados por el usuario -->
+                            <div class="row">
+                                <div class="col-12">
+                                    <h6 class="text-muted mb-2">
+                                        <i class="fas fa-list me-2"></i>Servicios Realizados:
+                                    </h6>
+                                    <div class="row">
+                                        {% for service in attention.attention_services %}
+                                            {% if service.session_user_id == current_user.id and service.hora_inicio %}
+                                            <div class="col-md-6 col-lg-4 mb-2">
+                                                <div class="d-flex align-items-center p-2 bg-light rounded">
+                                                    <div class="flex-grow-1">
+                                                        <small class="fw-bold text-dark">
+                                                            {{ service.service.name_es if service.service else 'Servicio no encontrado' }}
+                                                        </small>
+                                                        <br>
+                                                        <small class="text-muted">
+                                                            <i class="fas fa-clock me-1"></i>
+                                                            {{ service.hora_inicio.strftime('%H:%M') }}
+                                                            {% if service.hora_fin %}
+                                                                - {{ service.hora_fin.strftime('%H:%M') }}
+                                                            {% endif %}
+                                                        </small>
+                                                        {% if service.hora_fin %}
+                                                            <br>
+                                                            <span class="badge bg-success">
+                                                                <i class="fas fa-check me-1"></i>Finalizado
+                                                            </span>
+                                                        {% else %}
+                                                            <br>
+                                                            <span class="badge bg-warning">
+                                                                <i class="fas fa-play me-1"></i>En Progreso
+                                                            </span>
+                                                        {% endif %}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    
+                    <div class="text-center mt-3">
+                        <a href="{{ url_for('medical_attention.index') }}" class="btn btn-outline-primary">
+                            <i class="fas fa-list me-2"></i>Ver Todas las Atenciones
+                        </a>
+                    </div>
+                    {% else %}
+                    <!-- Mensaje cuando no hay resultados -->
+                    <div class="text-center py-5">
+                        <i class="fas fa-search fa-3x text-muted mb-3"></i>
+                        <h5 class="text-muted mb-3">
+                            {% if start_date or end_date %}
+                                No se encontraron jornadas en el rango de fechas seleccionado
+                            {% else %}
+                                No tienes jornadas iniciadas
+                            {% endif %}
+                        </h5>
+                        <p class="text-muted mb-4">
+                            {% if start_date or end_date %}
+                                Intenta ajustar el rango de fechas o limpiar el filtro para ver más resultados.
+                            {% else %}
+                                Las jornadas aparecerán aquí cuando inicies servicios en atenciones médicas.
+                            {% endif %}
+                        </p>
+                        {% if start_date or end_date %}
+                        <a href="{{ url_for('auth.profile') }}" class="btn btn-outline-primary me-2">
+                            <i class="fas fa-times me-1"></i>Limpiar Filtro
+                        </a>
+                        {% endif %}
+                        <a href="{{ url_for('medical_attention.index') }}" class="btn btn-primary">
+                            <i class="fas fa-list me-1"></i>Ver Todas las Atenciones
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Hospitalizaciones -->
+    {% if current_user.is_medical_staff() and user_hospitalizations %}
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-bed me-2"></i>Mis Hospitalizaciones
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Código</th>
+                                    <th>Paciente</th>
+                                    <th>Admisión</th>
+                                    <th>Alta</th>
+                                    <th>Estado</th>
+                                    <th>Dirección</th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for hospitalization in user_hospitalizations %}
+                                <tr>
+                                    <td>
+                                        <span class="badge bg-success">{{ hospitalization.hospitalization_code }}</span>
+                                    </td>
+                                    <td>
+                                        {% if hospitalization.patient %}
+                                            {{ hospitalization.patient.get_full_name() }}
+                                        {% else %}
+                                            <span class="text-muted">Sin paciente</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <small class="text-muted">
+                                            <i class="fas fa-calendar-plus me-1"></i>
+                                            {{ hospitalization.admission_date.strftime('%d/%m/%Y') }}
+                                        </small>
+                                    </td>
+                                    <td>
+                                        {% if hospitalization.discharge_date %}
+                                            <small class="text-success">
+                                                <i class="fas fa-calendar-check me-1"></i>
+                                                {{ hospitalization.discharge_date.strftime('%d/%m/%Y') }}
+                                            </small>
+                                        {% else %}
+                                            <span class="badge bg-warning">
+                                                <i class="fas fa-clock me-1"></i>Activa
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if hospitalization.status == 'active' %}
+                                            <span class="badge bg-success">Activa</span>
+                                        {% elif hospitalization.status == 'discharged' %}
+                                            <span class="badge bg-info">Dada de Alta</span>
+                                        {% elif hospitalization.status == 'transferred' %}
+                                            <span class="badge bg-warning">Transferida</span>
+                                        {% else %}
+                                            <span class="badge bg-light text-dark">{{ hospitalization.status }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <small class="text-muted">
+                                            <i class="fas fa-map-marker-alt me-1"></i>
+                                            {{ hospitalization.address[:50] }}{% if hospitalization.address|length > 50 %}...{% endif %}
+                                        </small>
+                                    </td>
+                                    <td>
+                                        <a href="{{ url_for('hospitalization.show', hospitalization_id=hospitalization.id) }}" 
+                                           class="btn btn-sm btn-outline-success" title="Ver detalles">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="text-center mt-3">
+                        <a href="{{ url_for('hospitalization.index') }}" class="btn btn-outline-success">
+                            <i class="fas fa-list me-2"></i>Ver Todas las Hospitalizaciones
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Mensaje para usuarios no médicos -->
+    {% if not current_user.is_medical_staff() %}
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información de Atenciones
+                    </h5>
+                </div>
+                <div class="card-body text-center py-5">
+                    <i class="fas fa-user-md fa-4x text-muted mb-4"></i>
+                    <h5 class="text-muted mb-3">Solo Personal Médico</h5>
+                    <p class="text-muted mb-0">
+                        Las jornadas iniciadas y hospitalizaciones solo se muestran para personal médico que ha iniciado servicios.
+                        <br>
+                        Si necesitas acceso a esta información, contacta al administrador del sistema.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Información del Sistema -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i>Información del Sistema
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>Cuenta creada:</strong> 
+                                {% if current_user.created_at %}
+                                    {{ current_user.created_at.strftime('%d/%m/%Y %H:%M') }}
+                                {% else %}
+                                    No disponible
+                                {% endif %}
+                            </p>
+                            <p><strong>Última actualización:</strong> 
+                                {% if current_user.updated_at %}
+                                    {{ current_user.updated_at.strftime('%d/%m/%Y %H:%M') }}
+                                {% else %}
+                                    No disponible
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>ID de Usuario:</strong> {{ current_user.id }}</p>
+                            <p><strong>Sistema:</strong> GUESTMEDICAL ASSISTANCE v1.0.0</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

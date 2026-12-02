@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block title %}Vista previa recálculo - {{ item.name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h1 class="h3 mb-0">
+                    <i class="fas fa-calculator me-2"></i>Vista previa: Recálculo de stock por ubicación
+                </h1>
+                <p class="text-muted mb-0">{{ item.name }} ({{ item.item_code }})</p>
+            </div>
+            <div>
+                <a href="{{ url_for('inventory.show_item', item_id=item.id) }}" class="btn btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-2"></i>Volver al ítem
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="alert alert-info">
+        <i class="fas fa-info-circle me-2"></i>
+        Esta vista compara la <strong>cantidad en bodega según movimientos</strong> (Ingresos − Transf. bodega→maleta/caja + Devol. − Egresos desde bodega) con lo que hay en la base de datos. El botón <strong>Sincronizar bodega</strong> <em>no crea ingresos ni egresos</em>: solo reescribe <code>location_stock</code> reproduciendo la cadena de movimientos ya registrados (incluidas devoluciones por desactivación de maleta).
+    </div>
+
+    <div class="card mb-4 border-success">
+        <div class="card-header bg-success text-white">
+            <h5 class="card-title mb-0"><i class="fas fa-list-ol me-2"></i>Paso 1: Ingresos y transferencias por lote</h5>
+        </div>
+        <div class="card-body">
+            <p class="text-muted small mb-3">
+                <strong>Ingresos:</strong> suma de todos los ingresos del lote. <strong>Transf. bodega→maleta/caja:</strong> solo movimientos con origen bodega y destino maleta o caja. <strong>Devol.:</strong> maleta/caja → bodega. <strong>Egresos desde bodega:</strong> solo egresos que salen directamente de bodega (no aprobación de atención médica ni hospitalización). <strong>Cantidad en bodega respecto a movimientos</strong> = Ingresos − Transf. bodega→maleta/caja + Devol. − Egresos desde bodega. <strong>Diferencia</strong> = Actual bodega (BD) − Cantidad en bodega respecto a movimientos.
+            </p>
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Lote</th>
+                            <th class="text-center" title="Suma de todos los ingresos de este lote">Ingresos (ud.)</th>
+                            <th class="text-center" title="Transferencias bodega → maleta o caja">Transf. bodega→maleta/caja (ud.)</th>
+                            <th class="text-center" title="Devoluciones maleta o caja → bodega">Devol. maleta/caja→bodega (ud.)</th>
+                            <th class="text-center" title="Egresos que salen directamente de bodega (no aprobación att/hosp)">Egresos desde bodega (ud.)</th>
+                            <th class="text-center" title="Ingresos − Transf. + Devol. − Egresos desde bodega">Cantidad en bodega respecto a movimientos</th>
+                            <th class="text-center" title="LocationStock en BD">Actual bodega</th>
+                            <th class="text-center" title="Actual bodega (BD) − Cantidad en bodega respecto a movimientos">Diferencia</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in preview.batches_paso1 %}
+                        <tr>
+                            <td><strong>{{ row.batch_number }}</strong></td>
+                            <td class="text-center">{{ row.ingresos }} <small class="text-muted">({{ row.num_ingresos }} mov.)</small></td>
+                            <td class="text-center">{{ row.transf_bodega_maleta_caja }} <small class="text-muted">({{ row.num_transf_bodega_maleta_caja }} mov.)</small></td>
+                            <td class="text-center">{{ row.devol_maleta_caja_bodega }} <small class="text-muted">({{ row.num_devol_maleta_caja_bodega }} mov.)</small></td>
+                            <td class="text-center">{{ row.egreso_desde_bodega }} <small class="text-muted">({{ row.num_egreso_desde_bodega }} mov.)</small></td>
+                            <td class="text-center"><strong>{{ row.cantidad_bodega_movimientos }}</strong></td>
+                            <td class="text-center">{{ row.actual_bodega }}</td>
+                            <td class="text-center {{ 'text-success' if row.diferencia_bodega == 0 else 'text-danger fw-bold' }}">{{ row.diferencia_bodega }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="8" class="text-muted text-center">No hay lotes con movimientos ni stock actual.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if preview.maleta_caja_locations %}
+            <p class="small text-muted mt-2 mb-0">
+                Ubicaciones consideradas como maleta/caja para validar transferencias: {% for loc in preview.maleta_caja_locations %}{{ loc.name }} ({{ loc.location_type }}){% if not loop.last %}, {% endif %}{% endfor %}.
+            </p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card border-primary">
+        <div class="card-body">
+            <h5 class="card-title">Sincronizar bodega desde movimientos</h5>
+            <p class="text-muted mb-3">
+                Actualiza las filas de <code>location_stock</code> (bodega y demás ubicaciones físicas) según <strong>todos los movimientos ya guardados</strong> de este ítem. Útil cuando hubo un error en transferencias o en desactivación de maleta y el stock quedó descuadrado, sin inventar entradas o salidas contables nuevas.
+            </p>
+            <form method="post" action="{{ url_for('inventory.recalculate_stock_apply', item_id=item.id) }}" onsubmit="return confirm('¿Sincronizar? Se recalculará el stock en ubicaciones físicas a partir de los movimientos existentes (no se crearán ingresos ni egresos).');">
+                {% if csrf_token is defined %}
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% endif %}
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-sync-alt me-2"></i>Sincronizar bodega
+                </button>
+            </form>
+            {% if preview.tiene_diferencia_bodega %}
+            <p class="small text-warning mt-2 mb-0">
+                Hay lotes con diferencia en la tabla superior; tras sincronizar, vuelve a cargar esta página para comprobar que la columna «Actual bodega» coincide con «Cantidad en bodega respecto a movimientos».
+            </p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

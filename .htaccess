@@ -1,0 +1,23 @@
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN
+PassengerAppRoot "/home/guestmedical/app.guestmedical.com.ec"
+PassengerBaseURI "/"
+PassengerPython "/home/guestmedical/virtualenv/app.guestmedical.com.ec/3.9/bin/python"
+PassengerAppLogFile "/home/guestmedical/logs/passenger_app"
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION END
+AddHandler application/x-httpd-passenger .py
+PassengerEnabled On
+PassengerAppRoot /home/guestmedical/app.guestmedical.com.ec
+PassengerStartupFile passenger_wsgi.py
+PassengerAppEnv production
+PassengerPython /home/guestmedical/virtualenv/app.guestmedical.com.ec/3.9/bin/python
+Options -Indexes
+
+# FIX HOSTING (2026-07-10):
+# CloudLinux recomienda pasar las URLs a Passenger con esta regla.
+# NO reescribe a "/" (eso rompió rutas antes). Solo indica a Apache
+# que deje la petición para la app Python.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^(static/.*)$ - [L]
+RewriteRule . - [L]
+</IfModule>

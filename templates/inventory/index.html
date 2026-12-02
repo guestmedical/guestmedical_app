@@ -1,0 +1,282 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard de Inventario - GUESTMEDICAL{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">
+                <i class="fas fa-boxes me-2"></i>Dashboard de Inventario
+            </h1>
+            <p class="text-muted">Gestión de bodega, ítems médicos y maletas de emergencia</p>
+        </div>
+
+    </div>
+
+    <!-- Estadísticas Rápidas -->
+    <div class="row g-4 mb-4">
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="bg-primary bg-opacity-10 p-3 rounded">
+                                <i class="fas fa-pills text-primary fa-2x"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h4 class="mb-1">{{ medical_items_count }}</h4>
+                            <p class="text-muted mb-0">Ítems Médicos</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="bg-success bg-opacity-10 p-3 rounded">
+                                <i class="fas fa-briefcase-medical text-success fa-2x"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h4 class="mb-1">{{ emergency_bags_count }}</h4>
+                            <p class="text-muted mb-0">Maletas de Emergencia</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="bg-warning bg-opacity-10 p-3 rounded">
+                                <i class="fas fa-exclamation-triangle text-warning fa-2x"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h4 class="mb-1">{{ low_stock_count }}</h4>
+                            <p class="text-muted mb-0">Stock Mínimo</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-xl-3 col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-shrink-0">
+                            <div class="bg-info bg-opacity-10 p-3 rounded">
+                                <i class="fas fa-exchange-alt text-info fa-2x"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow-1 ms-3">
+                            <h4 class="mb-1">{{ today_movements_count }}</h4>
+                            <p class="text-muted mb-0">Movimientos Hoy</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Acciones Rápidas -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-transparent">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-tasks me-2"></i>Acciones Rápidas
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <a href="{{ url_for('inventory.items') }}" class="btn btn-outline-primary w-100 h-100 d-flex flex-column align-items-center justify-content-center p-4">
+                                <i class="fas fa-pills fa-3x mb-3"></i>
+                                <span class="fw-bold">Gestionar Ítems</span>
+                                <small class="text-muted">Ver, crear y editar ítems médicos</small>
+                            </a>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="{{ url_for('inventory.emergency_bags') }}" class="btn btn-outline-success w-100 h-100 d-flex flex-column align-items-center justify-content-center p-4">
+                                <i class="fas fa-briefcase-medical fa-3x mb-3"></i>
+                                <span class="fw-bold">Maletas de Emergencia</span>
+                                <small class="text-muted">Gestionar kits de emergencia</small>
+                            </a>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="{{ url_for('inventory_movements.index') }}" class="btn btn-outline-info w-100 h-100 d-flex flex-column align-items-center justify-content-center p-4">
+                                <i class="fas fa-exchange-alt fa-3x mb-3"></i>
+                                <span class="fw-bold">Movimientos</span>
+                                <small class="text-muted">Entradas, salidas y transferencias</small>
+                            </a>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="{{ url_for('inventory.reports') }}" class="btn btn-outline-secondary w-100 h-100 d-flex flex-column align-items-center justify-content-center p-4">
+                                <i class="fas fa-chart-bar fa-3x mb-3"></i>
+                                <span class="fw-bold">Reportes</span>
+                                <small class="text-muted">Análisis y estadísticas</small>
+                            </a>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="{{ url_for('inventory.bodega_conciliacion') }}" class="btn btn-outline-danger w-100 h-100 d-flex flex-column align-items-center justify-content-center p-4">
+                                <i class="fas fa-balance-scale fa-3x mb-3"></i>
+                                <span class="fw-bold">Conciliar bodega</span>
+                                <small class="text-muted">Comparar movimientos vs stock y corregir</small>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-transparent">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-clock me-2"></i>Actividad Reciente
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if recent_movements %}
+                        <div class="list-group list-group-flush">
+                            {% for movement in recent_movements %}
+                            <div class="list-group-item px-0 py-2">
+                                <div class="d-flex align-items-center">
+                                    <div class="flex-shrink-0">
+                                        {% if movement.movement_type == 'entrada' %}
+                                            <i class="fas fa-arrow-down text-success"></i>
+                                        {% elif movement.movement_type == 'salida' or movement.movement_type == 'egreso' %}
+                                            <i class="fas fa-arrow-up text-danger"></i>
+                                        {% elif movement.movement_type == 'transferencia' %}
+                                            <i class="fas fa-exchange-alt text-info"></i>
+                                        {% else %}
+                                            <i class="fas fa-cog text-secondary"></i>
+                                        {% endif %}
+                                    </div>
+                                    <div class="flex-grow-1 ms-2">
+                                        <h6 class="mb-1">{{ movement.inventory_item.name if movement.inventory_item else 'Ítem no disponible' }}</h6>
+                                        <p class="mb-1 text-muted small">
+                                            {{ movement.movement_type|title }} - {{ movement.quantity }} unidades
+                                        </p>
+                                        <small class="text-muted">
+                                            {{ movement.created_at.strftime('%d/%m/%Y %H:%M') }}
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                            <p class="text-muted mb-0">No hay actividad reciente</p>
+                            <small class="text-muted">Los movimientos de inventario aparecerán aquí</small>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alertas y Notificaciones -->
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-transparent">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-exclamation-triangle me-2"></i>Alertas de Stock
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if low_stock_items %}
+                        <div class="list-group list-group-flush">
+                            {% for item in low_stock_items %}
+                            <div class="list-group-item px-0 py-2">
+                                <div class="d-flex align-items-center">
+                                    <div class="flex-shrink-0">
+                                        <i class="fas fa-exclamation-triangle text-warning"></i>
+                                    </div>
+                                    <div class="flex-grow-1 ms-2">
+                                        <h6 class="mb-1">{{ item.name }}</h6>
+                                        <p class="mb-1 text-muted small">
+                                            Stock actual: <strong class="text-warning">{{ item.current_stock }}</strong> | 
+                                            Mínimo: <strong>{{ item.minimum_stock }}</strong>
+                                        </p>
+                                        <small class="text-muted">
+                                            Código: {{ item.item_code }}
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% if low_stock_items|count >= 10 %}
+                        <div class="text-center mt-3">
+                            <small class="text-muted">Mostrando los primeros 10 ítems con stock bajo</small>
+                        </div>
+                        {% endif %}
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+                            <p class="text-muted mb-0">No hay alertas de stock</p>
+                            <small class="text-success">Todos los ítems tienen stock suficiente</small>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-transparent">
+                    <h5 class="card-title mb-0">
+                        <i class="fas fa-calendar-alt me-2"></i>Próximas Revisiones
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="text-center py-4">
+                        <i class="fas fa-calendar-check fa-3x text-muted mb-3"></i>
+                        <p class="text-muted mb-0">No hay revisiones programadas</p>
+                        <small class="text-muted">Las fechas de vencimiento aparecerán aquí</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Aquí se pueden agregar funciones JavaScript para el dashboard
+document.addEventListener('DOMContentLoaded', function() {
+    // Inicialización del dashboard
+});
+</script>
+{% endblock %}
+
+
+
+
+
+
+
+
+
+
+
+
+
+

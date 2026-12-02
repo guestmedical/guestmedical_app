@@ -1,0 +1,353 @@
+{% extends "base.html" %}
+
+{% block title %}Detalles del Movimiento{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">
+            <i class="fas fa-eye text-primary"></i>
+            Detalles del Movimiento
+        </h1>
+        <div>
+            <a href="{{ url_for('inventory_movements.index') }}" class="btn btn-secondary btn-sm">
+                <i class="fas fa-arrow-left"></i> Volver a Movimientos
+            </a>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Información General -->
+        <div class="col-lg-4">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-info-circle"></i> Información General
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Código del Movimiento</label>
+                        <p class="form-control-plaintext">
+                            <span class="badge bg-secondary fs-6">{{ movement.movement_code }}</span>
+                        </p>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Tipo de Movimiento</label>
+                        <p class="form-control-plaintext">
+                            {% if movement.movement_type == 'ingreso' %}
+                                <span class="badge bg-success fs-6">
+                                    <i class="fas fa-arrow-up"></i> Ingreso
+                                </span>
+                            {% elif movement.movement_type == 'egreso' %}
+                                <span class="badge bg-warning fs-6">
+                                    <i class="fas fa-arrow-down"></i> Egreso
+                                </span>
+                            {% elif movement.movement_type == 'transferencia' %}
+                                <span class="badge bg-info fs-6">
+                                    <i class="fas fa-arrows-alt"></i> Transferencia
+                                </span>
+                            {% else %}
+                                <span class="badge bg-secondary fs-6">
+                                    <i class="fas fa-cog"></i> Ajuste
+                                </span>
+                            {% endif %}
+                        </p>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Fecha del Movimiento</label>
+                        <p class="form-control-plaintext">
+                            <i class="fas fa-calendar text-primary"></i>
+                            {{ movement.movement_date.strftime('%d/%m/%Y') }}
+                            <small class="text-muted">({{ movement.movement_date.strftime('%H:%M') }})</small>
+                        </p>
+                    </div>
+                    
+                    {% if movement.notes %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">
+                            {% if movement.movement_type == 'transferencia' and '[TRANSFERENCIA A MALETA]' in movement.notes %}
+                                Destino de Transferencia
+                            {% else %}
+                                Motivo
+                            {% endif %}
+                        </label>
+                        <p class="form-control-plaintext">
+                            {% if movement.movement_type == 'transferencia' and '[TRANSFERENCIA A MALETA]' in movement.notes %}
+                                {% set bag_name = movement.notes.split('[TRANSFERENCIA A MALETA]')[1].strip() %}
+                                {% if ' - ' in bag_name %}
+                                    {% set additional_notes = bag_name.split(' - ')[1].strip() %}
+                                    {% set bag_name = bag_name.split(' - ')[0].strip() %}
+                                {% else %}
+                                    {% set additional_notes = '' %}
+                                {% endif %}
+                                {% if bag_name.endswith(' -') %}
+                                    {% set bag_name = bag_name[:-2].strip() %}
+                                {% endif %}
+                                <span class="badge bg-info fs-6">
+                                    <i class="fas fa-suitcase me-2"></i>{{ bag_name }}
+                                </span>
+                                {% if additional_notes %}
+                                    <br><small class="text-muted mt-2 d-block">{{ additional_notes }}</small>
+                                {% endif %}
+                            {% else %}
+                                {{ movement.notes }}
+                            {% endif %}
+                        </p>
+                    </div>
+                    {% endif %}
+                    
+                    {% if movement.invoice_number %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Número de Referencia</label>
+                        <p class="form-control-plaintext">
+                            <span class="badge bg-light text-dark">{{ movement.invoice_number }}</span>
+                        </p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Información del Proveedor -->
+            {% if movement.provider %}
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-truck"></i> Información del Proveedor
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Proveedor</label>
+                        <p class="form-control-plaintext">{{ movement.provider }}</p>
+                    </div>
+                    
+                    {% if movement.provider_contact %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Contacto</label>
+                        <p class="form-control-plaintext">{{ movement.provider_contact }}</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Información del Lote -->
+            {% if movement.batch_number or movement.manufacturer or movement.expiry_date %}
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-box"></i> Información del Lote
+                    </h6>
+                </div>
+                <div class="card-body">
+                    {% if movement.batch_number %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Número de Lote</label>
+                        <p class="form-control-plaintext">
+                            <span class="badge bg-light text-dark">{{ movement.batch_number }}</span>
+                        </p>
+                    </div>
+                    {% endif %}
+                    
+                    {% if movement.manufacturer %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Fabricante</label>
+                        <p class="form-control-plaintext">{{ movement.manufacturer }}</p>
+                    </div>
+                    {% endif %}
+                    
+                    {% if movement.expiry_date %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Fecha de Vencimiento</label>
+                        <p class="form-control-plaintext">
+                            {% if movement.is_expired() %}
+                                <span class="badge bg-danger fs-6">
+                                    <i class="fas fa-exclamation-triangle"></i>
+                                    {{ movement.expiry_date.strftime('%d/%m/%Y') }} (Vencido)
+                                </span>
+                            {% elif movement.days_to_expiry() and movement.days_to_expiry() <= 30 %}
+                                <span class="badge bg-warning fs-6">
+                                    <i class="fas fa-clock"></i>
+                                    {{ movement.expiry_date.strftime('%d/%m/%Y') }} (Próximo a vencer)
+                                </span>
+                            {% else %}
+                                <span class="badge bg-success fs-6">
+                                    <i class="fas fa-check"></i>
+                                    {{ movement.expiry_date.strftime('%d/%m/%Y') }}
+                                </span>
+                            {% endif %}
+                        </p>
+                        {% if movement.days_to_expiry() %}
+                        <small class="text-muted">
+                            {% if movement.days_to_expiry() > 0 %}
+                                {{ movement.days_to_expiry() }} días restantes
+                            {% else %}
+                                Vencido hace {{ -movement.days_to_expiry() }} días
+                            {% endif %}
+                        </small>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Información del Item -->
+        <div class="col-lg-8">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-boxes"></i> Información del Item
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Código del Item</label>
+                                <p class="form-control-plaintext">
+                                    <span class="badge bg-secondary">{{ item.item_code }}</span>
+                                </p>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Nombre</label>
+                                <p class="form-control-plaintext">{{ item.name }}</p>
+                            </div>
+                            
+                            {% if item.description %}
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Descripción</label>
+                                <p class="form-control-plaintext">{{ item.description }}</p>
+                            </div>
+                            {% endif %}
+                        </div>
+                        
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Cantidad del Movimiento</label>
+                                <p class="form-control-plaintext">
+                                    <span class="h5 text-primary">{{ movement.quantity }}</span>
+                                    <small class="text-muted">{{ item.unit_measure }}</small>
+                                </p>
+                            </div>
+                            
+                            {% if movement.unit_price %}
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Precio Unitario</label>
+                                <p class="form-control-plaintext">
+                                    <span class="h5 text-success">${{ "%.2f"|format(movement.unit_price) }}</span>
+                                </p>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Costo Total</label>
+                                <p class="form-control-plaintext">
+                                    <span class="h5 text-success fw-bold">${{ "%.2f"|format(movement.calculate_total_cost()) }}</span>
+                                </p>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stock Actual -->
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-chart-line"></i> Estado del Stock
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <div class="text-center">
+                                <div class="h4 text-primary">{{ item.current_stock or 0 }}</div>
+                                <div class="text-muted">Stock Actual</div>
+                                <small class="text-muted">{{ item.unit_measure }}</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="text-center">
+                                <div class="h4 text-warning">{{ item.minimum_stock }}</div>
+                                <div class="text-muted">Stock Mínimo</div>
+                                <small class="text-muted">{{ item.unit_measure }}</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="text-center">
+                                <div class="h4 text-info">{{ item.maximum_stock }}</div>
+                                <div class="text-muted">Stock Máximo</div>
+                                <small class="text-muted">{{ item.unit_measure }}</small>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="text-center">
+                                {% if item.is_out_of_stock() %}
+                                    <div class="h4 text-danger">
+                                        <i class="fas fa-exclamation-triangle"></i>
+                                    </div>
+                                    <div class="text-danger">Agotado</div>
+                                {% elif item.is_low_stock() %}
+                                    <div class="h4 text-warning">
+                                        <i class="fas fa-exclamation-circle"></i>
+                                    </div>
+                                    <div class="text-warning">Bajo Stock</div>
+                                {% else %}
+                                    <div class="h4 text-success">
+                                        <i class="fas fa-check-circle"></i>
+                                    </div>
+                                    <div class="text-success">Normal</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Información de Auditoría -->
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fas fa-user-clock"></i> Información de Auditoría
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Creado por</label>
+                                <p class="form-control-plaintext">
+                                    {% if movement.creator %}
+                                        <i class="fas fa-user text-primary"></i>
+                                        <strong>{{ movement.creator.first_name }} {{ movement.creator.last_name }}</strong>
+                                        <span class="text-muted">({{ movement.creator.username }})</span>
+                                    {% else %}
+                                        <span class="text-muted">Usuario no disponible</span>
+                                    {% endif %}
+                                </p>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Fecha de Creación</label>
+                                <p class="form-control-plaintext">
+                                    <i class="fas fa-calendar text-primary"></i>
+                                    {{ movement.created_at.strftime('%d/%m/%Y %H:%M') }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
