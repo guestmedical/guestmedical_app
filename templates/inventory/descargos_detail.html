@@ -16,7 +16,6 @@
             <a href="{{ url_for('inventory_movements.descargos') }}" class="btn btn-outline-secondary">
                 <i class="fas fa-arrow-left me-2"></i>Volver
             </a>
-            {% set total_pending = (inventory_items|selectattr('is_discharged', 'equalto', false)|list|length) + (formula_items|selectattr('is_discharged', 'equalto', false)|list|length) %}
             {% if total_pending > 0 %}
             <button class="btn btn-success" onclick="approveAll()">
                 <i class="fas fa-check-double me-2"></i>Aprobar Todo ({{ total_pending }})
@@ -70,19 +69,29 @@
                     </h6>
                 </div>
                 <div class="card-body">
+                    <!-- Alejandro Duque - 03/12/2026 -->
                     <div class="row text-center">
-                        <div class="col-4">
-                            <h4 class="text-primary">{{ inventory_items|length + formula_items|length }}</h4>
-                            <small class="text-muted">Total Items</small>
+
+                        <div class="col-3">
+                            <h4 class="text-primary">{{ total_items }}</h4>
+                            <small class="text-muted">Total consumos</small>
                         </div>
-                        <div class="col-4">
-                            <h4 class="text-success">{{ (inventory_items|selectattr('is_discharged', 'equalto', true)|list|length) + (formula_items|selectattr('is_discharged', 'equalto', true)|list|length) }}</h4>
-                            <small class="text-muted">Descargados</small>
+
+                        <div class="col-3">
+                            <h4 class="text-success">{{ total_approved }}</h4>
+                            <small class="text-muted">Aprobados</small>
                         </div>
-                        <div class="col-4">
+
+                        <div class="col-3">
                             <h4 class="text-warning">{{ total_pending }}</h4>
                             <small class="text-muted">Pendientes</small>
                         </div>
+
+                        <div class="col-3">
+                            <h4 class="text-danger">{{ total_review }}</h4>
+                            <small class="text-muted">Por revisar</small>
+                        </div>
+
                     </div>
                 </div>
             </div>
@@ -145,18 +154,40 @@
                                 </span>
                                 {% endif %}
                             </td>
+                            <!-- Alejandro Duque - 03/12/2026 -->
                             <td>
-                                {% if not item.is_discharged %}
-                                <button class="btn btn-sm btn-success" 
-                                        onclick="approveInventoryItem({{ item.id }}, '{{ item.inventory_item.name|replace('\n', ' ')|replace('\r', '')|replace("'", "\\'") }}', {{ item.quantity }})"
-                                        title="Aprobar descargo">
-                                    <i class="fas fa-check"></i> Aprobar
-                                </button>
+
+                                {% if item.is_discharged %}
+
+                                    <small class="text-muted">
+                                        <i class="fas fa-lock me-1"></i>
+                                        Descargado
+                                    </small>
+
+                                {% elif not item.has_traceability %}
+
+                                    <span class="badge bg-danger">
+                                        <i class="fas fa-exclamation-triangle me-1"></i>
+                                        Requiere revisión
+                                    </span>
+
                                 {% else %}
-                                <small class="text-muted">
-                                    <i class="fas fa-lock me-1"></i>Descargado
-                                </small>
+
+                                    <button type="button"
+                                            class="btn btn-sm btn-success"
+                                            data-item-name="{{ item.inventory_item.name }}"
+                                            onclick="approveInventoryItem(
+                                                {{ item.id }},
+                                                this.dataset.itemName,
+                                                {{ item.quantity }}
+                                            )">
+
+                                        <i class="fas fa-check"></i> Aprobar
+
+                                    </button>
+
                                 {% endif %}
+
                             </td>
                         </tr>
                         {% endfor %}
@@ -167,88 +198,286 @@
     </div>
     {% endif %}
 
-    <!-- Items de Fórmulas -->
-    {% if formula_items %}
+    <!-- Alejandro Duque - 03/12/2026 -->
+    <!-- Consumos reales de kits -->
+    {% if kit_summaries %}
+
     <div class="card border-0 shadow-sm mb-4">
+
         <div class="card-header bg-success text-white">
             <h6 class="mb-0 text-white">
-                <i class="fas fa-prescription-bottle me-2"></i>Items de Fórmulas
+                <i class="fas fa-prescription-bottle me-2"></i>
+                Kits utilizados
             </h6>
         </div>
+
         <div class="card-body">
+
+            {% for kit in kit_summaries %}
+
+            <div class="border rounded mb-3">
+
+                <!-- Encabezado del kit -->
+                <div class="bg-light p-3 d-flex flex-wrap
+                            justify-content-between align-items-center gap-2">
+
+                    <div>
+                        <h6 class="fw-bold text-success mb-1">
+                            <i class="fas fa-medkit me-2"></i>
+                            {{ kit.formula_name }}
+                        </h6>
+
+                        <small class="text-muted">
+                            {{ kit.total_components }} consumos |
+                            {{ kit.approved_components }} aprobados |
+                            {{ kit.pending_components }} pendientes
+                        </small>
+
+                        {% if kit.external_components %}
+                        <div>
+                            <small class="text-info">
+                                {{ kit.external_components }} registros
+                                fuera del inventario
+                            </small>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div>
+
+                        {% if kit.is_discharged %}
+
+                        <span class="badge bg-success">
+                            <i class="fas fa-check-circle me-1"></i>
+                            Sin descargos pendientes
+                        </span>
+
+                        {% elif kit.can_approve %}
+
+                        <button type="button"
+                                class="btn btn-sm btn-success"
+                                data-kit-name="{{ kit.formula_name }}"
+                                onclick="approveFormulaItem(
+                                    {{ kit.formula_relation_id }},
+                                    this.dataset.kitName,
+                                    {{ kit.pending_components }}
+                                )">
+
+                            <i class="fas fa-check-double me-1"></i>
+                            Aprobar kit
+
+                        </button>
+
+                        {% else %}
+
+                        <span class="badge bg-danger">
+                            Requiere revisión
+                        </span>
+
+                        {% endif %}
+
+                    </div>
+
+                </div>
+
+                <!-- Componentes consumidos -->
+                {% if kit.components %}
+
+                <div class="table-responsive">
+
+                    <table class="table table-hover align-middle mb-0">
+
+                        <thead class="table-light">
+                            <tr>
+                                <th>Medicamento</th>
+                                <th>Cantidad</th>
+                                <th>Precio Unit.</th>
+                                <th>Total</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for item in kit.components %}
+
+                            <tr>
+
+                                <td>
+                                    <div class="fw-bold">
+                                        {{ item.item.name }}
+                                    </div>
+
+                                    <small class="text-muted">
+                                        {{ item.item.item_code or 'Sin código' }}
+                                    </small>
+
+                                    {% if item.notes %}
+                                    <div>
+                                        <small class="text-info">
+                                            {{ item.notes }}
+                                        </small>
+                                    </div>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    <span class="badge bg-primary">
+                                        {{ item.quantity }}
+                                    </span>
+
+                                    <small class="text-muted d-block">
+                                        {{ item.item.unit_measure or 'unidad' }}
+                                    </small>
+                                </td>
+
+                                <td>
+                                    ${{ "%.2f"|format(item.unit_price or 0) }}
+                                </td>
+
+                                <td class="fw-bold">
+                                    ${{ "%.2f"|format(item.total_price or 0) }}
+                                </td>
+
+                                <td>
+
+                                    {% if item.is_discharged %}
+
+                                    <span class="badge bg-success">
+                                        <i class="fas fa-check-circle me-1"></i>
+                                        Aprobado
+                                    </span>
+
+                                    {% if item.discharge_movement %}
+                                    <small class="text-success d-block">
+                                        {{ item.discharge_movement.movement_code }}
+                                    </small>
+                                    {% endif %}
+
+                                    {% elif not item.has_traceability %}
+
+                                    <span class="badge bg-danger">
+                                        Sin trazabilidad
+                                    </span>
+
+                                    {% else %}
+
+                                    <span class="badge bg-warning text-dark">
+                                        <i class="fas fa-clock me-1"></i>
+                                        Pendiente
+                                    </span>
+
+                                    {% endif %}
+
+                                </td>
+
+                            </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+                {% else %}
+
+                <div class="p-3 text-muted">
+                    Este kit no contiene consumos del inventario.
+                    Los productos externos se gestionan por separado.
+                </div>
+
+                {% endif %}
+
+            </div>
+
+            {% endfor %}
+
+        </div>
+
+    </div>
+
+    {% endif %}
+
+
+    <!-- Alejandro Duque - 03/12/2026 -->
+    {% if historical_items or historical_kits %}
+
+    <div class="card border-warning shadow-sm mb-4">
+
+        <div class="card-header bg-warning text-dark">
+            <h6 class="mb-0">
+                <i class="fas fa-exclamation-triangle me-2"></i>
+                Registros históricos por revisar
+            </h6>
+        </div>
+
+        <div class="card-body">
+
+            <p class="text-muted">
+                Estos registros requieren una revisión manual
+                antes de autorizar sus descargos.
+            </p>
+
             <div class="table-responsive">
-                <table class="table table-hover">
+
+                <table class="table table-hover align-middle mb-0">
+
                     <thead class="table-light">
                         <tr>
-                            <th><i class="fas fa-pills me-1"></i>Medicamento</th>
-                            <th><i class="fas fa-prescription-bottle me-1"></i>Fórmula</th>
-                            <th><i class="fas fa-sort-numeric-up me-1"></i>Cantidad</th>
-                            <th><i class="fas fa-dollar-sign me-1"></i>Precio Unit.</th>
-                            <th><i class="fas fa-calculator me-1"></i>Total</th>
-                            <th><i class="fas fa-info-circle me-1"></i>Estado</th>
-                            <th><i class="fas fa-cogs me-1"></i>Acciones</th>
+                            <th>Tipo</th>
+                            <th>Referencia</th>
+                            <th>Observación</th>
+                            <th>Estado</th>
                         </tr>
                     </thead>
+
                     <tbody>
-                        {% for item in formula_items %}
+
+                        {% for item in historical_items %}
                         <tr>
+                            <td>Consumo</td>
+                            <td>#{{ item.record_id }}</td>
+                            <td>{{ item.message }}</td>
                             <td>
-                                <div class="d-flex align-items-center">
-                                    <i class="fas fa-capsules me-2 text-success"></i>
-                                    <div>
-                                        <div class="fw-bold">{{ item.item.name }}</div>
-                                        <small class="text-muted">{{ item.item.item_code or 'Sin código' }}</small>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <div class="fw-bold text-success">{{ item.formula_name }}</div>
-                                <small class="text-muted">De fórmula médica</small>
-                            </td>
-                            <td>
-                                <span class="badge bg-success">{{ item.quantity }}</span>
-                                <small class="text-muted d-block">{{ item.item.unit_measure or 'unidad' }}</small>
-                            </td>
-                            <td>${{ "%.2f"|format(item.unit_price) }}</td>
-                            <td><strong>${{ "%.2f"|format(item.total_price) }}</strong></td>
-                            <td>
-                                {% if item.is_discharged %}
-                                <span class="badge bg-success">
-                                    <i class="fas fa-check-circle me-1"></i>Descargado
+                                <span class="badge bg-warning text-dark">
+                                    Por revisar
                                 </span>
-                                {% if item.discharge_movement %}
-                                <br><small class="text-success">{{ item.discharge_movement.movement_code }}</small>
-                                {% endif %}
-                                {% else %}
-                                <span class="badge bg-warning">
-                                    <i class="fas fa-clock me-1"></i>Pendiente
-                                </span>
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if not item.is_discharged %}
-                                <button class="btn btn-sm btn-success" 
-                                        onclick="approveFormulaItem({{ item.item_id }}, '{{ item.item.name|replace('\n', ' ')|replace('\r', '')|replace("'", "\\'") }}', {{ item.quantity }}, {{ item.formula_relation_id }})"
-                                        title="Aprobar descargo">
-                                    <i class="fas fa-check"></i> Aprobar
-                                </button>
-                                {% else %}
-                                <small class="text-muted">
-                                    <i class="fas fa-lock me-1"></i>Descargado
-                                </small>
-                                {% endif %}
                             </td>
                         </tr>
                         {% endfor %}
+
+                        {% for kit in historical_kits %}
+                        <tr>
+                            <td>Kit</td>
+                            <td>
+                                #{{ kit.formula_relation_id }}
+                                - {{ kit.formula_name }}
+                            </td>
+                            <td>{{ kit.message }}</td>
+                            <td>
+                                <span class="badge bg-warning text-dark">
+                                    Por revisar
+                                </span>
+                            </td>
+                        </tr>
+                        {% endfor %}
+
                     </tbody>
+
                 </table>
+
             </div>
+
         </div>
+
     </div>
+
     {% endif %}
 
     <!-- Mensaje si no hay items -->
-    {% if not inventory_items and not formula_items %}
+    {% if not inventory_items and not kit_summaries and not historical_items and not historical_kits %}
     <div class="card border-0 shadow-sm">
         <div class="card-body text-center py-5">
             <i class="fas fa-check-circle text-success" style="font-size: 3rem;"></i>
@@ -261,108 +490,243 @@
 
 <!-- JavaScript para manejar aprobaciones -->
 <script>
-function approveInventoryItem(itemId, itemName, quantity) {
-    if (!confirm(`¿Aprobar descargo de inventario?\n\nMedicamento: ${itemName}\nCantidad: ${quantity}\n\nEsta acción creará un movimiento de egreso y no se podrá deshacer.`)) {
+// Alejandro Duque - 03/12/2026
+async function approveInventoryItem(itemId, itemName, quantity) {
+
+    if (approveInventoryItem.processing) return;
+
+    if (!confirm(
+        `¿Aprobar descargo de inventario?\n\n` +
+        `Medicamento: ${itemName}\n` +
+        `Cantidad consumida: ${quantity}\n\n` +
+        `Esta acción registrará el descargo administrativo ` +
+        `sin modificar las existencias del inventario.`
+    )) {
         return;
     }
-    
-    // Implementar aprobación de item de inventario
-    // Usar fetchNoCache para evitar caché en producción
-    const fetchFn = (window.fetchNoCache || fetch);
-    fetchFn(`/inventory/movements/descargos/approve-inventory/${itemId}?_t=${Date.now()}`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            'Pragma': 'no-cache',
-            'Expires': '0'
-        },
-        cache: 'no-store',
-        body: JSON.stringify({
-            attention_id: {{ attention.id }}
-        })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            alert('✅ ' + data.message);
-            location.reload();
-        } else {
-            alert('❌ ' + (data.message || 'Error al aprobar descargo'));
+
+    approveInventoryItem.processing = true;
+
+    try {
+
+        const fetchFn = window.fetchNoCache || fetch;
+
+        const response = await fetchFn(
+            `/inventory/movements/descargos/approve-inventory/${itemId}?_t=${Date.now()}`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Cache-Control': 'no-cache, no-store, must-revalidate',
+                    'Pragma': 'no-cache',
+                    'Expires': '0'
+                },
+                cache: 'no-store',
+                body: JSON.stringify({
+                    attention_id: {{ attention.id }}
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+
+            alert(
+                data.message || 'Error al aprobar el consumo.'
+            );
+
+            return;
         }
-    })
-    .catch(error => {
-        alert('❌ Error al aprobar descargo');
-    });
+
+        alert(data.message);
+
+        location.reload();
+
+    } catch (error) {
+
+        console.error('Error al aprobar consumo:', error);
+
+        alert(
+            'No se pudo confirmar la aprobación. ' +
+            'Recargue la página y verifique el resultado.'
+        );
+
+    } finally {
+
+        approveInventoryItem.processing = false;
+
+    }
 }
 
-function approveFormulaItem(itemId, itemName, quantity, formulaRelationId) {
-    if (!confirm(`¿Aprobar descargo de fórmula?\n\nMedicamento: ${itemName}\nCantidad: ${quantity}\n\nEsta acción creará un movimiento de egreso y no se podrá deshacer.`)) {
+// Alejandro Duque - 03/12/2026
+async function approveFormulaItem(
+    formulaRelationId,
+    formulaName,
+    pendingCount
+) {
+
+    if (approveFormulaItem.processing) return;
+
+    if (!confirm(
+        `¿Aprobar los consumos del kit?\n\n` +
+        `Kit: ${formulaName}\n` +
+        `Consumos pendientes: ${pendingCount}\n\n` +
+        `Esta acción registrará los descargos administrativos ` +
+        `sin modificar las existencias del inventario.`
+    )) {
         return;
     }
-    
-    // Implementar aprobación de item de fórmula
-    // Usar fetchNoCache para evitar caché en producción
-    const fetchFn = (window.fetchNoCache || fetch);
-    fetchFn(`/inventory/movements/descargos/approve-formula/${itemId}?_t=${Date.now()}`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            'Pragma': 'no-cache',
-            'Expires': '0'
-        },
-        cache: 'no-store',
-        body: JSON.stringify({
-            attention_id: {{ attention.id }},
-            formula_relation_id: formulaRelationId,
-            quantity: quantity
-        })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            alert('✅ ' + data.message);
-            location.reload();
-        } else {
-            alert('❌ ' + (data.message || 'Error al aprobar descargo'));
+
+    approveFormulaItem.processing = true;
+
+    try {
+
+        const fetchFn = window.fetchNoCache || fetch;
+
+        const response = await fetchFn(
+            `/inventory/movements/descargos/approve-formula/${formulaRelationId}?_t=${Date.now()}`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Cache-Control': 'no-cache, no-store, must-revalidate',
+                    'Pragma': 'no-cache',
+                    'Expires': '0'
+                },
+                cache: 'no-store',
+                body: JSON.stringify({
+                    attention_id: {{ attention.id }}
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+
+            alert(
+                data.message || 'Error al aprobar el kit.'
+            );
+
+            return;
         }
-    })
-    .catch(error => {
-        alert('❌ Error al aprobar descargo');
-    });
+
+        alert(data.message);
+
+        location.reload();
+
+    } catch (error) {
+
+        console.error('Error al aprobar kit:', error);
+
+        alert(
+            'No se pudo confirmar la aprobación. ' +
+            'Recargue la página y verifique el resultado.'
+        );
+
+    } finally {
+
+        approveFormulaItem.processing = false;
+
+    }
 }
 
-function approveAll() {
+// Alejandro Duque - 03/12/2026
+async function approveAll() {
+
+    if (approveAll.processing) return;
+
     const pendingCount = {{ total_pending }};
-    if (!confirm(`¿Aprobar TODOS los descargos pendientes?\n\nSe aprobarán ${pendingCount} items y se crearán los movimientos de egreso correspondientes.\n\nEsta acción no se puede deshacer.`)) {
+
+    if (pendingCount <= 0) {
+        alert('No existen consumos pendientes de aprobación.');
         return;
     }
-    
-    // Implementar aprobación de todos los items
-    // Usar fetchNoCache para evitar caché en producción
-    const fetchFn = (window.fetchNoCache || fetch);
-    fetchFn(`/inventory/movements/descargos/approve-all/{{ attention.id }}?_t=${Date.now()}`, {
-        method: 'POST',
-        headers: {
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            'Pragma': 'no-cache',
-            'Expires': '0'
-        },
-        cache: 'no-store'
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            alert('✅ ' + data.message);
-            location.reload();
-        } else {
-            alert('❌ ' + (data.message || 'Error al aprobar todos los descargos'));
+
+    if (!confirm(
+        `¿Aprobar todos los descargos pendientes?\n\n` +
+        `Consumos pendientes: ${pendingCount}\n\n` +
+        `Se registrarán los descargos administrativos ` +
+        `sin modificar las existencias del inventario.`
+    )) {
+        return;
+    }
+
+    approveAll.processing = true;
+
+    try {
+
+        const fetchFn = window.fetchNoCache || fetch;
+
+        const response = await fetchFn(
+            `/inventory/movements/descargos/approve-all/{{ attention.id }}?_t=${Date.now()}`,
+            {
+                method: 'POST',
+                headers: {
+                    'Cache-Control': 'no-cache, no-store, must-revalidate',
+                    'Pragma': 'no-cache',
+                    'Expires': '0'
+                },
+                cache: 'no-store'
+            }
+        );
+
+        const data = await response.json();
+
+        const movementsCreated = Number(
+            data.movements_created || 0
+        );
+
+        const errors = Array.isArray(data.errors)
+            ? data.errors
+            : [];
+
+        let message = data.message ||
+            'No se pudo completar la aprobación.';
+
+        if (errors.length > 0) {
+
+            message += '\n\nRegistros pendientes de revisión:\n';
+
+            message += errors.map(
+                error => `- ${error}`
+            ).join('\n');
         }
-    })
-    .catch(error => {
-        alert('❌ Error al aprobar todos los descargos');
-    });
+
+        // Aprobación completa
+        if (response.ok && data.success) {
+
+            alert(message);
+            location.reload();
+            return;
+        }
+
+        // Aprobación parcial
+        if (movementsCreated > 0) {
+
+            alert(message);
+            location.reload();
+            return;
+        }
+
+        // No se aprobaron registros
+        alert(message);
+
+    } catch (error) {
+
+        console.error('Error en aprobación masiva:', error);
+
+        alert(
+            'No se pudo confirmar la aprobación. ' +
+            'Recargue la página y verifique el resultado.'
+        );
+
+    } finally {
+
+        approveAll.processing = false;
+
+    }
 }
 </script>
 {% endblock %}

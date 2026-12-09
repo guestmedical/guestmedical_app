@@ -385,43 +385,16 @@
                             <button type="button" class="btn btn-primary btn-sm" id="addMedicationBtn" onclick="openInventoryModal()" disabled>
                                 <i class="fas fa-plus"></i> Agregar Medicamento/Insumo
                             </button>
-                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="clearInventoryReservations()">
-                                <i class="fas fa-trash"></i> Limpiar Todo
+                            <!-- Alejandro Duque - 02/12/2026 -->
+                            <button type="button"
+                                    class="btn btn-outline-danger btn-sm"
+                                    onclick="openDeleteInventoryModal()">
+                                <i class="fas fa-undo"></i> Corregir consumos
                             </button>
                         </div>
+                        <!-- Alejandro Duque - 02/12/2026 -->
                         <div id="selected_inventory" class="mt-2">
-                            <!-- Inventario existente se renderiza aquí -->
-                            {% if selected_inventory %}
-                                {% for item in selected_inventory %}
-                                <div class="border rounded p-3 mb-2 existing-inventory-item" data-item-id="{{ item.id }}" style="background-color: #f8f9fa;">
-                                    <div class="row g-2 align-items-center">
-                                        <div class="col-12 col-md-8">
-                                            <div class="mb-1">
-                                                <h6 class="mb-1 text-break" style="word-wrap: break-word; word-break: break-word;">{{ item.name }}</h6>
-                                            </div>
-                                            <div class="mb-1">
-                                                <small class="text-muted">Cantidad: {{ item.quantity }} | Precio: ${{ "%.2f"|format(item.sale_price) }}</small>
-                                            </div>
-                                            <div class="mb-1">
-                                                <small class="text-muted">Stock disponible: {{ item.current_stock or 'N/A' }}</small>
-                                            </div>
-                                            {% if item.notes %}
-                                            <div>
-                                                <small class="text-info"><strong>Lotes:</strong> {{ item.notes }}</small>
-                                            </div>
-                                            {% endif %}
-                                        </div>
-                                        <div class="col-12 col-md-4 text-md-end">
-                                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="openDeleteInventoryModal({{ item.id }})" title="Eliminar item">
-                                                <i class="fas fa-trash"></i> Eliminar
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                                {% endfor %}
-                            {% else %}
-                                <span class="text-muted">No hay medicamentos reservados</span>
-                            {% endif %}
+                            <span class="text-muted">Cargando consumos...</span>
                         </div>
                     </div>
                     <div class="col-md-6 mb-3">
@@ -681,56 +654,7 @@
     </div>
 </div>
 
-<!-- Modal de Reserva de Inventario -->
-<div class="modal fade" id="inventoryReservationModal" tabindex="-1" aria-labelledby="inventoryReservationModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="inventoryReservationModalLabel">
-                    <i class="fas fa-clipboard-list"></i> Reservar Inventario
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <div class="row">
-                    <div class="col-md-6">
-                        <h6>Item Seleccionado</h6>
-                        <div id="selectedItemInfo" class="alert alert-info">
-                            <!-- Información del item seleccionado -->
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label class="form-label">Cantidad a Reservar</label>
-                            <input type="number" class="form-control" id="reservationQuantity" min="1" value="1">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Distribución por Lotes</label>
-                            <div class="alert alert-info" id="batchSummary" style="display: none;">
-                                <strong>Resumen:</strong> <span id="batchSummaryText"></span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="mb-3">
-                    <label class="form-label">Lotes Disponibles</label>
-                    <div id="batchesContainer" class="table-responsive">
-                        <div class="text-center text-muted py-3">
-                            <i class="fas fa-spinner fa-spin"></i> Cargando lotes disponibles...
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-primary" id="confirmReservationBtn" onclick="confirmReservation()" disabled>
-                    <i class="fas fa-check"></i> Confirmar Reserva
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
+
 
 <!-- Modal de Laboratorio -->
 <div class="modal fade" id="laboratoryModal" tabindex="-1" aria-labelledby="laboratoryModalLabel" aria-hidden="true">
@@ -1197,7 +1121,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/inventory_reservations.js') }}"></script>
+
 <script src="{{ url_for('static', filename='js/laboratory_modal_simple.js') }}"></script>
 
 <style>
@@ -1546,9 +1470,8 @@ window.servicePrices = {
 let selectedServices = [];
 let selectedFormulas = [];
 let selectedInventory = {{ selected_inventory|tojson }};
-// selectedInventoryReservations y currentSelectedItem se declaran en inventory_reservations.js
-// currentBatches se declara en inventory_reservations.js
-// inventorySearchTimeout se declara en inventory_reservations.js
+// Alejandro Duque - 03/12/2026
+let currentBatches = [];
 let additionalStaffCount = 0;
 
 // Funciones globales para eliminar items
@@ -1557,73 +1480,140 @@ window.removeInventoryItem = function(itemId) {
     openDeleteInventoryModal(itemId);
 };
 
-// Función para abrir el modal de eliminación
-function openDeleteInventoryModal(itemId = null) {
+// Alejandro Duque - 02/12/2026
+function openDeleteInventoryModal(recordId = null) {
 
-    // Verificar que el modal existe
     const modal = $('#deleteInventoryModal');
+
     if (modal.length === 0) {
         return;
     }
-    
-    // Cargar items de inventario existentes
-    loadInventoryItemsForDeletion(itemId);
-    
-    // Mostrar modal
+
+    if (recordId !== null) {
+
+        const record = selectedInventory.find(
+            item => Number(item.record_id) === Number(recordId)
+        );
+
+        if (!record) {
+            alert('No se encontró el registro de consumo.');
+            return;
+        }
+    }
+
+    loadInventoryItemsForDeletion(recordId);
+
     modal.modal('show');
 }
 
-// Función para cargar items de inventario para eliminación
-function loadInventoryItemsForDeletion(specificItemId = null) {
-    const itemsHtml = selectedInventory.map((item, index) => {
-        // Si se especifica un itemId, solo mostrar ese item
-        if (specificItemId && item.id != specificItemId) {
+// Alejandro Duque - 02/12/2026
+function loadInventoryItemsForDeletion(specificRecordId = null) {
+
+    const escapeHtml = value =>
+        $('<div>').text(String(value ?? '')).html();
+
+    const itemsHtml = selectedInventory.map(item => {
+
+        if (!item.record_id) {
             return '';
         }
-        
-        // Extraer información del lote desde las notas si está disponible
-        let batchInfo = 'Sin lote específico';
-        if (item.notes) {
-            // Buscar patrón "Lote X: Y unidades" o "Lote: X"
-            const batchMatch = item.notes.match(/Lote\s+([^:]+)/);
-            if (batchMatch) {
-                batchInfo = `Lote: ${batchMatch[1].trim()}`;
-            }
+
+        if (
+            specificRecordId !== null &&
+            Number(item.record_id) !== Number(specificRecordId)
+        ) {
+            return '';
         }
-        
+
+        const notes = item.notes || '';
+
+        const batchMatch = notes.match(/Lote:\s*([^;]+)/i);
+        const manufacturerMatch = notes.match(/Fabricante:\s*([^;]+)/i);
+
+        const batch = batchMatch
+            ? batchMatch[1].trim()
+            : 'Sin lote identificado';
+
+        const manufacturer = manufacturerMatch
+            ? manufacturerMatch[1].trim()
+            : 'Sin fabricante identificado';
+
+        const hasMovement = /Movimiento ID:\s*\d+\s*$/.test(notes);
+
+        const canDelete =
+            item.is_owner === true &&
+            item.is_discharged === false &&
+            hasMovement;
+
+        let statusHtml = '';
+
+        if (item.is_discharged) {
+            statusHtml = '<span class="badge bg-success">Aprobado</span>';
+        } else if (!item.is_owner) {
+            statusHtml = '<span class="badge bg-secondary">Otro usuario</span>';
+        } else if (!hasMovement) {
+            statusHtml = '<span class="badge bg-warning text-dark">Registro histórico</span>';
+        }
+
         return `
             <div class="card mb-2">
                 <div class="card-body">
                     <div class="form-check">
-                        <input class="form-check-input delete-item-checkbox" 
-                               type="checkbox" 
-                               value="${item.id}" 
-                               id="deleteItem_${item.id}"
-                               onchange="updateDeleteButtonState()">
-                        <label class="form-check-label" for="deleteItem_${item.id}">
+
+                        <input
+                            class="form-check-input delete-item-checkbox"
+                            type="checkbox"
+                            value="${Number(item.record_id)}"
+                            id="deleteItem_${Number(item.record_id)}"
+                            onchange="updateDeleteButtonState()"
+                            ${canDelete ? '' : 'disabled'}>
+
+                        <label
+                            class="form-check-label w-100"
+                            for="deleteItem_${Number(item.record_id)}">
+
                             <div class="d-flex justify-content-between align-items-center">
+
                                 <div>
-                                    <strong>${item.name}</strong><br>
-                                    <small class="text-muted">${batchInfo}</small><br>
-                                    <span class="badge bg-primary">Cantidad: ${item.quantity}</span>
+                                    <strong>${escapeHtml(item.name)}</strong><br>
+
+                                    <small class="text-muted">
+                                        Lote: ${escapeHtml(batch)}
+                                    </small><br>
+
+                                    <small class="text-muted">
+                                        Fabricante: ${escapeHtml(manufacturer)}
+                                    </small><br>
+
+                                    <span class="badge bg-primary">
+                                        Cantidad: ${Number(item.quantity)}
+                                    </span>
+
+                                    ${statusHtml}
                                 </div>
+
                                 <div class="text-end">
-                                    <span class="badge bg-success">$${(item.sale_price || 0).toFixed(2)}</span>
+                                    <span class="badge bg-success">
+                                        $${Number(item.sale_price || 0).toFixed(2)}
+                                    </span>
                                 </div>
+
                             </div>
                         </label>
                     </div>
                 </div>
             </div>
         `;
+
     }).filter(html => html !== '').join('');
-    
-    $('#deleteInventoryItems').html(itemsHtml || '<div class="text-center text-muted py-3">No hay items para eliminar</div>');
-    
-    // Actualizar estado del botón
+
+    $('#deleteInventoryItems').html(
+        itemsHtml ||
+        '<div class="text-center text-muted py-3">No hay items para eliminar</div>'
+    );
+
     updateDeleteButtonState();
 }
-
 // Función para actualizar el estado del botón de eliminación
 function updateDeleteButtonState() {
     const checkedItems = $('.delete-item-checkbox:checked').length;
@@ -1639,49 +1629,132 @@ function updateDeleteButtonState() {
 }
 
 // Función para confirmar eliminación de items seleccionados
-function confirmDeleteSelectedItems() {
-    const checkedItems = $('.delete-item-checkbox:checked');
-    const itemsToDelete = [];
-    
-    checkedItems.each(function() {
-        const itemId = $(this).val();
-        const item = selectedInventory.find(i => i.id == itemId);
-        if (item) {
-            itemsToDelete.push(item);
-        }
-    });
-    
-    if (itemsToDelete.length === 0) {
-        alert('No hay items seleccionados para eliminar');
+// Alejandro Duque - 02/12/2026
+async function confirmDeleteSelectedItems() {
+    // Alejandro Duque - 02/12/2026
+    const attentionId = $('#medicalAttentionForm').data('attention-id');
+
+    if (!attentionId) {
+        alert('No se encontró el ID de la atención médica.');
         return;
     }
-    
-    // Confirmar eliminación
-    const itemNames = itemsToDelete.map(item => item.name).join(', ');
-    if (confirm(`¿Estás seguro de que deseas eliminar los siguientes items?\n\n${itemNames}\n\nEl stock se devolverá automáticamente a la maleta.`)) {
-        // Eliminar items de selectedInventory
-        itemsToDelete.forEach(item => {
-            selectedInventory = selectedInventory.filter(i => i.id != item.id);
-        });
-        
-        // Actualizar la visualización
+    const checkedItems = $('.delete-item-checkbox:checked:not(:disabled)');
+
+    const recordIds = checkedItems.map(function () {
+        return Number($(this).val());
+    }).get();
+
+    if (recordIds.length === 0) {
+        alert('No hay medicamentos seleccionados para eliminar.');
+        return;
+    }
+
+    const itemsToDelete = selectedInventory.filter(
+        item => recordIds.includes(Number(item.record_id))
+    );
+
+    const itemNames = itemsToDelete.map(
+        item => `${item.name} - Cantidad: ${item.quantity}`
+    ).join('\n');
+
+    const confirmed = confirm(
+        `¿Confirmas que estos medicamentos fueron registrados por error, ` +
+        `no fueron consumidos y están físicamente disponibles?\n\n` +
+        `${itemNames}\n\n` +
+        `Las existencias se devolverán al maletín original.`
+    );
+
+    if (!confirmed) {
+        return;
+    }
+
+    const modal = $('#deleteInventoryModal');
+    const buttons = modal.find('button');
+    const enabledButtons = buttons.filter(':enabled');
+
+    buttons.prop('disabled', true);
+
+    const errors = [];
+    let deletedCount = 0;
+
+    try {
+
+        for (const recordId of recordIds) {
+
+            const response = await fetchNoCache(
+                `/api/medical-attention/${attentionId}/remove-inventory-record/${recordId}`,
+                {
+                    method: 'DELETE',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        confirm_physical_return: true
+                    })
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                errors.push(
+                    data.message || `Error en el registro ${recordId}`
+                );
+                continue;
+            }
+
+            selectedInventory = selectedInventory.filter(
+                item => Number(item.record_id) !== recordId
+            );
+
+            deletedCount++;
+        }
+
+        if (errors.length > 0) {
+            alert(
+                `Registros eliminados: ${deletedCount}\n\n` +
+                errors.join('\n')
+            );
+        } else {
+            alert('Medicamentos devueltos correctamente.');
+        }
+
+        modal.modal('hide');
+
+    } catch (error) {
+
+        console.error('Error al devolver medicamentos:', error);
+
+        alert(
+            'No se pudo confirmar el resultado de la operación. ' +
+            'Recarga la página y verifica los registros antes de continuar.'
+        );
+
+        window.location.reload();
+        return;
+
+    } finally {
+
+        enabledButtons.prop('disabled', false);
+
         updateInventoryDisplay();
         updateSelectedInventoryInput();
         updateSummary();
-        
-        // Cerrar modal
-        $('#deleteInventoryModal').modal('hide');
+        loadInventoryItemsForDeletion();
     }
 }
 
+// Alejandro Duque - 02/12/2026
 window.removeInventoryItemByIndex = function(index) {
-    if (typeof selectedInventory !== 'undefined' && index >= 0 && index < selectedInventory.length) {
-        selectedInventory.splice(index, 1);
-        updateInventoryDisplay();
-        updateSelectedInventoryInput();
-        updateSummary();
-    } else {
+
+    const item = selectedInventory[index];
+
+    if (!item || !item.record_id) {
+        alert('No se encontró el registro del consumo.');
+        return;
     }
+
+    openDeleteInventoryModal(item.record_id);
 };
 
 function removeAdditionalStaff(staffId) {
@@ -2213,7 +2286,10 @@ function selectInventoryItem(item) {
     
     // Mostrar información del item seleccionado
     $('#selectedItemName').text(item.name);
-    $('#inventoryCurrentStock').val(`${item.current_stock || 0} ${item.unit_measure || 'unidades'}`);
+    // Alejandro Duque - 02/12/2026
+    $('#inventoryCurrentStock').text(
+        `${item.current_stock || 0} ${item.unit_measure || 'unidades'}`
+    );
     
     // Hacer el input de cantidad total de solo lectura (se calculará automáticamente)
     const quantityInput = $('#inventoryTotalQuantity');
@@ -2276,70 +2352,130 @@ function addInventoryItem(itemId, itemName, stock, price) {
     }
 }
 
+// Alejandro Duque - 02/12/2026
 function updateInventoryDisplay() {
+
     if (selectedInventory.length === 0) {
-        $('#selected_inventory').html('<span class="text-muted">No hay items seleccionados</span>');
+        $('#selected_inventory').html(
+            '<span class="text-muted">No hay items seleccionados</span>'
+        );
         return;
     }
-    
+
+    const escapeHtml = value =>
+        $('<div>').text(String(value ?? '')).html();
+
     let html = '';
-    selectedInventory.forEach(function(item, index) {
-        const itemPrice = item.price || item.sale_price || 0;
+
+    selectedInventory.forEach(function (item) {
+
+        const itemPrice = Number(item.price ?? item.sale_price ?? 0);
         const totalPrice = (itemPrice * item.quantity).toFixed(2);
-        const stockDisplay = item.stock !== undefined && item.stock !== null ? item.stock : 'N/A';
+
+        const notes = item.notes || '';
+
+        const batchMatch = notes.match(/Lote:\s*([^;]+)/i);
+        const manufacturerMatch = notes.match(/Fabricante:\s*([^;]+)/i);
+
+        const batch = batchMatch
+            ? batchMatch[1].trim()
+            : 'No identificado';
+
+        const manufacturer = manufacturerMatch
+            ? manufacturerMatch[1].trim()
+            : 'No identificado';
+
+        const hasMovement = /Movimiento ID:\s*\d+\s*$/.test(notes);
+
+        const canDelete =
+            item.record_id &&
+            item.is_owner === true &&
+            item.is_discharged === false &&
+            hasMovement;
+
+        let statusHtml = '';
+
+        if (item.is_discharged) {
+            statusHtml = '<span class="badge bg-success">Aprobado</span>';
+        } else if (!item.is_owner) {
+            statusHtml = '<span class="badge bg-secondary">Otro usuario</span>';
+        } else if (!hasMovement) {
+            statusHtml = '<span class="badge bg-warning text-dark">Registro histórico</span>';
+        } else {
+            statusHtml = '<span class="badge bg-warning text-dark">Pendiente</span>';
+        }
+
         html += `
-            <div class="border rounded p-3 mb-2" style="background-color: #f8f9fa;">
+            <div class="border rounded p-3 mb-2"
+                 style="background-color: #f8f9fa;">
+
                 <div class="row g-2 align-items-center">
+
                     <div class="col-12 col-md-8">
+
                         <div class="mb-1">
-                            <strong class="text-break d-block" style="word-wrap: break-word; word-break: break-word;">${item.name}</strong>
+                            <strong class="text-break d-block">
+                                ${escapeHtml(item.name)}
+                            </strong>
                         </div>
+
                         <div class="mb-1">
-                            <small class="text-muted">Cantidad: ${item.quantity} | Stock: ${stockDisplay}</small>
+                            <small class="text-muted">
+                                Lote: ${escapeHtml(batch)}
+                            </small>
                         </div>
+
+                        <div class="mb-1">
+                            <small class="text-muted">
+                                Fabricante: ${escapeHtml(manufacturer)}
+                            </small>
+                        </div>
+
+                        <div class="mb-2">
+                            <small class="text-muted">
+                                Cantidad consumida: ${Number(item.quantity)}
+                            </small>
+                        </div>
+
                         <div>
-                            <span class="badge bg-success">$${totalPrice}</span>
+                            <span class="badge bg-success">
+                                $${totalPrice}
+                            </span>
+
+                            ${statusHtml}
                         </div>
+
                     </div>
+
                     <div class="col-12 col-md-4 text-md-end">
-                        <div class="btn-group" role="group">
-                            <button type="button" class="btn btn-sm btn-outline-primary" 
-                                    onclick="changeInventoryQuantity(${index}, 1)"
-                                    title="Aumentar cantidad">
-                                <i class="fas fa-plus"></i>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" 
-                                    onclick="changeInventoryQuantity(${index}, -1)"
-                                    title="Disminuir cantidad">
-                                <i class="fas fa-minus"></i>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-danger" 
-                                    onclick="openDeleteInventoryModal(${item.id})"
-                                    title="Eliminar item">
-                                <i class="fas fa-times"></i>
-                            </button>
-                        </div>
+
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-danger"
+                            onclick="openDeleteInventoryModal(${Number(item.record_id) || 0})"
+                            title="Corregir consumo"
+                            ${canDelete ? '' : 'disabled'}>
+
+                            <i class="fas fa-times"></i>
+
+                        </button>
+
                     </div>
+
                 </div>
             </div>
         `;
     });
+
     $('#selected_inventory').html(html);
 }
 
+// Alejandro Duque - 02/12/2026
 function changeInventoryQuantity(index, change) {
-    const item = selectedInventory[index];
-    if (item) {
-        const newQuantity = item.quantity + change;
-        if (newQuantity > 0) {
-            item.quantity = newQuantity;
-            updateInventoryDisplay();
-            updateSummary();
-            updateSelectedInventoryInput();
-        } else if (newQuantity === 0) {
-            removeInventoryItemByIndex(index);
-        }
-    }
+    alert(
+        'No se puede modificar directamente un consumo registrado. ' +
+        'Utilice la opción de corregir consumos o registre un nuevo consumo.'
+    );
 }
 
 function loadInventoryBatches(itemId) {
@@ -2365,9 +2501,18 @@ function loadInventoryBatches(itemId) {
         });
 }
 
+// Alejandro Duque - 02/12/2026
 function displayInventoryBatches(batches) {
+
     const batchesContainer = $('#inventoryBatches');
-    
+
+    const escapeHtml = value => String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
     let batchesHtml = `
         <div class="table-responsive">
             <table class="table table-sm table-striped">
@@ -2382,67 +2527,130 @@ function displayInventoryBatches(batches) {
                 </thead>
                 <tbody>
     `;
-    
+
     batches.forEach(batch => {
-        // Calcular días hasta vencimiento
+
+        const batchNumber = batch.batch_number || '';
+        const manufacturer = batch.manufacturer || '';
+        const available = Number(batch.quantity || 0);
+
         const expiryDate = batch.expiration_date;
-        let expiryText = expiryDate;
+
+        let expiryText = 'Sin fecha';
         let isExpired = false;
-        
+
         if (expiryDate && expiryDate !== 'Sin fecha') {
+
             const today = new Date();
-            const expiry = new Date(expiryDate); // La nueva API devuelve formato YYYY-MM-DD
-            const daysDiff = Math.ceil((expiry - today) / (1000 * 60 * 60 * 24));
-            
-            if (daysDiff < 0) {
-                isExpired = true;
-                expiryText = `<span class="text-danger"><i class="fas fa-exclamation-triangle"></i> Vencido (${Math.abs(daysDiff)} días)</span>`;
-            } else if (daysDiff <= 30) {
-                expiryText = `<span class="text-warning"><i class="fas fa-exclamation-triangle"></i> ${daysDiff} días</span>`;
-            } else {
-                expiryText = `<span class="text-success">${daysDiff} días</span>`;
+            today.setHours(0, 0, 0, 0);
+
+            const expiry = new Date(`${expiryDate}T00:00:00`);
+
+            if (!Number.isNaN(expiry.getTime())) {
+
+                const daysDiff = Math.round(
+                    (expiry - today) / (1000 * 60 * 60 * 24)
+                );
+
+                if (daysDiff < 0) {
+
+                    isExpired = true;
+
+                    expiryText = `
+                        <span class="text-danger">
+                            Vencido (${Math.abs(daysDiff)} días)
+                        </span>
+                    `;
+
+                } else if (daysDiff <= 30) {
+
+                    expiryText = `
+                        <span class="text-warning">
+                            ${daysDiff} días
+                        </span>
+                    `;
+
+                } else {
+
+                    expiryText = `
+                        <span class="text-success">
+                            ${daysDiff} días
+                        </span>
+                    `;
+                }
             }
         }
-        
+
         batchesHtml += `
             <tr>
-                <td><strong>${batch.batch_number}</strong></td>
-                <td>${batch.manufacturer || 'N/A'}</td>
-                <td>${expiryText}</td>
-                <td>${batch.quantity} ${selectedInventoryItem.unit_measure || 'unidades'}</td>
+
                 <td>
-                    <input type="number" 
-                           class="form-control form-control-sm inventory-batch-quantity" 
-                           data-batch="${batch.batch_number}"
-                           data-available="${batch.quantity}"
-                           min="0" 
-                           max="${batch.quantity}"
-                           onchange="updateInventoryTotal()"
-                           style="width: 100px;">
+                    <strong>
+                        ${escapeHtml(batchNumber || 'Sin lote')}
+                    </strong>
                 </td>
+
+                <td>
+                    ${escapeHtml(manufacturer || 'N/A')}
+                </td>
+
+                <td>${expiryText}</td>
+
+                <td>
+                    ${available}
+                    ${escapeHtml(selectedInventoryItem.unit_measure || 'unidades')}
+                </td>
+
+                <td>
+                    <input
+                        type="number"
+                        class="form-control form-control-sm inventory-batch-quantity"
+                        data-batch="${escapeHtml(batchNumber)}"
+                        data-manufacturer="${escapeHtml(manufacturer)}"
+                        data-available="${available}"
+                        min="0"
+                        max="${available}"
+                        step="1"
+                        value="0"
+                        ${isExpired || available <= 0 ? 'disabled' : ''}
+                        style="width: 100px;">
+                </td>
+
             </tr>
         `;
     });
-    
+
     batchesHtml += '</tbody></table></div>';
+
     batchesContainer.html(batchesHtml);
-    
-    // Agregar event listeners adicionales para validación en tiempo real
+
     $('.inventory-batch-quantity').on('input blur', function() {
-        const value = parseInt($(this).val()) || 0;
-        const maxValue = parseInt($(this).attr('max')) || 0;
-        
-        // Validar inmediatamente
-        if (value > maxValue) {
+
+        const value = Number($(this).val());
+        const maxValue = Number($(this).attr('max'));
+
+        if (
+            !Number.isInteger(value) ||
+            value < 0 ||
+            value > maxValue
+        ) {
+
             $(this).addClass('is-invalid');
-            $(this).attr('title', `Máximo disponible: ${maxValue}`);
-        } else {
-            $(this).removeClass('is-invalid');
-            $(this).removeAttr('title');
+            $(this).attr(
+                'title',
+                `Ingrese una cantidad entera entre 0 y ${maxValue}`
+            );
+
+            return;
         }
-        
+
+        $(this).removeClass('is-invalid');
+        $(this).removeAttr('title');
+
         updateInventoryTotal();
     });
+
+    updateInventoryTotal();
 }
 
 function updateInventoryTotal() {
@@ -2514,170 +2722,188 @@ function updateInventorySummary() {
     }
 }
 
-function saveInventoryWithBatches() {
+// Alejandro Duque - 02/12/2026
+async function saveInventoryWithBatches() {
+
     if (!selectedInventoryItem) {
         alert('No hay item seleccionado');
         return;
     }
-    
+
     const attentionId = $('#medicalAttentionForm').data('attention-id');
+    const saveButton = $('#addInventoryBtn');
+
     if (!attentionId) {
-        alert('Error: No se encontró el ID de atención');
+        alert('No se encontró el ID de atención');
         return;
     }
-    
-    const totalQuantity = parseInt($('#inventoryTotalQuantity').val()) || 0;
-    const batchInputs = $('.inventory-batch-quantity');
-    
-    if (totalQuantity <= 0) {
-        alert('Debe especificar una cantidad total');
+
+    if (saveButton.prop('disabled')) {
         return;
     }
-    
-    // Recopilar datos de lotes
+
+    const selectedItem = selectedInventoryItem;
+
+    const totalQuantity = Number($('#inventoryTotalQuantity').val());
+
+    if (!Number.isInteger(totalQuantity) || totalQuantity <= 0) {
+        alert('Debe especificar una cantidad válida');
+        return;
+    }
+
     const batches = [];
     let batchTotal = 0;
-    
-    batchInputs.each(function() {
-        const quantity = parseInt($(this).val()) || 0;
+    let invalidQuantity = false;
+
+    $('.inventory-batch-quantity').each(function () {
+
+        const input = $(this);
+        const quantity = Number(input.val());
+        const available = Number(input.attr('data-available'));
+
+        if (
+            !Number.isInteger(quantity) ||
+            quantity < 0 ||
+            quantity > available ||
+            (input.prop('disabled') && quantity > 0)
+        ) {
+            invalidQuantity = true;
+            return;
+        }
+
         if (quantity > 0) {
-            const batchNumber = $(this).data('batch');
-            const available = $(this).data('available');
-            
+
             batches.push({
-                batch_number: batchNumber,
-                quantity: quantity,
-                available: available
+                batch_number: input.attr('data-batch') || '',
+                manufacturer: input.attr('data-manufacturer') || '',
+                quantity: quantity
             });
-            
+
             batchTotal += quantity;
         }
     });
-    
-    if (batchTotal !== totalQuantity) {
+
+    if (invalidQuantity) {
+        alert('Existen cantidades inválidas en los lotes');
+        return;
+    }
+
+    if (batches.length === 0 || batchTotal !== totalQuantity) {
         alert('La suma de lotes no coincide con la cantidad total');
         return;
     }
-    
-    // Guardar inmediatamente en la BD
-    fetchNoCache(`/api/medical-attention/${attentionId}/add-inventory`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-cache',
-            'Pragma': 'no-cache'
-        },
-        body: JSON.stringify({
-            inventory_id: selectedInventoryItem.id,
-            quantity: totalQuantity,
-            batch_number: batches.length > 0 ? batches[0].batch_number : '',
-            batches: batches
-        }),
-        cache: 'no-store'
-    })
-    .then(response => response.json())
-    .then(result => {
-        if (result.success) {
-            // Agregar a la lista local también
-            const existingItem = selectedInventory.find(item => item.id === selectedInventoryItem.id);
-            if (existingItem) {
-                existingItem.quantity += totalQuantity;
-                existingItem.batches = existingItem.batches ? [...existingItem.batches, ...batches] : batches;
-            } else {
-                selectedInventory.push({
-                    id: selectedInventoryItem.id,
-                    name: selectedInventoryItem.name,
+
+    saveButton.prop('disabled', true);
+
+    try {
+
+        const response = await fetchNoCache(
+            `/api/medical-attention/${attentionId}/add-inventory`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Cache-Control': 'no-cache',
+                    'Pragma': 'no-cache'
+                },
+                body: JSON.stringify({
+                    inventory_id: selectedItem.id,
                     quantity: totalQuantity,
-                    stock: selectedInventoryItem.current_stock,
-                    price: selectedInventoryItem.sale_price,
                     batches: batches
+                }),
+                cache: 'no-store'
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            alert(result.message || 'No se pudo registrar el consumo');
+            return;
+        }
+
+        const records = result.inventory?.created_records
+            || result.created_records;
+
+        if (!Array.isArray(records) || records.length === 0) {
+
+            alert(
+                'El consumo fue registrado, pero no se recibieron ' +
+                'sus identificadores. Se actualizará la página.'
+            );
+
+            window.location.reload();
+            return;
+        }
+
+        // Incorporar cada consumo de manera independiente
+        records.forEach(record => {
+
+            const alreadyExists = selectedInventory.some(
+                item => Number(item.record_id) === Number(record.id)
+            );
+
+            if (!alreadyExists) {
+
+                selectedInventory.push({
+                    id: record.inventory_item_id,
+                    record_id: record.id,
+                    name: record.inventory_item_name || selectedItem.name,
+                    description: selectedItem.description || '',
+                    quantity: Number(record.quantity),
+                    sale_price: Number(record.unit_price ?? 0),
+                    current_stock: result.inventory?.general_stock ?? null,
+                    notes: record.notes || '',
+                    created_by: record.created_by,
+                    is_discharged: Boolean(record.is_discharged),
+                    is_owner: true
                 });
             }
-            
-            // Agregar a la lista de items existentes (renderizados desde el servidor)
-            if (result.inventory) {
-                addExistingInventoryItem(result.inventory);
-            }
-            
-            // Limpiar y volver al paso 1
-            backToInventoryStep1();
-            $('#inventorySearchResults').html('<div class="text-center text-muted py-3"><i class="fas fa-search"></i> Ingresa un término de búsqueda</div>');
-            $('#inventorySearchInput').val('');
-            
-            // Cerrar modal si está abierto
-            const modal = bootstrap.Modal.getInstance(document.getElementById('inventoryModal'));
-            if (modal) modal.hide();
-            
-            updateInventoryDisplay();
-            updateSelectedInventoryInput();
-            updateSummary();
-            
-            // Refrescar búsqueda para mostrar stock actualizado
-            const currentQuery = $('#inventorySearchInput').val();
-            if (currentQuery && currentQuery.length >= 2) {
-                searchInventory(currentQuery);
-            }
-            
-            // Mostrar mensaje de éxito
-            alert(result.message || 'Item agregado correctamente');
-        } else {
-            alert('Error al agregar item: ' + (result.message || 'Error desconocido'));
+        });
+
+        backToInventoryStep1();
+
+        $('#inventorySearchResults').html(`
+            <div class="text-center text-muted py-3">
+                <i class="fas fa-search"></i>
+                Ingresa un término de búsqueda
+            </div>
+        `);
+
+        $('#inventorySearchInput').val('');
+
+        const modal = bootstrap.Modal.getInstance(
+            document.getElementById('inventoryModal')
+        );
+
+        if (modal) {
+            modal.hide();
         }
-    })
-    .catch(error => {
-        if (console && console.error) {
-            console.error('Error:', error);
-        }
-        alert('Error al agregar item de inventario: ' + error.message);
-    });
+
+        updateInventoryDisplay();
+        updateSelectedInventoryInput();
+        updateSummary();
+
+        alert(result.message || 'Consumo registrado correctamente');
+
+    } catch (error) {
+
+        console.error('Error al registrar consumo:', error);
+
+        alert(
+            'No se pudo confirmar el resultado de la operación. ' +
+            'Se actualizará la página para verificar los consumos ' +
+            'antes de intentar nuevamente.'
+        );
+
+        window.location.reload();
+
+    } finally {
+
+        saveButton.prop('disabled', false);
+    }
 }
 
-// Función para agregar item existente a la lista visual (sin recargar)
-function addExistingInventoryItem(inventoryData) {
-    if (!inventoryData) return;
-    
-    const container = document.getElementById('selected_inventory');
-    if (!container) return;
-    
-    // Verificar si ya existe este item
-    const existingElement = container.querySelector(`[data-item-id="${inventoryData.id}"]`);
-    if (existingElement) {
-        // Actualizar cantidad existente
-        const quantityElement = existingElement.querySelector('small.text-muted');
-        if (quantityElement) {
-            quantityElement.innerHTML = `Cantidad: ${inventoryData.quantity} | Precio: $${parseFloat(inventoryData.unit_price || 0).toFixed(2)}`;
-        }
-        return;
-    }
-    
-    // Crear nuevo elemento HTML para el item
-    const itemHtml = `
-        <div class="border rounded p-3 mb-2 existing-inventory-item" data-item-id="${inventoryData.id}" style="background-color: #f8f9fa;">
-            <div class="row g-2 align-items-center">
-                <div class="col-12 col-md-8">
-                    <div class="mb-1">
-                        <h6 class="mb-1 text-break" style="word-wrap: break-word; word-break: break-word;">${escapeHtml(inventoryData.name)}</h6>
-                    </div>
-                    <div class="mb-1">
-                        <small class="text-muted">Cantidad: ${inventoryData.quantity} | Precio: $${parseFloat(inventoryData.unit_price || 0).toFixed(2)}</small>
-                    </div>
-                    <div class="mb-1">
-                        <small class="text-muted">Stock disponible: ${inventoryData.current_stock || 'N/A'}</small>
-                    </div>
-                    ${inventoryData.notes ? `<div><small class="text-info"><strong>Lotes:</strong> ${escapeHtml(inventoryData.notes)}</small></div>` : ''}
-                </div>
-                <div class="col-12 col-md-4 text-md-end">
-                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="openDeleteInventoryModal(${inventoryData.id})" title="Eliminar item">
-                        <i class="fas fa-trash"></i> Eliminar
-                    </button>
-                </div>
-            </div>
-        </div>
-    `;
-    
-    // Agregar al inicio del contenedor
-    container.insertAdjacentHTML('afterbegin', itemHtml);
-}
 
 // escapeHtml ya está definido arriba
 
@@ -2764,26 +2990,11 @@ function initializeFormValues() {
     }
 }
 
+// Alejandro Duque - 02/12/2026
 function initializeExistingInventory() {
-    // Inicializar inventario existente si hay items
-    {% if attention.attention_inventory %}
-    selectedInventory = [
-        {% for item in attention.attention_inventory %}
-        {
-            id: {{ item.inventory_item.id }},
-            name: {{ item.inventory_item.name|tojson }},
-            quantity: {{ item.quantity }},
-            current_stock: {{ item.inventory_item.current_stock }},
-            sale_price: {{ item.inventory_item.sale_price or 0 }},
-            unit_measure: {{ item.inventory_item.unit_measure|tojson }},
-            notes: {{ item.notes|tojson if item.notes else 'null' }}
-        }{% if not loop.last %},{% endif %}
-        {% endfor %}
-    ];
     updateInventoryDisplay();
     updateSelectedInventoryInput();
-    {% else %}
-    {% endif %}
+    updateSummary();
 }
 
 function initializeExistingAdditionalStaff() {
@@ -3000,9 +3211,6 @@ $(document).ready(function() {
     const addStaffBtn = $('#add_staff_btn');
     // Configurar eventos
     setupEventListeners();
-    
-    // Inicializar reservas desde inventario existente
-    initializeInventoryReservations();
     
     // Inicializar con datos existentes
     initializeExistingData();

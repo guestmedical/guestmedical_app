@@ -463,33 +463,21 @@ class InventoryMovement(db.Model):
             'created_by': self.created_by
         }
     
+    # Alejandro Duque - 03/12/2026
     @classmethod
     def get_next_movement_code(cls):
-        """Generar el siguiente código de movimiento de inventario"""
-        from extensions import db
-        
-        # Buscar todos los códigos que empiecen con MOV
-        mov_codes = cls.query.filter(
-            cls.movement_code.like('MOV%')
-        ).order_by(cls.movement_code.desc()).all()
-        
-        if mov_codes:
-            # Encontrar el número más alto
-            max_number = 0
-            for movement in mov_codes:
-                if movement.movement_code:
-                    try:
-                        # Extraer el número del código (ej: "MOV001" -> 1)
-                        number = int(movement.movement_code.replace('MOV', ''))
-                        max_number = max(max_number, number)
-                    except (ValueError, AttributeError):
-                        continue
-            
-            next_number = max_number + 1
-        else:
-            next_number = 1
-        
-        return f"MOV{next_number:05d}"
+        """Generar código mediante el mecanismo centralizado."""
+
+        from utils.movement_code import get_next_movement_codes
+
+        codes = get_next_movement_codes(1)
+
+        if not codes:
+            raise RuntimeError(
+                'No se pudo generar el código de movimiento.'
+            )
+
+        return codes[0]
     
     def __init__(self, **kwargs):
         """Constructor del movimiento de inventario"""
@@ -1319,23 +1307,46 @@ class EmergencyBagItem(db.Model):
                 'message': f'Error al descontar stock: {str(e)}'
             }
     
+    # Alejandro Duque - 02/12/2026
     @classmethod
-    def deduct_stock_for_medical_attention(cls, medical_attention_id, inventory_item_id, quantity_requested, batch_number=None, manufacturer=None):
+    def deduct_stock_for_medical_attention(
+        cls,
+        medical_attention_id,
+        inventory_item_id,
+        quantity_requested,
+        batch_number=None,
+        manufacturer=None
+    ):
         """
-        Descontar stock de la maleta cuando se agrega a una atención médica.
-        Usa emergency_bag_items; comparación por lote y opcionalmente por fabricante (doble validación).
-        """
-        from models.medical_attention import MedicalAttention
-        from extensions import db
-        import logging
-        
-        logger = logging.getLogger(__name__)
-        
-        try:
-            # Obtener la atención médica para saber qué maleta está asignada
-            # Alejandro Duque - 01/12/2026
-            from decimal import Decimal, InvalidOperation
+        Descontar existencias físicas del maletín asignado
+        a una atención médica.
 
+        Valida cantidades, lotes y fabricantes.
+        Registra el movimiento y actualiza el stock general.
+        No ejecuta commit: la transacción es controlada
+        por el proceso que invoca esta función.
+        """
+
+        from models.medical_attention import MedicalAttention
+        from models.inventory import InventoryMovement, InventoryItem
+        from extensions import db
+        from flask_login import current_user
+        from decimal import Decimal, InvalidOperation
+        from sqlalchemy import func, or_
+        import logging
+
+        logger = logging.getLogger(__name__)
+
+        NO_BATCH_VALUES = (
+            '',
+            'SIN_LOTE',
+            'SIN LOTE',
+            'NONE',
+            'NULL'
+        )
+
+        try:
+            # 1. Validar cantidad solicitada
             try:
                 quantity = Decimal(str(quantity_requested))
 
@@ -1351,66 +1362,97 @@ class EmergencyBagItem(db.Model):
             except (InvalidOperation, ValueError, TypeError):
                 return {
                     'success': False,
-                    'message': 'La cantidad solicitada debe ser un número entero positivo'
+                    'message': (
+                        'La cantidad solicitada debe ser '
+                        'un número entero positivo'
+                    )
                 }
-            attention = MedicalAttention.query.get(medical_attention_id)
+
+            # 2. Obtener atención médica
+            attention = MedicalAttention.query.get(
+                medical_attention_id
+            )
+
             if not attention or not attention.emergency_bag_id:
-                logger.warning(f"No hay maleta asignada para atención {medical_attention_id}")
                 return {
                     'success': False,
-                    'message': 'No hay maleta asignada a esta atención médica'
+                    'message': (
+                        'No hay maleta asignada a esta atención médica'
+                    )
                 }
-            
-            # Normalizar lote y fabricante
+
+            bag_id = attention.emergency_bag_id
+
+            # 3. Bloquear primero el producto general
+            inventory_item = (
+                InventoryItem.query
+                .filter_by(id=inventory_item_id)
+                .populate_existing()
+                .with_for_update()
+                .first()
+            )
+
+            if not inventory_item:
+                return {
+                    'success': False,
+                    'message': 'El producto no existe en el inventario'
+                }
+
+            # 4. Normalizar lote y fabricante
             normalized_batch = None
-            if batch_number and str(batch_number).strip():
+
+            if batch_number is not None:
                 nb = str(batch_number).strip().upper()
-                if nb not in ('', 'SIN_LOTE', 'SIN LOTE', 'NONE', 'NULL'):
+
+                if nb not in NO_BATCH_VALUES:
                     normalized_batch = nb
-            normalized_manufacturer = _normalize_manufacturer_upper(manufacturer) if manufacturer is not None else None
-            
-            logger.info(f"Buscando producto {inventory_item_id} en maleta {attention.emergency_bag_id} con lote: {normalized_batch}, fabricante: {normalized_manufacturer}")
-            
-            # Buscar items en la maleta por lote (y fabricante si se indica)
-            from sqlalchemy import func
+
+            normalized_manufacturer = (
+                _normalize_manufacturer_upper(manufacturer)
+                if manufacturer is not None
+                else None
+            )
+
+            # 5. Buscar existencias físicas del maletín
             query = cls.query.filter(
-                cls.emergency_bag_id == attention.emergency_bag_id,
+                cls.emergency_bag_id == bag_id,
                 cls.inventory_item_id == inventory_item_id,
                 cls.quantity > 0
             )
-            # Alejandro Duque - 02/12/2026
+
+            # Filtrar por lote
             if normalized_batch:
                 query = query.filter(
-                    func.upper(func.trim(cls.batch_number)) == normalized_batch
+                    func.upper(func.trim(cls.batch_number))
+                    == normalized_batch
                 )
-            elif batch_number is not None:
-                from sqlalchemy import or_
 
+            elif batch_number is not None:
                 query = query.filter(
                     or_(
                         cls.batch_number.is_(None),
-                        func.upper(func.trim(cls.batch_number)).in_(
-                            ['', 'SIN_LOTE', 'SIN LOTE', 'NONE', 'NULL']
-                        )
+                        func.upper(
+                            func.trim(cls.batch_number)
+                        ).in_(NO_BATCH_VALUES)
                     )
                 )
-            # Alejandro Duque - 02/12/2026
+
+            # Filtrar por fabricante
             if manufacturer is not None:
                 if normalized_manufacturer:
                     query = query.filter(
-                        func.upper(func.trim(cls.manufacturer)) == normalized_manufacturer
+                        func.upper(func.trim(cls.manufacturer))
+                        == normalized_manufacturer
                     )
                 else:
-                    from sqlalchemy import or_
-
                     query = query.filter(
                         or_(
                             cls.manufacturer.is_(None),
                             func.trim(cls.manufacturer) == ''
                         )
                     )
-            
-            # Alejandro Duque - 01/12/2026
+
+            # 6. Bloquear existencias del maletín
             bag_items = (
                 query
                 .order_by(cls.id.asc())
@@ -1418,54 +1460,39 @@ class EmergencyBagItem(db.Model):
                 .with_for_update()
                 .all()
             )
-            
-            logger.info(f"Encontrados {len(bag_items)} items en la maleta para producto {inventory_item_id}")
-            
-            
+
             if not bag_items:
-                # Obtener información del producto para el mensaje de error
-                from models.inventory import InventoryItem
-                product = InventoryItem.query.get(inventory_item_id)
-                product_name = product.name if product else f"ID {inventory_item_id}"
-                
-                # Verificar si el producto existe en la maleta pero con cantidad 0
-                check_query = cls.query.filter_by(
-                    emergency_bag_id=attention.emergency_bag_id,
-                    inventory_item_id=inventory_item_id
-                )
-                all_items = check_query.all()
-                total_in_bag = sum(item.quantity for item in all_items)
-                
-                if total_in_bag == 0:
-                    return {
-                        'success': False,
-                        'message': f'El producto "{product_name}" está en la maleta pero no tiene stock disponible (cantidad: 0)'
-                    }
-                else:
-                    return {
-                        'success': False,
-                        'message': f'El producto "{product_name}" no está disponible en la maleta asignada con el lote especificado'
-                    }
-            # Alejandro Duque - 01/12/2026
-            if manufacturer is None:
-                manufacturers = {
-                    (item.manufacturer or '').strip().upper()
-                    for item in bag_items
+                return {
+                    'success': False,
+                    'message': (
+                        f'El producto "{inventory_item.name}" '
+                        'no tiene existencias disponibles en la '
+                        'maleta para el lote y fabricante solicitados'
+                    )
                 }
 
-                if len(manufacturers) > 1:
-                    return {
-                        'success': False,
-                        'message': 'Existen varios fabricantes disponibles. Debe especificar el fabricante.'
-                    }
+            # 7. Validar fabricantes disponibles
+            manufacturers = {
+                (item.manufacturer or '').strip().upper()
+                for item in bag_items
+            }
 
-            # Alejandro Duque - 02/12/2026
+            if len(manufacturers) > 1:
+                return {
+                    'success': False,
+                    'message': (
+                        'Existen varios fabricantes disponibles. '
+                        'Debe especificar el fabricante.'
+                    )
+                }
+
+            # 8. Validar lotes disponibles
             available_batches = set()
 
             for item in bag_items:
                 lot = (item.batch_number or '').strip().upper()
 
-                if lot in ('', 'SIN_LOTE', 'SIN LOTE', 'NONE', 'NULL'):
+                if lot in NO_BATCH_VALUES:
                     lot = None
 
                 available_batches.add(lot)
@@ -1473,130 +1500,253 @@ class EmergencyBagItem(db.Model):
             if len(available_batches) > 1:
                 return {
                     'success': False,
-                    'message': 'Existen varios lotes disponibles. Debe especificar el lote.'
+                    'message': (
+                        'Existen varios lotes disponibles. '
+                        'Debe especificar el lote.'
+                    )
                 }
 
-            # Alejandro Duque - 02/12/2026
-            normalized_batch = (
-                (bag_items[0].batch_number or '').strip().upper() or None
-            )
+            # Obtener lote y fabricante reales del maletín
+            normalized_batch = next(iter(available_batches))
 
             normalized_manufacturer = (
-                (bag_items[0].manufacturer or '').strip().upper() or None
+                next(iter(manufacturers)) or None
             )
-            # Calcular stock total disponible
-            total_available = sum(item.quantity for item in bag_items)
-            
-            logger.info(f"Stock disponible: {total_available}, Solicitado: {quantity_requested}")
-            
+
+            # 9. Validar existencias disponibles
+            total_available = sum(
+                item.quantity for item in bag_items
+            )
+
             if total_available < quantity_requested:
                 return {
                     'success': False,
-                    'message': f'Stock insuficiente. Disponible: {total_available}, Solicitado: {quantity_requested}'
+                    'message': (
+                        f'Stock insuficiente. '
+                        f'Disponible: {total_available}, '
+                        f'Solicitado: {quantity_requested}'
+                    )
                 }
-            
-            # Aplicar descuento usando FIFO (First In, First Out)
-            quantity_to_deduct = quantity_requested
-            
-            for bag_item in sorted(bag_items, key=lambda x: x.created_at or datetime.utcnow()):
-                if quantity_to_deduct <= 0:
-                    break
-                
-                if bag_item.quantity <= quantity_to_deduct:
-                    # Este item se agota completamente
-                    quantity_to_deduct -= bag_item.quantity
-                    bag_item.quantity = 0
-                    # No eliminar el registro, solo poner cantidad en 0 para mantener historial
-                    bag_item.notes = f"Agotado por atención médica {medical_attention_id} - {bag_item.notes or ''}"
-                else:
-                    # Este item tiene suficiente stock
-                    bag_item.quantity -= quantity_to_deduct
-                    quantity_to_deduct = 0
-                    bag_item.notes = f"Descontado {quantity_requested} para atención médica {medical_attention_id} - {bag_item.notes or ''}"
-            
-            # Crear movimiento: origen = maleta (emergency_bags.id), destino = None (atención)
-            from models.inventory import InventoryMovement, InventoryItem
-            from flask_login import current_user
-            
-            bag_id = attention.emergency_bag_id
-            inventory_item = InventoryItem.query.get(inventory_item_id)
+
+            # 10. Obtener stock general antes del consumo
+            stock_before = inventory_item.get_current_stock()
+
+            # 11. Obtener metadatos del lote y fabricante
             try:
                 from routes.inventory import get_batch_metadata
-                # Alejandro Duque - 02/12/2026
+
+            except ImportError:
+                get_batch_metadata = None
+
+            if get_batch_metadata is not None:
                 batch_metadata = get_batch_metadata(
                     inventory_item_id,
                     normalized_batch,
                     location_id=None,
                     manufacturer=normalized_manufacturer or ''
                 )
-            except ImportError:
-                from sqlalchemy import or_
-                q = InventoryMovement.query.filter(InventoryMovement.inventory_item_id == inventory_item_id)
-                if normalized_batch:
-                    q = q.filter(func.upper(InventoryMovement.batch_number) == normalized_batch)
-                else:
-                    q = q.filter(or_(InventoryMovement.batch_number.is_(None), InventoryMovement.batch_number == ''))
 
-                # Alejandro Duque - 02/12/2026
+            else:
+                q = InventoryMovement.query.filter(
+                    InventoryMovement.inventory_item_id
+                    == inventory_item_id,
+                    InventoryMovement.movement_type.in_(
+                        ['ingreso', 'entrada']
+                    )
+                )
+
+                if normalized_batch:
+                    q = q.filter(
+                        func.upper(
+                            func.trim(InventoryMovement.batch_number)
+                        ) == normalized_batch
+                    )
+
+                else:
+                    q = q.filter(
+                        or_(
+                            InventoryMovement.batch_number.is_(None),
+                            func.upper(
+                                func.trim(
+                                    InventoryMovement.batch_number
+                                )
+                            ).in_(NO_BATCH_VALUES)
+                        )
+                    )
+
                 if normalized_manufacturer:
                     q = q.filter(
-                        func.upper(func.trim(InventoryMovement.manufacturer))
-                        == normalized_manufacturer
+                        func.upper(
+                            func.trim(InventoryMovement.manufacturer)
+                        ) == normalized_manufacturer
                     )
+
                 else:
                     q = q.filter(
                         or_(
                             InventoryMovement.manufacturer.is_(None),
-                            func.trim(InventoryMovement.manufacturer) == ''
+                            func.trim(
+                                InventoryMovement.manufacturer
+                            ) == ''
                         )
                     )
 
-                q = q.filter(
-                    InventoryMovement.movement_type.in_(['ingreso', 'entrada'])
+                latest_movement = (
+                    q.order_by(
+                        InventoryMovement.movement_date.desc(),
+                        InventoryMovement.created_at.desc(),
+                        InventoryMovement.id.desc()
+                    )
+                    .first()
                 )
-                latest_movement = q.order_by(InventoryMovement.created_at.desc()).first()
+
                 batch_metadata = {
-                    'manufacturer': latest_movement.manufacturer if latest_movement else None,
-                    'expiry_date': latest_movement.expiry_date if latest_movement else None,
-                    'provider': latest_movement.provider if latest_movement else None,
-                    'provider_contact': latest_movement.provider_contact if latest_movement else None,
-                    'unit_price': latest_movement.unit_price if latest_movement else None
+                    'manufacturer': (
+                        latest_movement.manufacturer
+                        if latest_movement else None
+                    ),
+                    'expiry_date': (
+                        latest_movement.expiry_date
+                        if latest_movement else None
+                    ),
+                    'provider': (
+                        latest_movement.provider
+                        if latest_movement else None
+                    ),
+                    'provider_contact': (
+                        latest_movement.provider_contact
+                        if latest_movement else None
+                    ),
+                    'unit_price': (
+                        latest_movement.unit_price
+                        if latest_movement else None
+                    )
                 }
+
+            # 12. Descontar existencias utilizando FIFO
+            quantity_to_deduct = quantity_requested
+
+            sorted_bag_items = sorted(
+                bag_items,
+                key=lambda item: (
+                    item.created_at or datetime.min,
+                    item.id
+                )
+            )
+
+            for bag_item in sorted_bag_items:
+
+                if quantity_to_deduct <= 0:
+                    break
+
+                deducted_quantity = min(
+                    bag_item.quantity,
+                    quantity_to_deduct
+                )
+
+                bag_item.quantity -= deducted_quantity
+                quantity_to_deduct -= deducted_quantity
+
+                bag_item.updated_at = get_current_local_time()
+
+                bag_item.notes = (
+                    f"Descontado {deducted_quantity} "
+                    f"para atención médica {medical_attention_id} "
+                    f"- {bag_item.notes or ''}"
+                )
+
+                # No eliminar registros con cantidad cero.
+                # Se conservan para mantener la trazabilidad.
+
+            # Verificar que se descontó la cantidad completa
+            if quantity_to_deduct != 0:
+                raise ValueError(
+                    'No se pudo descontar la cantidad completa'
+                )
+
+            # 13. Determinar precio unitario
+            unit_price = batch_metadata.get('unit_price')
+
+            if unit_price is None:
+                unit_price = inventory_item.sale_price
+
+            # 14. Registrar movimiento de consumo
             transfer_movement = InventoryMovement(
                 inventory_item_id=inventory_item_id,
                 medical_attention_id=medical_attention_id,
                 movement_type='transferencia',
                 quantity=quantity_requested,
+                stock_before=stock_before,
                 batch_number=normalized_batch,
                 manufacturer=normalized_manufacturer,
                 expiry_date=batch_metadata.get('expiry_date'),
                 provider=batch_metadata.get('provider'),
-                provider_contact=batch_metadata.get('provider_contact'),
-                unit_price=batch_metadata.get('unit_price') or (inventory_item.sale_price if inventory_item and inventory_item.sale_price else None),
-                notes=f"[TRANSFERENCIA MALETA->ATENCIÓN] Asignado a atención médica {medical_attention_id}",
+                provider_contact=batch_metadata.get(
+                    'provider_contact'
+                ),
+                unit_price=unit_price,
+                notes=(
+                    f"[TRANSFERENCIA MALETA->ATENCIÓN] "
+                    f"Asignado a atención médica "
+                    f"{medical_attention_id}"
+                ),
                 movement_date=get_current_local_time(),
-                created_by=current_user.id if current_user and current_user.is_authenticated else 1,
+                created_by=(
+                    current_user.id
+                    if current_user
+                    and current_user.is_authenticated
+                    else 1
+                ),
                 from_location_id=None,
                 to_location_id=None,
                 from_emergency_bag_id=bag_id,
                 to_emergency_bag_id=None
             )
-            # Alejandro Duque - 01/12/2026
+
             db.session.add(transfer_movement)
-            InventoryMovement.update_item_stock(inventory_item_id)
             db.session.flush()
-                        
-            logger.info(f"Stock descontado exitosamente. Restante: {total_available - quantity_requested}")
-            
+
+            # 15. Actualizar stock general desde existencias físicas
+            InventoryMovement.update_item_stock(
+                inventory_item_id
+            )
+
+            db.session.flush()
+
+            remaining_stock = (
+                total_available - quantity_requested
+            )
+
+            logger.info(
+                f"Stock descontado exitosamente. "
+                f"Producto: {inventory_item_id}, "
+                f"Maleta: {bag_id}, "
+                f"Cantidad: {quantity_requested}, "
+                f"Restante: {remaining_stock}"
+            )
+
+            # Alejandro Duque - 02/12/2026
             return {
                 'success': True,
-                'message': f'Stock descontado exitosamente. Cantidad restante en maleta: {total_available - quantity_requested}',
-                'remaining_stock': total_available - quantity_requested
+                'message': (
+                    'Stock descontado exitosamente. '
+                    f'Cantidad restante en maleta: {remaining_stock}'
+                ),
+                'remaining_stock': remaining_stock,
+                'movement_id': transfer_movement.id,
+                'batch_number': normalized_batch,
+                'manufacturer': normalized_manufacturer,
+                'emergency_bag_id': bag_id
             }
-            
+
         except Exception as e:
             db.session.rollback()
-            logger.error(f"Error al descontar stock: {str(e)}", exc_info=True)
+
+            logger.error(
+                f"Error al descontar stock: {str(e)}",
+                exc_info=True
+            )
+
             return {
                 'success': False,
                 'message': f'Error al descontar stock: {str(e)}'

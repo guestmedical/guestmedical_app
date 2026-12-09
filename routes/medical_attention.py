@@ -1153,15 +1153,6 @@ def edit(id):
             for key, value in request.form.items():
                 print(f"  {key} = {value}")
             
-            # Obtener datos del inventario
-            selected_inventory_data = request.form.get('selected_inventory_data', '')
-            selected_inventory = []
-            if selected_inventory_data:
-                try:
-                    import json
-                    selected_inventory = json.loads(selected_inventory_data)
-                except json.JSONDecodeError:
-                    selected_inventory = []
             
             # Validar campos obligatorios (emergency_bag_id solo es obligatorio si no está marcado "sin maleta")
             if not patient_id or not hotel_id or not doctor_id:
@@ -1359,342 +1350,11 @@ def edit(id):
                             session_status='en_proceso'    # Estado inicial de la sesión
                         )
                         db.session.add(additional_staff)
-                
-            # Actualizar inventario (LÓGICA INTELIGENTE - NO DUPLICAR)
-            selected_inventory_data = request.form.get('selected_inventory_data', '')
-            
-            if selected_inventory_data:
-                try:
-                    import json
-                    selected_inventory = json.loads(selected_inventory_data)
-                    
-                    # LÓGICA INTELIGENTE: Solo eliminar items que ya no están en la nueva lista
-                    existing_inventory_ids = {item.inventory_item_id for item in attention.attention_inventory}
-                    new_inventory_ids = {item['id'] for item in selected_inventory}
-                    
-                    # Items a eliminar: los que están en existing pero no en new
-                    items_to_remove = existing_inventory_ids - new_inventory_ids
-                    
-                    # Items a mantener/actualizar: los que están en ambos
-                    items_to_update = existing_inventory_ids & new_inventory_ids
-                    
-                    # Items nuevos: los que están en new pero no en existing
-                    items_to_add = new_inventory_ids - existing_inventory_ids
-                    
-                    # 1. ELIMINAR solo los items que ya no están en la nueva lista
-                    for inventory_item in attention.attention_inventory:
-                        if inventory_item.inventory_item_id in items_to_remove:
-                            # Devolver stock a la maleta antes de eliminar - MANEJANDO MÚLTIPLES LOTES
-                            try:
-                                if inventory_item.notes:
-                                    import re
-                                    
-                                    # Verificar si hay múltiples lotes (formato: "Lote LOTE_A: 1 unidades; Lote LOTE_B: 1 unidades")
-                                    if ';' in inventory_item.notes:
-                                        # Múltiples lotes - parsear cada uno
-                                        batch_patterns = inventory_item.notes.split(';')
-                                        
-                                        for pattern in batch_patterns:
-                                            # Buscar patrón "Lote X: Y unidades" en cada parte
-                                            batch_match = re.search(r'Lote\s+([^:]+):\s*(\d+)\s*unidades', pattern.strip())
-                                            if batch_match:
-                                                batch_number = batch_match.group(1).strip()
-                                                batch_quantity = int(batch_match.group(2))
-                                                # Buscar el item en la maleta para este lote específico
-                                                bag_item = EmergencyBagItem.query.filter_by(
-                                                    emergency_bag_id=attention.emergency_bag_id,
-                                                    inventory_item_id=inventory_item.inventory_item_id,
-                                                    batch_number=batch_number
-                                                ).first()
-                                                
-                                                if bag_item:
-                                                    # Devolver la cantidad específica a este lote
-                                                    bag_item.quantity += batch_quantity
-                                                    bag_item.notes = f"Stock devuelto desde atención médica {attention.id} - {bag_item.notes or ''}"
-                                                else:
-                                                    # Si no existe el item en la maleta para este lote, crear uno nuevo
-                                                    new_bag_item = EmergencyBagItem(
-                                                        emergency_bag_id=attention.emergency_bag_id,
-                                                        inventory_item_id=inventory_item.inventory_item_id,
-                                                        quantity=batch_quantity,
-                                                        batch_number=batch_number,
-                                                        notes=f"Stock devuelto desde atención médica {attention.id}"
-                                                    )
-                                                    db.session.add(new_bag_item)
-                                    else:
-                                        # Un solo lote - formato tradicional
-                                        # Buscar patrón "Lote X: Y unidades" o "Lote: X"
-                                        batch_match = re.search(r'Lote\s+([^:]+):\s*\d+\s*unidades', inventory_item.notes)
-                                        if batch_match:
-                                            batch_number = batch_match.group(1).strip()
-                                        else:
-                                            # Si no encuentra, buscar patrón simple "Lote: X"
-                                            batch_match = re.search(r'Lote:\s*([^;]+)', inventory_item.notes)
-                                            if batch_match:
-                                                batch_number = batch_match.group(1).strip()
-                                            else:
-                                                batch_number = None
-                                        # Buscar el item en la maleta con el lote específico
-                                        if batch_number:
-                                            bag_item = EmergencyBagItem.query.filter_by(
-                                                emergency_bag_id=attention.emergency_bag_id,
-                                                inventory_item_id=inventory_item.inventory_item_id,
-                                                batch_number=batch_number
-                                            ).first()
-                                        else:
-                                            # Si no hay lote específico, buscar el primero disponible
-                                            bag_item = EmergencyBagItem.query.filter_by(
-                                                emergency_bag_id=attention.emergency_bag_id,
-                                                inventory_item_id=inventory_item.inventory_item_id
-                                            ).first()
-                                        
-                                        if bag_item:
-                                            # Devolver la cantidad a la maleta
-                                            bag_item.quantity += inventory_item.quantity
-                                            bag_item.notes = f"Stock devuelto desde atención médica {attention.id} - {bag_item.notes or ''}"
-                                        else:
-                                            # Si no existe el item en la maleta, crear uno nuevo
-                                            new_bag_item = EmergencyBagItem(
-                                                emergency_bag_id=attention.emergency_bag_id,
-                                                inventory_item_id=inventory_item.inventory_item_id,
-                                                quantity=inventory_item.quantity,
-                                                batch_number=batch_number or 'DEVUELTO',
-                                                notes=f"Stock devuelto desde atención médica {attention.id}"
-                                            )
-                                            db.session.add(new_bag_item)
-                                else:
-                                    # Si no hay notas, buscar el primer lote disponible y devolver todo allí
-                                    bag_item = EmergencyBagItem.query.filter_by(
-                                        emergency_bag_id=attention.emergency_bag_id,
-                                        inventory_item_id=inventory_item.inventory_item_id
-                                    ).first()
-                                    
-                                    if bag_item:
-                                        bag_item.quantity += inventory_item.quantity
-                                        bag_item.notes = f"Stock devuelto desde atención médica {attention.id} - {bag_item.notes or ''}"
-                                    else:
-                                        new_bag_item = EmergencyBagItem(
-                                            emergency_bag_id=attention.emergency_bag_id,
-                                            inventory_item_id=inventory_item.inventory_item_id,
-                                            quantity=inventory_item.quantity,
-                                            batch_number='DEVUELTO',
-                                            notes=f"Stock devuelto desde atención médica {attention.id}"
-                                        )
-                                        db.session.add(new_bag_item)
-                            except Exception as e:
-                                pass
-                            db.session.delete(inventory_item)
-                    
-                    # 2. ACTUALIZAR items existentes (cambiar cantidad si es necesario)
-                    for item in selected_inventory:
-                        if item['id'] in items_to_update:
-                            existing_item = next(
-                                (inv for inv in attention.attention_inventory if inv.inventory_item_id == item['id']), 
-                                None
-                            )
-                            if existing_item and existing_item.quantity != item['quantity']:
-                                # Calcular la diferencia de cantidad
-                                quantity_difference = item['quantity'] - existing_item.quantity
-                                
-                                # Inicializar batches al inicio para evitar errores de referencia
-                                batches = item.get('batches', [])
-                                
-                                if quantity_difference > 0:
-                                    # Se está agregando más cantidad - descontar de la maleta
-                                    if batches:
-                                        # Procesar lotes específicos
-                                        total_deducted = 0
-                                        for batch in batches:
-                                            batch_quantity = batch.get('quantity', 0)
-                                            batch_number = batch.get('batch_number')
-                                            if batch_quantity > 0:
-                                                deduct_result = EmergencyBagItem.deduct_stock_for_medical_attention(
-                                                    medical_attention_id=attention.id,
-                                                    inventory_item_id=item['id'],
-                                                    quantity_requested=batch_quantity,
-                                                    batch_number=batch_number
-                                                )
-                                                if not deduct_result['success']:
-                                                    flash(f'Error con {existing_item.inventory_item.name} (lote {batch_number}): {deduct_result["message"]}', 'error')
-                                                    continue
-                                                total_deducted += batch_quantity
-                                        
-                                        # Verificar que se descontó la cantidad total
-                                        if total_deducted != quantity_difference:
-                                            flash(f'Error: No se pudo descontar la cantidad completa para {existing_item.inventory_item.name}', 'error')
-                                            continue
-                                    else:
-                                        # Sin lotes específicos
-                                        batch_number = item.get('batch_number')
-                                        deduct_result = EmergencyBagItem.deduct_stock_for_medical_attention(
-                                            medical_attention_id=attention.id,
-                                            inventory_item_id=item['id'],
-                                            quantity_requested=quantity_difference,
-                                            batch_number=batch_number
-                                        )
-                                        
-                                        if not deduct_result['success']:
-                                            flash(f'Error con {existing_item.inventory_item.name}: {deduct_result["message"]}', 'error')
-                                            continue
-                                
-                                elif quantity_difference < 0:
-                                    # Se está reduciendo cantidad - devolver stock a la maleta
-                                    return_quantity = abs(quantity_difference)
-                                    try:
-                                        # Extraer información del lote desde las notas del item existente
-                                        batch_number = None
-                                        if existing_item.notes:
-                                            # Buscar patrón "Lote X: Y unidades" o "Lote: X"
-                                            import re
-                                            # Primero intentar con el patrón completo "Lote X: Y unidades"
-                                            batch_match = re.search(r'Lote\s+([^:]+):\s*\d+\s*unidades', existing_item.notes)
-                                            if batch_match:
-                                                batch_number = batch_match.group(1).strip()
-                                            else:
-                                                # Si no encuentra, buscar patrón simple "Lote: X"
-                                                batch_match = re.search(r'Lote:\s*([^;]+)', existing_item.notes)
-                                                if batch_match:
-                                                    batch_number = batch_match.group(1).strip()
-                                        # Buscar el item en la maleta con el lote específico
-                                        if batch_number:
-                                            bag_item = EmergencyBagItem.query.filter_by(
-                                                emergency_bag_id=attention.emergency_bag_id,
-                                                inventory_item_id=item['id'],
-                                                batch_number=batch_number
-                                            ).first()
-                                        else:
-                                            # Si no hay lote específico, buscar el primero disponible
-                                            bag_item = EmergencyBagItem.query.filter_by(
-                                                emergency_bag_id=attention.emergency_bag_id,
-                                                inventory_item_id=item['id']
-                                            ).first()
-                                        
-                                        if bag_item:
-                                            bag_item.quantity += return_quantity
-                                            bag_item.notes = f"Stock devuelto desde actualización atención médica {attention.id} - {bag_item.notes or ''}"
-                                        else:
-                                            # Si no existe el item en la maleta, crear uno nuevo
-                                            new_bag_item = EmergencyBagItem(
-                                                emergency_bag_id=attention.emergency_bag_id,
-                                                inventory_item_id=item['id'],
-                                                quantity=return_quantity,
-                                                batch_number=batch_number or 'DEVUELTO',
-                                                notes=f"Stock devuelto desde actualización atención médica {attention.id}"
-                                            )
-                                            db.session.add(new_bag_item)
-                                    except Exception as e:
-                                        pass
-                                
-                                # Actualizar la cantidad y precio
-                                existing_item.quantity = item['quantity']
-                                price_dec = Decimal(str(existing_item.unit_price or 0))
-                                qty_dec = Decimal(str(item['quantity']))
-                                existing_item.total_price = price_dec * qty_dec
-                                
-                                # Actualizar notas con información de lotes si está disponible
-                                if batches:
-                                    # Cuando hay múltiples lotes, crear un registro por cada lote
-                                    # Primero, eliminar el registro existente y crear uno por cada lote
-                                    batch_notes_list = []
-                                    for batch in batches:
-                                        if batch.get('quantity', 0) > 0:
-                                            batch_notes_list.append(f"Lote: {batch.get('batch_number')}")
-                                    # Para mantener compatibilidad, guardar todos los lotes en el campo notes
-                                    # pero usar el formato consistente
-                                    existing_item.notes = "; ".join(batch_notes_list) if batch_notes_list else None
-                                else:
-                                    batch_number = item.get('batch_number')
-                                    existing_item.notes = f"Lote: {batch_number}" if batch_number else None
-                    
-                    # 3. AGREGAR items nuevos
-                    for item in selected_inventory:
-                        if item['id'] in items_to_add:
-                            if item.get('id') and item.get('quantity'):
-                                from models.medical_attention import MedicalAttentionInventory
-                                
-                                inventory_item = InventoryItem.query.get(item['id'])
-                                if inventory_item:
-                                    # Descontar stock de la maleta antes de agregar a la atención
-                                    # Manejar múltiples lotes si están disponibles
-                                    batches = item.get('batches', [])
-                                    if batches:
-                                        # Si hay lotes específicos, procesar cada uno
-                                        total_deducted = 0
-                                        for batch in batches:
-                                            batch_quantity = batch.get('quantity', 0)
-                                            batch_number = batch.get('batch_number')
-                                            if batch_quantity > 0:
-                                                deduct_result = EmergencyBagItem.deduct_stock_for_medical_attention(
-                                                    medical_attention_id=attention.id,
-                                                    inventory_item_id=item['id'],
-                                                    quantity_requested=batch_quantity,
-                                                    batch_number=batch_number
-                                                )
-                                                if not deduct_result['success']:
-                                                    flash(f'Error con {inventory_item.name} (lote {batch_number}): {deduct_result["message"]}', 'error')
-                                                    continue
-                                                total_deducted += batch_quantity
-                                        
-                                        # Verificar que se descontó la cantidad total
-                                        if total_deducted != item['quantity']:
-                                            flash(f'Error: No se pudo descontar la cantidad completa para {inventory_item.name}', 'error')
-                                            continue
-                                    else:
-                                        # Si no hay lotes específicos, usar el método original
-                                        batch_number = item.get('batch_number')
-                                        deduct_result = EmergencyBagItem.deduct_stock_for_medical_attention(
-                                            medical_attention_id=attention.id,
-                                            inventory_item_id=item['id'],
-                                            quantity_requested=item['quantity'],
-                                            batch_number=batch_number
-                                        )
-                                        
-                                        if not deduct_result['success']:
-                                            flash(f'Error con {inventory_item.name}: {deduct_result["message"]}', 'error')
-                                            continue
-                                    
-                                    # Crear un registro por cada lote específico
-                                    if batches:
-                                        for batch in batches:
-                                            batch_quantity = batch.get('quantity', 0)
-                                            batch_number = batch.get('batch_number')
-                                            if batch_quantity > 0:
-                                                batch_unit_price = inventory_item.sale_price or 0
-                                                batch_unit_dec = Decimal(str(batch_unit_price))
-                                                batch_qty_dec = Decimal(str(batch_quantity))
-                                                batch_total_price = batch_unit_dec * batch_qty_dec
-                                                
-                                                attention_inventory = MedicalAttentionInventory(
-                                                    medical_attention_id=attention.id,
-                                                    inventory_item_id=item['id'],
-                                                    quantity=batch_quantity,
-                                                    unit_price=batch_unit_price,
-                                                    total_price=batch_total_price,
-                                                    notes=f"Lote: {batch_number}",
-                                                    created_by=current_user.id
-                                                )
-                                                db.session.add(attention_inventory)
-                                    else:
-                                        # Sin lotes específicos, crear un solo registro
-                                        notes = f"Lote: {batch_number}" if batch_number else None
-                                        
-                                        attention_inventory = MedicalAttentionInventory(
-                                            medical_attention_id=attention.id,
-                                            inventory_item_id=item['id'],
-                                            quantity=item['quantity'],
-                                            unit_price=inventory_item.sale_price or 0,
-                                            total_price=Decimal(str(inventory_item.sale_price or 0)) * Decimal(str(item['quantity'])),
-                                            notes=notes,
-                                            created_by=current_user.id
-                                        )
-                                        db.session.add(attention_inventory)
-                                else:
-                                    flash(f'Item de inventario no encontrado: {item["id"]}', 'error')
-                            else:
-                                flash(f'Item de inventario inválido: {item}', 'error')
-                except json.JSONDecodeError as e:
-                    flash('Error al procesar datos del inventario', 'error')
-            
+                        # Alejandro Duque - 02/12/2026
+            # El inventario se gestiona exclusivamente mediante las APIs
+            # de registro de consumo y devolución controlada.
+            # No modificar existencias desde el formulario de edición.
+
             # Guardar cambios
             db.session.commit()
             
@@ -1772,17 +1432,36 @@ def edit(id):
     for formula in formulas:
         formula.is_selected = formula.id in selected_formula_ids
     
-    # Preparar datos del inventario ya seleccionado
+    # Alejandro Duque - 02/12/2026
+    # Preparar datos del inventario por registro de consumo
     selected_inventory = []
+
     for inventory_relation in attention.attention_inventory:
+
         if inventory_relation.inventory_item:
+
+            inventory_item = inventory_relation.inventory_item
+
             selected_inventory.append({
                 'id': inventory_relation.inventory_item_id,
-                'name': inventory_relation.inventory_item.name,
-                'description': inventory_relation.inventory_item.description,
+                'record_id': inventory_relation.id,
+                'name': inventory_item.name,
+                'description': inventory_item.description,
                 'quantity': inventory_relation.quantity,
-                'sale_price': inventory_relation.unit_price or inventory_relation.inventory_item.sale_price or 0,
-                'current_stock': inventory_relation.inventory_item.current_stock
+                'sale_price': float(
+                    inventory_relation.unit_price
+                    if inventory_relation.unit_price is not None
+                    else inventory_item.sale_price or 0
+                ),
+                'current_stock': inventory_item.current_stock,
+                'notes': inventory_relation.notes or '',
+                'created_by': inventory_relation.created_by,
+                'is_discharged': bool(
+                    inventory_relation.is_discharged
+                ),
+                'is_owner': (
+                    inventory_relation.created_by == current_user.id
+                )
             })
     
     # Preparar datos del personal médico para JavaScript (serializable)
@@ -4518,195 +4197,385 @@ def validate_kit_availability(attention_id, kit_id):
             'message': f'Error al validar disponibilidad del kit: {str(e)}'
         }), 500
 
-
+# Alejandro Duque - 03/12/2026
 def get_available_batches_for_items(bag_items):
-    """Obtener lotes disponibles para un conjunto de registros de un mismo item en la maleta."""
-    try:
-        batches = []
-        for item in bag_items:
-            quantity = item.quantity or 0
-            if quantity <= 0:
-                continue
+    from routes.inventory import get_batch_metadata
 
-            expiry = ''
-            try:
-                expiry = getattr(item.inventory_item, 'expiry_date', None)
-                if expiry:
-                    expiry = expiry.isoformat() if hasattr(expiry, 'isoformat') else str(expiry)
-            except Exception:
-                expiry = ''
+    batches = []
 
-            batches.append({
-                'batch_number': item.batch_number or f'LOT{item.id}',
-                'available_quantity': quantity,
-                'expiry_date': expiry
-            })
+    for item in bag_items:
 
-        return batches
+        quantity = item.quantity or 0
 
-    except Exception as e:
-        current_app.logger.error(f"Error al obtener lotes para items {[item.id for item in bag_items]}: {str(e)}")
-        return []
+        if quantity <= 0:
+            continue
 
+        metadata = get_batch_metadata(
+            item.inventory_item_id,
+            item.batch_number,
+            location_id=None,
+            manufacturer=item.manufacturer or ''
+        ) or {}
+
+        expiry = metadata.get('expiry_date')
+
+        batches.append({
+            'emergency_bag_item_id': item.id,
+            'inventory_item_id': item.inventory_item_id,
+            'batch_number': item.batch_number or '',
+            'manufacturer': item.manufacturer or '',
+            'available_quantity': quantity,
+            'expiry_date': expiry.isoformat() if expiry else ''
+        })
+
+    return batches
+
+
+# Alejandro Duque - 03/12/2026
 @medical_attention_bp.route('/api/<int:attention_id>/use-kit', methods=['POST'])
 @login_required
 def use_kit(attention_id):
-    """Procesar el uso de un kit con lotes específicos"""
+    from decimal import Decimal
+    from models.formula import Formula
+    from models.inventory import (
+        InventoryItem,
+        InventoryMovement,
+        EmergencyBag,
+        EmergencyBagItem
+    )
+    from models.medical_attention import (
+        MedicalAttentionFormula,
+        MedicalAttentionInventory,
+        MedicalAttentionOutOfInventory
+    )
+    from routes.inventory import get_batch_metadata
+
+    def positive_integer(value):
+        if type(value) is not int or value <= 0:
+            raise ValueError('Cantidad o identificador inválido.')
+        return value
+
     try:
-        attention = MedicalAttention.query.get_or_404(attention_id)
-        data = request.get_json()
-        
-        formula_id = data.get('formula_id')
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            raise ValueError('Datos del kit inválidos.')
+
+        formula_id = positive_integer(data.get('formula_id'))
+
         selected_batches = data.get('selected_batches', {})
+        external_items = data.get('external_items', {})
         observations = data.get('observations', {})
         general_observations = data.get('general_observations', '')
-        
-        if not formula_id:
-            return json_response_no_cache({
-                'success': False,
-                'message': 'ID del kit es requerido'
-            }), 400
-        
-        # Obtener el kit
-        from models.formula import Formula
-        kit = Formula.query.get_or_404(formula_id)
-        
-        # Verificar si el kit ya fue usado en esta atención
-        from models.medical_attention import MedicalAttentionFormula
-        existing_kit_usage = MedicalAttentionFormula.query.filter_by(
+
+        if not all(isinstance(value, dict) for value in (
+            selected_batches, external_items, observations
+        )):
+            raise ValueError('Formato de componentes inválido.')
+
+        if not isinstance(general_observations, str):
+            raise ValueError('Observaciones inválidas.')
+
+        attention = MedicalAttention.query.filter_by(
+            id=attention_id
+        ).populate_existing().with_for_update().first()
+
+        if not attention:
+            raise ValueError('Atención médica no encontrada.')
+
+        if (attention.status or '').upper() in (
+            'COMPLETADA', 'VERIFICADO', 'POR_FACTURAR',
+            'FACTURADA', 'CANCELADA', 'ANULADO'
+        ):
+            raise ValueError('La atención no permite nuevos consumos.')
+
+        if not attention.emergency_bag_id:
+            raise ValueError('No existe una maleta asignada.')
+
+        bag = EmergencyBag.query.filter_by(
+            id=attention.emergency_bag_id,
+            is_active=True
+        ).first()
+
+        if not bag:
+            raise ValueError('La maleta asignada no está activa.')
+
+        kit = Formula.query.get(formula_id)
+
+        if not kit:
+            raise ValueError('Kit no encontrado.')
+
+        existing_kit = MedicalAttentionFormula.query.filter_by(
             medical_attention_id=attention_id,
             formula_id=formula_id
-        ).first()
-        
-        if not existing_kit_usage:
-            # Crear registro general del kit usado solo si no existe
-            kit_usage = MedicalAttentionFormula(
-                medical_attention_id=attention_id,
-                formula_id=formula_id,
-                quantity=1,
-                unit_price=0,  # Los kits no tienen precio individual
-                total_price=0,
-                created_by=current_user.id
+        ).with_for_update().first()
+
+        if existing_kit:
+            raise ValueError(
+                'Este kit ya está registrado en la atención.'
             )
-            
-            # Agregar observaciones si las hay
-            if general_observations:
-                kit_usage.notes = general_observations
-            
-            db.session.add(kit_usage)
-            current_app.logger.info(f"Kit {kit.name} agregado a la atención {attention_id}")
-        else:
-            current_app.logger.info(f"Kit {kit.name} ya existe en la atención {attention_id}, procesando elementos únicamente")
-        
-        # Procesar cada elemento del kit y crear registros individuales solo para los que se usaron del inventario
-        from models.medical_attention import MedicalAttentionInventory, MedicalAttentionOutOfInventory
-        
+
+        required_items = {}
+
         for item in kit.items:
             item_id = str(item.item_id)
-            
-            if item_id in selected_batches:
-                # Elemento usado con lote específico - verificar si ya fue agregado como "fuera del inventario"
-                batch_number = selected_batches[item_id]
-                
-                # Verificar si este elemento ya fue agregado como "fuera del inventario" para este kit
-                existing_out_of_inventory = MedicalAttentionOutOfInventory.query.filter_by(
-                    medical_attention_id=attention_id
-                ).filter(
-                    MedicalAttentionOutOfInventory.notes.like(f'Kit - Fuera del inventario:%(ID: {item.item_id})%')
-                ).first()
-                
-                if existing_out_of_inventory:
-                    # Este elemento ya fue agregado como "fuera del inventario"
-                    # Necesitamos dividir: parte del inventario + parte fuera del inventario
-                    current_app.logger.info(f"Kit usado: {kit.name}, Elemento {item.inventory_item.name} ya fue agregado como fuera del inventario, dividiendo...")
-                    
-                    # Obtener cantidad disponible en el inventario
-                    from models.inventory import EmergencyBagItem
-                    bag_item = EmergencyBagItem.query.filter_by(
-                        emergency_bag_id=attention.emergency_bag_id,
-                        inventory_item_id=item.item_id
-                    ).first()
-                    
-                    if bag_item and bag_item.quantity > 0:
-                        # Calcular cuánto podemos usar del inventario
-                        available_from_inventory = min(bag_item.quantity, item.quantity)
-                        remaining_needed = item.quantity - available_from_inventory
-                        
-                        # Descontar stock del inventario
-                        bag_item.quantity = max(0, bag_item.quantity - available_from_inventory)
-                        
-                        # Crear registro del inventario usado
-                        if available_from_inventory > 0:
-                            inventory_usage = MedicalAttentionInventory(
-                                medical_attention_id=attention_id,
-                                inventory_item_id=item.item_id,
-                                quantity=available_from_inventory,
-                                unit_price=item.inventory_item.sale_price or 0,
-                                total_price=(item.inventory_item.sale_price or 0) * available_from_inventory,
-                                notes=f"Kit: {kit.name} - Lote: {batch_number}",
-                                created_by=current_user.id
-                            )
-                            db.session.add(inventory_usage)
-                            current_app.logger.info(f"Kit usado: {kit.name}, Elemento del inventario: {item.inventory_item.name}, Cantidad: {available_from_inventory}")
-                        
-                        # Actualizar el registro fuera del inventario con la cantidad faltante
-                        if remaining_needed > 0:
-                            existing_out_of_inventory.quantity = remaining_needed
-                            existing_out_of_inventory.notes = f"Kit - Fuera del inventario: Cantidad faltante de {item.inventory_item.name} (ID: {item.item_id})"
-                            current_app.logger.info(f"Kit usado: {kit.name}, Elemento fuera del inventario: {item.inventory_item.name}, Cantidad faltante: {remaining_needed}")
-                        else:
-                            # Si no hay cantidad faltante, eliminar el registro fuera del inventario
-                            db.session.delete(existing_out_of_inventory)
-                            current_app.logger.info(f"Kit usado: {kit.name}, Elemento {item.inventory_item.name} completamente disponible en inventario")
-                    else:
-                        # No hay stock en inventario, mantener el registro fuera del inventario
-                        current_app.logger.info(f"Kit usado: {kit.name}, Elemento {item.inventory_item.name} sin stock en inventario, manteniendo fuera del inventario")
-                else:
-                    # Elemento no estaba fuera del inventario, procesar normalmente
-                    from models.inventory import EmergencyBagItem
-                    bag_item = EmergencyBagItem.query.filter_by(
-                        emergency_bag_id=attention.emergency_bag_id,
-                        inventory_item_id=item.item_id
-                    ).first()
-                    
-                    if bag_item:
-                        # Descontar stock
-                        bag_item.quantity = max(0, bag_item.quantity - item.quantity)
-                        
-                        # Crear registro individual del elemento usado del inventario
-                        inventory_usage = MedicalAttentionInventory(
-                            medical_attention_id=attention_id,
-                            inventory_item_id=item.item_id,
-                            quantity=item.quantity,
-                            unit_price=item.inventory_item.sale_price or 0,
-                            total_price=(item.inventory_item.sale_price or 0) * item.quantity,
-                            notes=f"Kit: {kit.name} - Lote: {batch_number}",
-                            created_by=current_user.id
-                        )
-                        db.session.add(inventory_usage)
-                        
-                        # Registrar el uso en el historial
-                        current_app.logger.info(f"Kit usado: {kit.name}, Elemento: {item.inventory_item.name}, Lote: {batch_number}, Cantidad: {item.quantity}")
-            
-            elif item_id in observations:
-                # Elemento no disponible - solo observación (no crear registro de inventario)
-                current_app.logger.info(f"Kit usado: {kit.name}, Elemento no disponible: {item.inventory_item.name}, Observación: {observations[item_id]}")
-        
+
+            required_items[item_id] = (
+                required_items.get(item_id, 0)
+                + positive_integer(item.quantity)
+            )
+
+        if not required_items:
+            raise ValueError('El kit no contiene productos.')
+
+        received_ids = (
+            set(selected_batches)
+            | set(external_items)
+            | set(observations)
+        )
+
+        if not received_ids.issubset(required_items):
+            raise ValueError('Se enviaron productos ajenos al kit.')
+
+        kit_usage = MedicalAttentionFormula(
+            medical_attention_id=attention_id,
+            formula_id=formula_id,
+            quantity=1,
+            unit_price=0,
+            total_price=0,
+            created_by=current_user.id
+        )
+
+        db.session.add(kit_usage)
+        db.session.flush()
+
+        total_consumed = 0
+        processed_bag_items = set()
+        kit_notes = []
+
+        if general_observations.strip():
+            kit_notes.append(general_observations.strip())
+
+        for item_id in sorted(required_items, key=int):
+
+            required = required_items[item_id]
+
+            inventory_item = InventoryItem.query.filter_by(
+                id=int(item_id),
+                is_active=True
+            ).populate_existing().with_for_update().first()
+
+            if not inventory_item:
+                raise ValueError(
+                    f'Producto ID {item_id} no disponible.'
+                )
+
+            batches = selected_batches.get(item_id, [])
+            external = external_items.get(item_id, {})
+            observation = observations.get(item_id, '')
+
+            if (
+                not isinstance(batches, list)
+                or not isinstance(external, dict)
+                or not isinstance(observation, str)
+            ):
+                raise ValueError('Formato de consumo inválido.')
+
+            observation = observation.strip()
+            external_quantity = external.get('quantity', 0)
+
+            if type(external_quantity) is not int or external_quantity < 0:
+                raise ValueError('Cantidad externa inválida.')
+
+            inventory_quantity = 0
+
+            for batch in batches:
+                if not isinstance(batch, dict):
+                    raise ValueError('Formato de lote inválido.')
+
+                inventory_quantity += positive_integer(
+                    batch.get('quantity')
+                )
+
+            total = inventory_quantity + external_quantity
+
+            if total > required:
+                raise ValueError(
+                    f'{inventory_item.name}: cantidad superior '
+                    'a la requerida por el kit.'
+                )
+
+            if (total < required or external_quantity > 0) and not observation:
+                raise ValueError(
+                    f'{inventory_item.name}: requiere observaciones.'
+                )
+
+            if observation:
+                kit_notes.append(
+                    f'{inventory_item.name}: {observation}'
+                )
+
+            if total < required:
+                kit_notes.append(
+                    f'{inventory_item.name}: '
+                    f'cantidad no utilizada {required - total}'
+                )
+
+            unit_price = Decimal(
+                str(inventory_item.sale_price or 0)
+            )
+
+            for batch in batches:
+
+                bag_item_id = positive_integer(
+                    batch.get('emergency_bag_item_id')
+                )
+
+                quantity = positive_integer(
+                    batch.get('quantity')
+                )
+
+                if bag_item_id in processed_bag_items:
+                    raise ValueError('Lote seleccionado más de una vez.')
+
+                processed_bag_items.add(bag_item_id)
+
+                bag_item = EmergencyBagItem.query.filter_by(
+                    id=bag_item_id,
+                    emergency_bag_id=bag.id,
+                    inventory_item_id=inventory_item.id
+                ).populate_existing().with_for_update().first()
+
+                if not bag_item:
+                    raise ValueError(
+                        'El lote no pertenece a la maleta asignada.'
+                    )
+
+                if (bag_item.quantity or 0) < quantity:
+                    raise ValueError(
+                        f'Stock insuficiente: {inventory_item.name}.'
+                    )
+
+                metadata = get_batch_metadata(
+                    inventory_item.id,
+                    bag_item.batch_number,
+                    location_id=None,
+                    manufacturer=bag_item.manufacturer or ''
+                ) or {}
+
+                expiry = metadata.get('expiry_date')
+
+                if expiry and expiry < get_current_local_time().date():
+                    raise ValueError(
+                        f'Lote vencido: {inventory_item.name}.'
+                    )
+
+                result = EmergencyBagItem.deduct_stock_for_medical_attention(
+                    attention_id,
+                    inventory_item.id,
+                    quantity,
+                    batch_number=bag_item.batch_number,
+                    manufacturer=bag_item.manufacturer or ''
+                )
+
+                if not result.get('success'):
+                    raise ValueError(
+                        result.get('message', 'Error al descontar stock.')
+                    )
+
+                movement_id = result.get('movement_id')
+
+                if not movement_id:
+                    raise ValueError(
+                        'No se generó el movimiento de inventario.'
+                    )
+
+                inventory_usage = MedicalAttentionInventory(
+                    medical_attention_id=attention_id,
+                    inventory_item_id=inventory_item.id,
+                    quantity=quantity,
+                    unit_price=unit_price,
+                    total_price=unit_price * quantity,
+                    notes=(
+                        f'Kit: {kit.name}; '
+                        f'Kit Relation ID: {kit_usage.id}; '
+                        f'Lote: {result.get("batch_number") or "SIN_LOTE"}; '
+                        f'Fabricante: {result.get("manufacturer") or "SIN_FABRICANTE"}; '
+                        f'Maleta ID: {bag.id}; '
+                        f'Movimiento ID: {movement_id}'
+                    ),
+                    is_discharged=False,
+                    created_by=current_user.id
+                )
+
+                db.session.add(inventory_usage)
+                db.session.flush()
+
+                movement = InventoryMovement.query.get(movement_id)
+
+                if not movement:
+                    raise ValueError('Movimiento de consumo no encontrado.')
+
+                movement.notes = (
+                    f'{movement.notes}'
+                    f' | Inventory Relation ID: {inventory_usage.id}'
+                )
+
+            if external_quantity > 0:
+
+                external_record = MedicalAttentionOutOfInventory(
+                    medical_attention_id=attention_id,
+                    medication_name=inventory_item.name,
+                    quantity=external_quantity,
+                    unit_measure=inventory_item.unit_measure or 'unidades',
+                    unit_price=0,
+                    total_price=0,
+                    is_priced=False,
+                    notes=(
+                        f'Kit - Fuera del inventario: {kit.name}; '
+                        f'Kit Relation ID: {kit_usage.id}; '
+                        f'Producto ID: {inventory_item.id}; '
+                        f'Observación: {observation}'
+                    ),
+                    created_by=current_user.id
+                )
+
+                db.session.add(external_record)
+
+            total_consumed += total
+
+        if total_consumed <= 0:
+            raise ValueError('Debe registrar algún producto utilizado.')
+
+        kit_usage.notes = '\n'.join(kit_notes)
+
+        db.session.flush()
         db.session.commit()
-        
+
         return json_response_no_cache({
             'success': True,
-            'message': f'Kit "{kit.name}" utilizado correctamente'
+            'message': f'Kit "{kit.name}" registrado correctamente.'
         })
-        
-    except Exception as e:
+
+    except ValueError as e:
         db.session.rollback()
-        current_app.logger.error(f"Error al usar kit para atención {attention_id}: {str(e)}")
+
         return json_response_no_cache({
             'success': False,
-            'message': f'Error al procesar el uso del kit: {str(e)}'
-        }), 500
+            'message': str(e)
+        }), 400
 
+    except Exception:
+        db.session.rollback()
+
+        current_app.logger.exception(
+            f'Error al registrar kit en atención {attention_id}'
+        )
+
+        return json_response_no_cache({
+            'success': False,
+            'message': 'Error al procesar el consumo del kit.'
+        }), 500
 
 @medical_attention_bp.route('/attention/<int:attention_id>/proforma')
 @login_required
@@ -5955,3 +5824,125 @@ def api_finish_equipment():
             'message': f'Error al finalizar equipo: {str(e)}'
         }), 500
 
+# Alejandro Duque - 08/12/2026
+
+@medical_attention_bp.route('/<int:attention_id>/invoice',methods=['POST'])
+@login_required
+def save_invoice(attention_id):
+
+    from flask import request, jsonify
+    from flask_login import current_user
+    from utils.audit import register_audit
+
+    try:
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            return jsonify({
+                'success': False,
+                'message': 'Datos inválidos.'
+            }), 400
+
+        invoice_number = data.get('invoice_number')
+
+        if not isinstance(invoice_number, str):
+            return jsonify({
+                'success': False,
+                'message': 'Ingrese un número de factura válido.'
+            }), 400
+
+        invoice_number = invoice_number.strip()
+
+        if not invoice_number or len(invoice_number) > 50:
+            return jsonify({
+                'success': False,
+                'message': 'La factura debe contener entre 1 y 50 caracteres.'
+            }), 400
+
+        if not hasattr(current_user, 'has_permission'):
+            return jsonify({
+                'success': False,
+                'message': 'Usuario sin permisos.'
+            }), 403
+
+        if not current_user.has_permission(
+            'medical_attention', 'view'
+        ):
+            return jsonify({
+                'success': False,
+                'message': 'No tiene acceso a las atenciones médicas.'
+            }), 403
+
+        attention = (
+            MedicalAttention.query
+            .filter_by(id=attention_id)
+            .with_for_update()
+            .first()
+        )
+
+        if not attention:
+            db.session.rollback()
+
+            return jsonify({
+                'success': False,
+                'message': 'Atención médica no encontrada.'
+            }), 404
+
+        previous_invoice = attention.invoice_number
+
+        
+
+        if previous_invoice == invoice_number:
+            db.session.rollback()
+
+            return jsonify({
+                'success': True,
+                'message': 'No se realizaron cambios.',
+                'invoice_number': invoice_number
+            })
+
+        attention.invoice_number = invoice_number
+
+        register_audit(
+            module='MEDICAL_ATTENTION',
+            table_name='medical_attentions',
+            record_id=attention.id,
+            action='UPDATE' if previous_invoice else 'CREATE',
+            description=(
+                'Modificación de número de factura'
+                if previous_invoice else
+                'Registro de número de factura'
+            ),
+            old_values={
+                'invoice_number': previous_invoice
+            },
+            new_values={
+                'invoice_number': invoice_number
+            }
+        )
+
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': (
+                'Factura actualizada correctamente.'
+                if previous_invoice else
+                'Factura registrada correctamente.'
+            ),
+            'invoice_number': invoice_number
+        })
+
+    except Exception:
+        db.session.rollback()
+
+        from flask import current_app
+
+        current_app.logger.exception(
+            'Error al guardar factura de atención médica'
+        )
+
+        return jsonify({
+            'success': False,
+            'message': 'Error al guardar la factura.'
+        }), 500

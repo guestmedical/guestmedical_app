@@ -121,7 +121,9 @@
                             <th>Fecha Inicio</th>
                             <th>Estado</th>
                             <th>Duración</th>
+                            <!-- Alejandro Duque - 08/12/2026 -->
                             <th>Costo Total</th>
+                            <th>Factura</th>
                             <th>Acciones</th>
                         </tr>
                     </thead>
@@ -212,8 +214,21 @@
                                     <span class="badge bg-secondary">Sin registrar</span>
                                 {% endif %}
                             </td>
+                            <!-- Alejandro Duque - 08/12/2026 -->
                             <td>
                                 <strong>${{ "%.2f"|format(attention.calculate_real_total_cost()) }}</strong>
+                            </td>
+
+                            <td class="text-center">
+                                {% if attention.invoice_number %}
+                                    <span class="badge bg-success">
+                                        {{ attention.invoice_number }}
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-secondary">
+                                        Sin factura
+                                    </span>
+                                {% endif %}
                             </td>
                             <td>
                                 <div class="btn-group" role="group">
@@ -226,6 +241,36 @@
                                             onclick="completeAttention({{ attention.id }})" title="Verificar">
                                         <i class="fas fa-check"></i>
                                     </button>
+                                    {% endif %}
+
+                                    <!-- Alejandro Duque - 08/12/2026 -->
+
+                                    {% if current_user.has_permission('medical_attention', 'view') %}
+
+                                        {% if not attention.invoice_number %}
+
+                                            <button type="button"
+                                                    class="btn btn-sm btn-success"
+                                                    title="Registrar factura"
+                                                    data-attention-id="{{ attention.id }}"
+                                                    data-invoice=""
+                                                    onclick="openInvoiceModal(this)">
+                                                <i class="fas fa-file-invoice"></i>
+                                            </button>
+
+                                        {% else %}
+
+                                            <button type="button"
+                                                    class="btn btn-sm btn-warning"
+                                                    title="Editar factura"
+                                                    data-attention-id="{{ attention.id }}"
+                                                    data-invoice="{{ attention.invoice_number }}"
+                                                    onclick="openInvoiceModal(this)">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+
+                                        {% endif %}
+
                                     {% endif %}
                                 </div>
                             </td>
@@ -332,6 +377,99 @@
         </div>
     </div>
 </div>
+
+<!-- Alejandro Duque - 08/12/2026 -->
+
+<div class="modal fade"
+     id="invoiceModal"
+     tabindex="-1"
+     aria-labelledby="invoiceModalTitle"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <form id="invoiceForm">
+
+                <div class="modal-header bg-primary text-white">
+
+                    <h5 class="modal-title" id="invoiceModalTitle">
+                        <i class="fas fa-file-invoice me-2"></i>
+                        Registrar factura
+                    </h5>
+
+                    <button type="button"
+                            class="btn-close btn-close-white"
+                            data-bs-dismiss="modal"
+                            aria-label="Cerrar">
+                    </button>
+
+                </div>
+
+                <div class="modal-body">
+
+                    <input type="hidden"
+                           id="invoiceAttentionId">
+
+                    <div class="mb-3">
+
+                        <label for="invoiceNumber"
+                               class="form-label">
+                            Número de factura
+                            <span class="text-danger">*</span>
+                        </label>
+
+                        <input type="text"
+                               class="form-control"
+                               id="invoiceNumber"
+                               name="invoice_number"
+                               placeholder="001-001-000000001"
+                               maxlength="50"
+                               autocomplete="off"
+                               required>
+
+                    </div>
+
+                    <div class="alert alert-info mb-0">
+                        <i class="fas fa-info-circle me-2"></i>
+                        El registro o modificación de la factura
+                        quedará almacenado en el historial de auditoría.
+                    </div>
+
+                    <div id="invoiceError"
+                         class="alert alert-danger mt-3 d-none"
+                         role="alert">
+                    </div>
+
+                </div>
+
+                <div class="modal-footer">
+
+                    <button type="button"
+                            class="btn btn-secondary"
+                            data-bs-dismiss="modal">
+                        Cancelar
+                    </button>
+
+                    <button type="submit"
+                            class="btn btn-primary"
+                            id="saveInvoiceButton">
+
+                        <i class="fas fa-save me-1"></i>
+                        Guardar factura
+
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -386,6 +524,133 @@ $(document).ready(function() {
         });
     }
 });
+// Alejandro Duque - 08/12/2026
+
+function openInvoiceModal(button) {
+
+    const attentionId = button.dataset.attentionId;
+    const invoice = button.dataset.invoice || '';
+
+    document.getElementById('invoiceAttentionId').value = attentionId;
+    document.getElementById('invoiceNumber').value = invoice;
+
+    document.getElementById('invoiceModalTitle').textContent =
+        invoice ? 'Editar factura' : 'Registrar factura';
+
+    const errorBox = document.getElementById('invoiceError');
+
+    errorBox.textContent = '';
+    errorBox.classList.add('d-none');
+
+    bootstrap.Modal.getOrCreateInstance(
+        document.getElementById('invoiceModal')
+    ).show();
+}
+
+
+document.getElementById('invoiceForm').addEventListener(
+    'submit',
+    async function (event) {
+
+        event.preventDefault();
+
+        const attentionId = document.getElementById(
+            'invoiceAttentionId'
+        ).value;
+
+        const invoiceNumber = document.getElementById(
+            'invoiceNumber'
+        ).value.trim();
+
+        const saveButton = document.getElementById(
+            'saveInvoiceButton'
+        );
+
+        const errorBox = document.getElementById(
+            'invoiceError'
+        );
+
+        if (saveButton.disabled) return;
+
+        errorBox.classList.add('d-none');
+
+        if (!invoiceNumber || invoiceNumber.length > 50) {
+
+            errorBox.textContent = 'Ingrese un número de factura válido.';
+            errorBox.classList.remove('d-none');
+
+            return;
+        }
+
+        saveButton.disabled = true;
+
+        const originalContent = saveButton.innerHTML;
+
+        saveButton.innerHTML = `
+            <span class="spinner-border spinner-border-sm me-2"></span>
+            Guardando...
+        `;
+
+        try {
+
+            const url = "{{ url_for('medical_attention.save_invoice', attention_id=0) }}"
+                .replace('/0/invoice', `/${attentionId}/invoice`);
+
+            const headers = {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            };
+
+            const csrfToken = document.querySelector(
+                'meta[name="csrf-token"]'
+            );
+
+            if (csrfToken) {
+                headers['X-CSRFToken'] = csrfToken.content;
+            }
+
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: headers,
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    invoice_number: invoiceNumber
+                })
+            });
+
+            if (!response.headers.get('content-type')?.includes('application/json')) {
+                throw new Error(
+                    'No se pudo confirmar el guardado. Recargue la página antes de reintentar.'
+                );
+            }
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || 'Error al guardar la factura.'
+                );
+            }
+
+            bootstrap.Modal.getInstance(
+                document.getElementById('invoiceModal')
+            ).hide();
+
+            window.location.reload();
+
+        } catch (error) {
+
+            errorBox.textContent = error.message;
+            errorBox.classList.remove('d-none');
+
+        } finally {
+
+            saveButton.disabled = false;
+            saveButton.innerHTML = originalContent;
+
+        }
+    }
+);
 </script>
 {% endblock %}
 

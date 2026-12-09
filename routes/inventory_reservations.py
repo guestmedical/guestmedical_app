@@ -54,60 +54,137 @@ def search_items():
     
     return jsonify({'items': result})
 
+# Alejandro Duque - 03/12/2026
 @inventory_reservations_bp.route('/api/items/<int:item_id>/batches', methods=['GET'])
 @login_required
 def get_item_batches(item_id):
-    """Obtener lotes disponibles para un item específico"""
+    """Consultar lotes desde las existencias físicas."""
+
+    from models.inventory import (
+        LocationStock,
+        Location,
+        EmergencyBagItem,
+        EmergencyBag
+    )
+    from routes.inventory import get_batch_metadata
+
     item = InventoryItem.query.get_or_404(item_id)
-    
-    # Obtener lotes con stock disponible
-    batches_query = db.session.query(
-        InventoryMovement.batch_number,
-        InventoryMovement.manufacturer,
-        InventoryMovement.expiry_date,
-        InventoryMovement.unit_price,
-        InventoryMovement.provider,
-        InventoryMovement.provider_contact,
-        db.func.sum(InventoryMovement.quantity).label('total_quantity')
-    ).filter(
-        InventoryMovement.inventory_item_id == item_id,
-        InventoryMovement.movement_type == 'ingreso',
-        InventoryMovement.batch_number.isnot(None)
-    ).group_by(
-        InventoryMovement.batch_number,
-        InventoryMovement.manufacturer,
-        InventoryMovement.expiry_date,
-        InventoryMovement.unit_price,
-        InventoryMovement.provider,
-        InventoryMovement.provider_contact
-    ).all()
-    
+
+    if not item.is_active:
+        return jsonify({
+            'error': 'El producto se encuentra inactivo'
+        }), 400
+
+    today = get_current_local_time().date()
+
+    # 1. Obtener lotes físicos de ubicaciones
+    location_stocks = (
+        LocationStock.query
+        .join(Location)
+        .filter(
+            LocationStock.inventory_item_id == item_id,
+            LocationStock.current_stock > 0,
+            Location.is_active.is_(True),
+            Location.location_type != 'MALETA_EMERGENCIA'
+        )
+        .all()
+    )
+
+    # 2. Obtener lotes físicos de maletas activas
+    bag_stocks = (
+        EmergencyBagItem.query
+        .join(EmergencyBag)
+        .filter(
+            EmergencyBagItem.inventory_item_id == item_id,
+            EmergencyBagItem.quantity > 0,
+            EmergencyBag.is_active.is_(True)
+        )
+        .all()
+    )
+
+    # 3. Identificar combinaciones de lote y fabricante
+    unique_batches = set()
+
+    for stock in location_stocks + bag_stocks:
+
+        batch = str(
+            stock.batch_number or ''
+        ).strip().upper()
+
+        if batch in (
+            '', 'SIN_LOTE', 'SIN LOTE', 'NONE', 'NULL'
+        ):
+            batch = None
+
+        manufacturer = str(
+            stock.manufacturer or ''
+        ).strip().upper()
+
+        unique_batches.add((batch, manufacturer))
+
+    # 4. Consultar disponibilidad física
     batches = []
-    for batch in batches_query:
-        # Calcular stock disponible del lote específico
-        available_quantity = get_batch_available_stock(item_id, batch.batch_number)
-        
-        if available_quantity > 0:
-            # Calcular días hasta vencimiento
-            days_to_expiry = None
-            is_expired = False
-            if batch.expiry_date:
-                delta = batch.expiry_date - get_current_local_time().date()
-                days_to_expiry = delta.days
-                is_expired = days_to_expiry < 0
-            
-            batches.append({
-                'batch_number': batch.batch_number,
-                'manufacturer': batch.manufacturer or 'N/A',
-                'expiry_date': batch.expiry_date.isoformat() if batch.expiry_date else None,
-                'unit_price': float(batch.unit_price) if batch.unit_price else 0.0,
-                'provider': batch.provider or 'N/A',
-                'provider_contact': batch.provider_contact or 'N/A',
-                'available_quantity': available_quantity,
-                'days_to_expiry': days_to_expiry,
-                'is_expired': is_expired
-            })
-    
+
+    for batch, manufacturer in unique_batches:
+
+        available_quantity = get_batch_available_stock(
+            item_id,
+            batch,
+            manufacturer
+        )
+
+        if available_quantity <= 0:
+            continue
+
+        metadata = get_batch_metadata(
+            item_id,
+            batch,
+            location_id=None,
+            manufacturer=manufacturer
+        )
+
+        expiry_date = metadata.get('expiry_date')
+
+        days_to_expiry = (
+            (expiry_date - today).days
+            if expiry_date else None
+        )
+
+        is_expired = (
+            days_to_expiry is not None
+            and days_to_expiry < 0
+        )
+
+        batches.append({
+            'batch_number': batch or 'SIN_LOTE',
+            'manufacturer': manufacturer,
+            'expiry_date': (
+                expiry_date.isoformat()
+                if expiry_date else None
+            ),
+            'unit_price': float(
+                metadata.get('unit_price') or 0
+            ),
+            'provider': metadata.get('provider') or '',
+            'provider_contact': (
+                metadata.get('provider_contact') or ''
+            ),
+            'available_quantity': available_quantity,
+            'days_to_expiry': days_to_expiry,
+            'is_expired': is_expired
+        })
+
+    # 5. Ordenar por vencimiento
+    batches.sort(
+        key=lambda batch: (
+            batch['is_expired'],
+            batch['expiry_date'] is None,
+            batch['expiry_date'] or '',
+            batch['batch_number'],
+            batch['manufacturer']
+        )
+    )
+
     return jsonify({
         'item': {
             'id': item.id,
@@ -117,59 +194,20 @@ def get_item_batches(item_id):
         'batches': batches
     })
 
+# Alejandro Duque - 03/12/2026
 @inventory_reservations_bp.route('/api/reserve', methods=['POST'])
 @login_required
 def create_reservation():
-    """Crear una reserva temporal de inventario"""
-    data = request.get_json()
-    
-    medical_attention_id = data.get('medical_attention_id')
-    inventory_item_id = data.get('inventory_item_id')
-    batch_number = data.get('batch_number')
-    quantity = data.get('quantity', 0)
-    
-    if not all([inventory_item_id, batch_number, quantity]):
-        return jsonify({'error': 'Faltan datos requeridos'}), 400
-    
-    # Verificar disponibilidad
-    available_stock = InventoryReservation.get_available_stock(inventory_item_id, batch_number)
-    if quantity > available_stock:
-        return jsonify({
-            'error': f'Stock insuficiente. Disponible: {available_stock}'
-        }), 400
-    
-    # Obtener información del lote
-    batch_info = db.session.query(InventoryMovement).filter(
-        InventoryMovement.inventory_item_id == inventory_item_id,
-        InventoryMovement.batch_number == batch_number,
-        InventoryMovement.movement_type == 'ingreso'
-    ).first()
-    
-    if not batch_info:
-        return jsonify({'error': 'Lote no encontrado'}), 404
-    
-    # Crear reserva
-    reservation = InventoryReservation(
-        medical_attention_id=medical_attention_id,
-        medical_item_id=inventory_item_id,
-        batch_number=batch_number,
-        quantity_reserved=quantity,
-        unit_price=batch_info.unit_price,
-        manufacturer=batch_info.manufacturer,
-        expiry_date=batch_info.expiry_date,
-        provider=batch_info.provider,
-        provider_contact=batch_info.provider_contact,
-        created_by=current_user.id
-    )
-    
-    db.session.add(reservation)
-    db.session.commit()
-    
+    """Deshabilitar el mecanismo antiguo de reservas."""
+
     return jsonify({
-        'success': True,
-        'reservation_id': reservation.id,
-        'message': 'Reserva creada exitosamente'
-    })
+        'success': False,
+        'error': (
+            'Las reservas temporales están deshabilitadas. '
+            'Registre el consumo directamente desde la atención médica.'
+        )
+    }), 409
+
 
 @inventory_reservations_bp.route('/api/reservations/<int:medical_attention_id>', methods=['GET'])
 @login_required
@@ -209,99 +247,122 @@ def cancel_reservation(reservation_id):
     else:
         return jsonify({'error': 'No se puede cancelar esta reserva'}), 400
 
+# Alejandro Duque - 03/12/2026
 @inventory_reservations_bp.route('/api/reservations/<int:medical_attention_id>/confirm', methods=['POST'])
 @login_required
 def confirm_reservations(medical_attention_id):
-    """Confirmar todas las reservas de una atención médica (convertir a egresos reales)"""
-    from utils.movement_code import get_next_movement_codes
-    reservations = InventoryReservation.query.filter(
-        InventoryReservation.medical_attention_id == medical_attention_id,
-        InventoryReservation.status == 'reserved'
-    ).all()
-    
-    if not reservations:
-        return jsonify({'error': 'No hay reservas para confirmar'}), 400
-    
-    codes = get_next_movement_codes(len(reservations))
-    if not codes:
-        return jsonify({'error': 'No se pudo reservar código de movimiento. Intente de nuevo.'}), 503
-    
-    confirmed_count = 0
-    for i, reservation in enumerate(reservations):
-        if reservation.confirm():
-            # Crear movimiento de egreso real
-            movement = InventoryMovement(
-                movement_code=codes[i],
-                inventory_item_id=reservation.medical_item_id,
-                medical_attention_id=reservation.medical_attention_id,
-                movement_type='egreso',
-                quantity=reservation.quantity_reserved,
-                unit_price=reservation.unit_price,
-                batch_number=reservation.batch_number,
-                manufacturer=reservation.manufacturer,
-                expiry_date=reservation.expiry_date,
-                provider=reservation.provider,
-                provider_contact=reservation.provider_contact,
-                notes=f"[ATENCIÓN MÉDICA] Egreso confirmado desde reserva #{reservation.id}",
-                movement_date=get_current_local_time().replace(tzinfo=None),
-                created_by=current_user.id
-            )
-            db.session.add(movement)
-            confirmed_count += 1
-    
-    db.session.commit()
-    
+    """Impedir egresos mediante el mecanismo antiguo."""
+
     return jsonify({
-        'success': True,
-        'confirmed_count': confirmed_count,
-        'message': f'{confirmed_count} reservas confirmadas y convertidas a egresos'
-    })
+        'success': False,
+        'error': (
+            'La confirmación de reservas está deshabilitada. '
+            'El inventario se descuenta al registrar el consumo.'
+        )
+    }), 409
 
+# Alejandro Duque - 03/12/2026
 def get_item_available_stock(item_id):
-    """Función auxiliar para calcular stock disponible de un item"""
-    # Stock total de todos los lotes
-    total_stock = db.session.query(db.func.sum(InventoryMovement.quantity)).filter(
-        InventoryMovement.inventory_item_id == item_id,
-        InventoryMovement.movement_type == 'ingreso'
-    ).scalar() or 0
-    
-    # Egresos confirmados
-    confirmed_egress = db.session.query(db.func.sum(InventoryMovement.quantity)).filter(
-        InventoryMovement.inventory_item_id == item_id,
-        InventoryMovement.movement_type == 'egreso'
-    ).scalar() or 0
-    
-    # Reservas activas
-    active_reservations = db.session.query(db.func.sum(InventoryReservation.quantity_reserved)).filter(
-        InventoryReservation.medical_item_id == item_id,
-        InventoryReservation.status == 'reserved',
-        InventoryReservation.expires_at > get_current_local_time()
-    ).scalar() or 0
-    
-    return total_stock - confirmed_egress - active_reservations
+    """Obtener existencias físicas generales del producto."""
 
-def get_batch_available_stock(item_id, batch_number):
-    """Calcular stock disponible de un lote específico"""
-    # Stock total del lote específico
-    total_stock = db.session.query(db.func.sum(InventoryMovement.quantity)).filter(
-        InventoryMovement.inventory_item_id == item_id,
-        InventoryMovement.movement_type == 'ingreso',
-        InventoryMovement.batch_number == batch_number
-    ).scalar() or 0
-    
-    # Egresos confirmados del lote específico
-    confirmed_egress = db.session.query(db.func.sum(InventoryMovement.quantity)).filter(
-        InventoryMovement.inventory_item_id == item_id,
-        InventoryMovement.movement_type == 'egreso',
-        InventoryMovement.batch_number == batch_number
-    ).scalar() or 0
-    
-    # Reservas activas del lote específico
-    active_reservations = db.session.query(db.func.sum(InventoryReservation.quantity_reserved)).filter(
-        InventoryReservation.medical_item_id == item_id,
-        InventoryReservation.batch_number == batch_number,
-        InventoryReservation.status == 'reserved',
-        InventoryReservation.expires_at > get_current_local_time()
-    ).scalar() or 0
-    
-    return total_stock - confirmed_egress - active_reservations
+    item = InventoryItem.query.get(item_id)
+
+    if not item or not item.is_active:
+        return 0
+
+    return item.get_current_stock()
+
+# Alejandro Duque - 03/12/2026
+def get_batch_available_stock(
+    item_id,
+    batch_number,
+    manufacturer=None
+):
+    """Consultar existencias físicas por lote y fabricante."""
+
+    from models.inventory import (
+        LocationStock,
+        Location,
+        EmergencyBagItem,
+        EmergencyBag
+    )
+    from sqlalchemy import func
+
+    batch = str(batch_number or '').strip().upper()
+
+    no_batch_values = (
+        '', 'SIN_LOTE', 'SIN LOTE', 'NONE', 'NULL'
+    )
+
+    if batch in no_batch_values:
+        batch = ''
+
+    def batch_filter(column):
+        normalized = func.upper(
+            func.trim(func.coalesce(column, ''))
+        )
+
+        if not batch:
+            return normalized.in_(no_batch_values)
+
+        return normalized == batch
+
+    # Existencias físicas en ubicaciones
+    location_query = (
+        db.session.query(
+            func.coalesce(
+                func.sum(LocationStock.current_stock), 0
+            )
+        )
+        .join(Location, Location.id == LocationStock.location_id)
+        .filter(
+            LocationStock.inventory_item_id == item_id,
+            LocationStock.current_stock > 0,
+            Location.is_active.is_(True),
+            Location.location_type != 'MALETA_EMERGENCIA',
+            batch_filter(LocationStock.batch_number)
+        )
+    )
+
+    # Existencias físicas en maletas
+    bag_query = (
+        db.session.query(
+            func.coalesce(
+                func.sum(EmergencyBagItem.quantity), 0
+            )
+        )
+        .join(
+            EmergencyBag,
+            EmergencyBag.id == EmergencyBagItem.emergency_bag_id
+        )
+        .filter(
+            EmergencyBagItem.inventory_item_id == item_id,
+            EmergencyBagItem.quantity > 0,
+            EmergencyBag.is_active.is_(True),
+            batch_filter(EmergencyBagItem.batch_number)
+        )
+    )
+
+    if manufacturer is not None:
+        manufacturer = str(manufacturer).strip().upper()
+
+        location_query = location_query.filter(
+            func.upper(
+                func.trim(
+                    func.coalesce(LocationStock.manufacturer, '')
+                )
+            ) == manufacturer
+        )
+
+        bag_query = bag_query.filter(
+            func.upper(
+                func.trim(
+                    func.coalesce(EmergencyBagItem.manufacturer, '')
+                )
+            ) == manufacturer
+        )
+
+    return int(
+        (location_query.scalar() or 0)
+        + (bag_query.scalar() or 0)
+    )

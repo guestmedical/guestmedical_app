@@ -97,7 +97,13 @@
                             <select class="form-control" id="categoryFilter">
                                 <option value="">Todas las categorías</option>
                                 {% for category in categories %}
-                                <option value="{{ category.name }}">{{ category.name }} ({{ category.code }})</option>
+                                <!-- Alejandro Duque - 03/12/2026 -->
+                                <option value="{{ category.id }}"
+                                    {% if category.id|string == category_filter|string %}
+                                        selected
+                                    {% endif %}>
+                                    {{ category.name }} ({{ category.code }})
+                                </option>
                                 {% endfor %}
                             </select>
                         </div>
@@ -106,7 +112,13 @@
                             <select class="form-control" id="subcategoryFilter">
                                 <option value="">Todas las subcategorías</option>
                                 {% for subcategory in subcategories %}
-                                <option value="{{ subcategory }}">{{ subcategory }}</option>
+                                <!-- Alejandro Duque - 03/12/2026 -->
+                                <option value="{{ subcategory }}"
+                                    {% if subcategory == subcategory_filter %}
+                                        selected
+                                    {% endif %}>
+                                    {{ subcategory }}
+                                </option>
                                 {% endfor %}
                             </select>
                         </div>
@@ -514,25 +526,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }, 1000);
         }
     });
-    // Búsqueda en tiempo real
-    const searchInput = document.getElementById('searchInput');
-    const itemsTable = document.getElementById('itemsTable');
     
-    if (searchInput && itemsTable) {
-        searchInput.addEventListener('input', function() {
-            const searchTerm = this.value.toLowerCase();
-            const rows = itemsTable.querySelectorAll('tbody tr');
-            
-            rows.forEach(row => {
-                const text = row.textContent.toLowerCase();
-                if (text.includes(searchTerm)) {
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
-                }
-            });
-        });
-    }
     
     // Limpiar filtros
     const clearFilters = document.getElementById('clearFilters');
@@ -609,83 +603,64 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     
-    // Filtros de búsqueda en tiempo real
-    $('#searchInput, #categoryFilter, #subcategoryFilter, #statusFilter').on('input change', function() {
-        filterItems();
+    // Alejandro Duque - 03/12/2026
+    $('#statusFilter').val({{ status_filter|default('')|tojson }});
+
+
+    // Alejandro Duque - 03/12/2026
+    let searchTimeout;
+
+    $('#searchInput').on('input', function() {
+        clearTimeout(searchTimeout);
+
+        searchTimeout = setTimeout(function() {
+            filterItems();
+        }, 800);
     });
+
+    $('#searchInput').on('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            clearTimeout(searchTimeout);
+            filterItems();
+        }
+    });
+
+    $('#categoryFilter, #subcategoryFilter, #statusFilter')
+        .on('change', function() {
+            clearTimeout(searchTimeout);
+            filterItems();
+        });
 });
 
+// Alejandro Duque - 03/12/2026
 function filterItems() {
-    const searchTerm = $('#searchInput').val().toLowerCase();
-    const categoryFilter = $('#categoryFilter').val();
-    const subcategoryFilter = $('#subcategoryFilter').val();
-    const statusFilter = $('#statusFilter').val();
-    
-    let visibleCount = 0;
-    
-    $('#itemsTable tbody tr').each(function() {
-        const row = $(this);
-        const itemName = row.find('td:nth-child(3)').text().toLowerCase(); // Nombre del ítem
-        const itemCode = row.find('td:nth-child(2)').text().toLowerCase(); // Código del ítem
-        const category = row.data('category');
-        const subcategory = row.data('subcategory');
-        const status = row.data('status');
-        
-        let show = true;
-        
-        // Filtro de búsqueda (nombre o código)
-        if (searchTerm && !itemName.includes(searchTerm) && !itemCode.includes(searchTerm)) {
-            show = false;
-        }
-        
-        // Filtro de categoría
-        if (categoryFilter && category && category.toLowerCase() !== categoryFilter.toLowerCase()) {
-            show = false;
-        }
-        
-        // Filtro de subcategoría
-        if (subcategoryFilter && subcategory && subcategory.toLowerCase() !== subcategoryFilter.toLowerCase()) {
-            show = false;
-        }
-        
-        // Filtro de estado
-        if (statusFilter && status && status.toLowerCase() !== statusFilter.toLowerCase()) {
-            show = false;
-        }
-        
-        if (show) {
-            row.show();
-            visibleCount++;
+    const url = new URL(window.location.href);
+
+    const filters = {
+        search: $('#searchInput').val().trim(),
+        category: $('#categoryFilter').val(),
+        subcategory: $('#subcategoryFilter').val(),
+        status: $('#statusFilter').val(),
+        per_page: $('#perPageSelect').val()
+    };
+
+    Object.entries(filters).forEach(([key, value]) => {
+        if (value) {
+            url.searchParams.set(key, value);
         } else {
-            row.hide();
+            url.searchParams.delete(key);
         }
     });
-    
-    // Actualizar contador si hay filtros activos
-    if (searchTerm || categoryFilter || subcategoryFilter || statusFilter) {
-        // Actualizar el contador en el header si existe
-        const countElement = $('.text-muted:contains("Mostrando")');
-        if (countElement.length > 0) {
-            countElement.text(`${visibleCount} ítems (filtrados)`);
-        }
-    }
+
+    url.searchParams.set('page', '1');
+
+    window.location.href = url.toString();
 }
 
+// Alejandro Duque - 03/12/2026
 function clearFilters() {
-    $('#searchInput').val('');
-    $('#categoryFilter').val('');
-    $('#subcategoryFilter').val('');
-    $('#statusFilter').val('');
-    filterItems();
-    
-    // Restaurar contador original
-    const countElement = $('.text-muted:contains("Mostrando")');
-    if (countElement.length > 0) {
-        // Restaurar el texto original del contador
-        {% if pagination %}
-        countElement.text('Mostrando {{ pagination.start_item }}-{{ pagination.end_item }} de {{ pagination.total_items }} ítems');
-        {% endif %}
-    }
+    window.location.href = '{{ url_for("inventory.items") }}';
 }
 
 function changePerPage() {

@@ -66,97 +66,357 @@ def _check_bodega_bitacora_columns():
     return _bodega_bitacora_columns_exist
 
 
+# Alejandro Duque - 03/12/2026
 def _add_ingreso_to_bodega(movement):
     """
-    Ingreso simple: siempre suma a bodega (location_id=1).
-    - Busca en location_stock por producto + lote + fabricante en bodega.
-    - Si existe el mismo lote y fabricante → suma la cantidad.
-    - Si no existe → crea nuevo registro con manufacturer.
-    El stock total del ítem ya se actualiza en create_movement con update_item_stock().
+    Registra ingresos físicos en bodega por producto,
+    lote, fabricante y fecha de vencimiento.
+
+    No realiza commit.
     """
+
+    from decimal import Decimal, InvalidOperation
+    from sqlalchemy import func
+
+    # 1. Validar tipo de movimiento
     if movement.movement_type not in ('ingreso', 'entrada'):
         return
 
-    batch_normalized = _normalize_batch_upper(movement.batch_number)
-    manufacturer_normalized = _normalize_manufacturer_upper(movement.manufacturer)
+    # 2. Validar cantidad
+    try:
+        quantity = Decimal(str(movement.quantity))
 
+        if (
+            not quantity.is_finite()
+            or quantity <= 0
+            or quantity != quantity.to_integral_value()
+        ):
+            raise ValueError(
+                'La cantidad de ingreso debe ser un entero positivo.'
+            )
+
+        quantity = int(quantity)
+
+    except (InvalidOperation, TypeError):
+        raise ValueError('Cantidad de ingreso inválida.')
+
+    # 3. Validar y bloquear producto
+    item = (
+        InventoryItem.query
+        .filter_by(id=movement.inventory_item_id)
+        .with_for_update()
+        .first()
+    )
+
+    if not item:
+        raise ValueError('Producto de inventario no encontrado.')
+
+    if not item.is_active:
+        raise ValueError(f'El producto {item.name} está inactivo.')
+
+    # 4. Validar bodega
+    warehouse = Location.query.filter_by(
+        id=BODEGA_LOCATION_ID,
+        location_type='BODEGA',
+        is_active=True
+    ).first()
+
+    if not warehouse:
+        raise ValueError('La bodega principal no está disponible.')
+
+    if movement.to_location_id != warehouse.id:
+        raise ValueError('La ubicación de destino no corresponde a bodega.')
+
+    # 5. Normalizar lote y fabricante
+    batch_normalized = (
+        _normalize_batch_upper(movement.batch_number) or ''
+    )
+
+    manufacturer_normalized = (
+        _normalize_manufacturer_upper(movement.manufacturer) or ''
+    )
+
+    movement.batch_number = batch_normalized or None
+    movement.manufacturer = manufacturer_normalized or None
+
+    # 6. Buscar coincidencia exacta
     filters = [
-        LocationStock.location_id == BODEGA_LOCATION_ID,
-        LocationStock.inventory_item_id == movement.inventory_item_id,
+        LocationStock.location_id == warehouse.id,
+        LocationStock.inventory_item_id == item.id,
+
+        func.upper(
+            func.trim(
+                func.coalesce(LocationStock.batch_number, '')
+            )
+        ) == batch_normalized,
+
+        func.upper(
+            func.trim(
+                func.coalesce(LocationStock.manufacturer, '')
+            )
+        ) == manufacturer_normalized
     ]
-    if batch_normalized is not None:
-        filters.append(LocationStock.batch_number == batch_normalized)
-    else:
-        filters.append(or_(LocationStock.batch_number.is_(None), LocationStock.batch_number == ''))
-    if manufacturer_normalized is not None:
-        filters.append(func.upper(LocationStock.manufacturer) == manufacturer_normalized)
-    else:
-        filters.append(or_(LocationStock.manufacturer.is_(None), LocationStock.manufacturer == '', func.trim(LocationStock.manufacturer) == ''))
-    existing = LocationStock.query.filter(*filters).first()
 
+    # Respetar fecha de vencimiento
+    if movement.expiry_date:
+
+        filters.append(
+            LocationStock.expiry_date == movement.expiry_date
+        )
+
+    else:
+
+        filters.append(
+            LocationStock.expiry_date.is_(None)
+        )
+
+    existing_rows = (
+        LocationStock.query
+        .filter(*filters)
+        .order_by(LocationStock.id.asc())
+        .with_for_update()
+        .all()
+    )
+
+    # 7. Evitar modificar registros duplicados
+    if len(existing_rows) > 1:
+        raise ValueError(
+            f'El producto {item.name} tiene registros duplicados '
+            f'en bodega para el lote '
+            f'{batch_normalized or "Sin lote"}, fabricante '
+            f'{manufacturer_normalized or "Sin fabricante"} '
+            'y fecha de vencimiento. Debe revisarlos primero.'
+        )
+
+    existing = existing_rows[0] if existing_rows else None
+
+    # 8. Validar existencias anteriores
+    if existing and (
+        existing.current_stock is None
+        or existing.current_stock < 0
+    ):
+        raise ValueError(
+            f'El producto {item.name} presenta existencias '
+            'inconsistentes en el lote seleccionado.'
+        )
+
+    # 9. Registrar stock anterior
     if _check_bodega_bitacora_columns():
-        movement.stock_before_bodega = existing.current_stock if existing else 0
 
+        movement.stock_before_bodega = (
+            existing.current_stock if existing else 0
+        )
+
+    # 10. Actualizar o crear existencia física
     if existing:
-        existing.current_stock += movement.quantity
+
+        existing.current_stock += quantity
         existing.updated_at = datetime.now()
+
     else:
-        db.session.add(LocationStock(
-            location_id=BODEGA_LOCATION_ID,
-            inventory_item_id=movement.inventory_item_id,
-            current_stock=movement.quantity,
+
+        new_stock = LocationStock(
+            location_id=warehouse.id,
+            inventory_item_id=item.id,
+            current_stock=quantity,
             minimum_stock=0,
             maximum_stock=1000,
-            batch_number=batch_normalized,
-            manufacturer=manufacturer_normalized or movement.manufacturer,
+            batch_number=batch_normalized or None,
+            manufacturer=manufacturer_normalized or None,
             expiry_date=movement.expiry_date,
             created_at=datetime.now(),
             updated_at=datetime.now()
-        ))
+        )
 
+        db.session.add(new_stock)
 
+    # 11. Aplicar cambios dentro de la transacción
+    db.session.flush()
+
+# Alejandro Duque - 03/12/2026
 def _apply_egreso_from_bodega(movement):
     """
-    Egreso simple: siempre descuenta de bodega (location_id=1).
-    Valida por lote (sin fabricante); si hay stock suficiente, resta de location_stock.
-    Retorna: (True, None) si ok, (False, mensaje_error) si falla validación.
+    Descuenta existencias físicas de bodega por lote y fabricante.
+    No realiza commit ni modifica descargos administrativos.
     """
-    if movement.movement_type not in ('egreso', 'consumo', 'vencimiento', 'perdida'):
-        return (True, None)
 
-    batch_normalized = _normalize_batch_upper(movement.batch_number)
-    filters = [
-        LocationStock.location_id == BODEGA_LOCATION_ID,
-        LocationStock.inventory_item_id == movement.inventory_item_id,
-    ]
-    if batch_normalized is not None:
-        filters.append(LocationStock.batch_number == batch_normalized)
-    else:
-        filters.append(or_(LocationStock.batch_number.is_(None), LocationStock.batch_number == ''))
-    lot_rows = LocationStock.query.filter(*filters).order_by(LocationStock.current_stock.desc()).all()
+    from decimal import Decimal, InvalidOperation
+    from sqlalchemy import func
+
+    # 1. Validar tipo de movimiento
+    if movement.movement_type not in (
+        'egreso',
+        'consumo',
+        'vencimiento',
+        'perdida'
+    ):
+        return True, None
+
+    # 2. Impedir descuentos administrativos desde bodega
+    if (
+        movement.medical_attention_id
+        or movement.hospitalization_id
+        or (movement.notes or '').startswith(
+            '[APROBACIÓN DE CONSUMO'
+        )
+    ):
+        return False, (
+            'Los consumos médicos deben gestionarse '
+            'desde su proceso correspondiente.'
+        )
+
+    # 3. Validar cantidad
+    try:
+        quantity = Decimal(str(movement.quantity))
+
+        if (
+            not quantity.is_finite()
+            or quantity <= 0
+            or quantity != quantity.to_integral_value()
+        ):
+            return False, 'La cantidad debe ser un entero positivo.'
+
+        quantity = int(quantity)
+
+    except (InvalidOperation, ValueError, TypeError):
+        return False, 'Cantidad de egreso inválida.'
+
+    # 4. Bloquear producto
+    item = (
+        InventoryItem.query
+        .filter_by(id=movement.inventory_item_id)
+        .with_for_update()
+        .first()
+    )
+
+    if not item:
+        return False, 'Producto de inventario no encontrado.'
+
+    # 5. Normalizar lote y fabricante
+    batch_normalized = (
+        _normalize_batch_upper(movement.batch_number) or ''
+    )
+
+    manufacturer_normalized = (
+        movement.manufacturer or ''
+    ).strip().upper()
+
+    # 6. Buscar existencias del lote exacto
+    lot_rows = (
+        LocationStock.query
+        .filter(
+            LocationStock.location_id == BODEGA_LOCATION_ID,
+            LocationStock.inventory_item_id == item.id,
+            func.upper(
+                func.trim(
+                    func.coalesce(LocationStock.batch_number, '')
+                )
+            ) == batch_normalized,
+            func.upper(
+                func.trim(
+                    func.coalesce(LocationStock.manufacturer, '')
+                )
+            ) == manufacturer_normalized
+        )
+        .order_by(
+            LocationStock.expiry_date.asc(),
+            LocationStock.id.asc()
+        )
+        .with_for_update()
+        .all()
+    )
 
     if not lot_rows:
-        lote_txt = (batch_normalized or 'sin lote')
-        return (False, f'No hay stock en bodega para este producto con lote "{lote_txt}".')
-    total_available = sum(row.current_stock for row in lot_rows)
-    if total_available < movement.quantity:
-        return (False, f'Cantidad insuficiente en bodega para el lote "{batch_normalized or "sin lote"}". Disponible: {total_available}, solicitado: {movement.quantity}.')
+        return False, (
+            f'No existen registros en bodega para el lote '
+            f'"{batch_normalized or "Sin lote"}" y fabricante '
+            f'"{manufacturer_normalized or "Sin fabricante"}".'
+        )
+
+    # 7. Detectar inconsistencias existentes
+    if any(
+        row.current_stock is None or row.current_stock < 0
+        for row in lot_rows
+    ):
+        return False, (
+            'El lote presenta existencias inconsistentes. '
+            'Debe revisarse antes de realizar el egreso.'
+        )
+
+    # 8. Seleccionar existencias positivas
+    available_rows = [
+        row for row in lot_rows
+        if row.current_stock > 0
+    ]
+
+    # Si se especificó vencimiento, respetarlo
+    if movement.expiry_date:
+        available_rows = [
+            row for row in available_rows
+            if row.expiry_date == movement.expiry_date
+        ]
+
+    # Evitar mezclar vencimientos diferentes
+    expiry_dates = {
+        row.expiry_date
+        for row in available_rows
+    }
+
+    if len(expiry_dates) > 1:
+        return False, (
+            'Existen diferentes fechas de vencimiento '
+            'para este lote y fabricante. '
+            'Seleccione la fecha correspondiente.'
+        )
+
+    total_available = sum(
+        row.current_stock
+        for row in available_rows
+    )
+
+    # 9. Validar disponibilidad
+    if total_available < quantity:
+        return False, (
+            f'Cantidad insuficiente en bodega. '
+            f'Lote: {batch_normalized or "Sin lote"}. '
+            f'Fabricante: {manufacturer_normalized or "Sin fabricante"}. '
+            f'Disponible: {total_available}. '
+            f'Solicitado: {quantity}.'
+        )
+
+    # 10. Registrar existencias anteriores
+    movement.stock_before = item.get_current_stock()
 
     if _check_bodega_bitacora_columns():
         movement.stock_before_bodega = total_available
 
-    # Descontar de forma acumulada si el lote está repartido en varias filas.
-    remaining = movement.quantity
-    for row in lot_rows:
+    # Completar vencimiento cuando sea identificable
+    if not movement.expiry_date and len(expiry_dates) == 1:
+        movement.expiry_date = next(iter(expiry_dates))
+
+    # 11. Descontar existencias físicas
+    remaining = quantity
+
+    for row in available_rows:
+
         if remaining <= 0:
             break
+
         take = min(row.current_stock, remaining)
+
         row.current_stock -= take
         row.updated_at = datetime.now()
+
         remaining -= take
 
-    return (True, None)
+    # 12. Sincronizar stock general
+    db.session.flush()
 
+    InventoryMovement.update_item_stock(item.id)
+
+    db.session.flush()
+
+    return True, None
 
 # Ventana en segundos para considerar un movimiento "duplicado" (doble clic / reconexión)
 DUPLICATE_MOVEMENT_WINDOW_SECONDS = 60
@@ -568,213 +828,410 @@ def new_movement():
                          movement_types=movement_types,
                          current_date=get_current_local_time().strftime('%Y-%m-%d'))
 
+# Alejandro Duque - 03/12/2026
 @inventory_movements_bp.route('/create', methods=['POST'])
 @login_required
 def create_movement():
-    """Crear nuevo movimiento de inventario"""
+    """Crear movimientos físicos de inventario en bodega."""
+
+    from decimal import Decimal, InvalidOperation
+
+    def fail(message, status=400):
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': message
+        }), status
+
+    def positive_integer(value):
+        try:
+            number = Decimal(str(value))
+
+            if (
+                not number.is_finite()
+                or number <= 0
+                or number != number.to_integral_value()
+            ):
+                raise ValueError()
+
+            return int(number)
+
+        except (InvalidOperation, ValueError, TypeError):
+            raise ValueError(
+                'La cantidad y el identificador deben ser enteros positivos.'
+            )
+
     try:
-        data = request.get_json()
-        
-        # Validar datos requeridos
-        if not data.get('movement_type'):
-            return jsonify({'success': False, 'message': 'Tipo de movimiento es requerido'}), 400
-        
-        if not data.get('items') or len(data['items']) == 0:
-            return jsonify({'success': False, 'message': 'Debe seleccionar al menos un item'}), 400
-        
-        # Códigos únicos por movimiento (generados con bloqueo para evitar duplicados entre peticiones)
-        num_items = len(data['items'])
-        movement_codes_list = _get_next_movement_codes_with_lock(num_items)
-        if not movement_codes_list:
-            return jsonify({
-                'success': False,
-                'message': 'No se pudo reservar código de movimiento. Intente de nuevo en unos segundos.'
-            }), 503
-        
-        # Crear movimientos para cada item
-        created_movements = []
+
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            return fail('Datos de solicitud inválidos.')
+
+        # 1. Validar tipo de movimiento
+        movement_type = str(
+            data.get('movement_type') or ''
+        ).strip().lower()
+
+        income_types = ('ingreso', 'entrada')
+
+        expense_types = (
+            'egreso',
+            'consumo',
+            'vencimiento',
+            'perdida'
+        )
+
+        if movement_type not in income_types + expense_types:
+            return fail(
+                'Tipo de movimiento no permitido en este proceso. '
+                'Utilice el módulo correspondiente.'
+            )
+
+        is_income = movement_type in income_types
+
+        # 2. Validar productos
+        items = data.get('items')
+
+        if not isinstance(items, list) or not items:
+            return fail('Debe seleccionar al menos un producto.')
+
         is_adjustment = data.get('is_adjustment', False)
-        warehouse = Location.query.filter_by(location_type='BODEGA', is_active=True).first()
-        
-        for idx, item_data in enumerate(data['items']):
-            # Validar datos del item
-            if not item_data.get('item_id') or not item_data.get('quantity'):
-                continue
-            
-            # Preparar notas según el tipo
-            notes = data.get('notes', '')
-            if is_adjustment:
-                notes = f"[AJUSTE] {notes}" if notes else "[AJUSTE] Reingreso por ajuste de inventario"
-            
-            # Ubicaciones: bodega = from/to_location_id; maletas = from/to_emergency_bag_id
-            from_loc = data.get('from_location_id')
-            to_loc = data.get('to_location_id')
-            from_bag = data.get('from_emergency_bag_id')
-            to_bag = data.get('to_emergency_bag_id')
-            if data['movement_type'].lower() in ('ingreso', 'entrada'):
-                to_loc = to_loc or warehouse.id if warehouse else BODEGA_LOCATION_ID
-                from_loc = None
-                from_bag = None
-                to_bag = None
-            elif data['movement_type'].lower() in ('egreso', 'consumo', 'vencimiento', 'perdida'):
-                from_loc = from_loc or (warehouse.id if warehouse else BODEGA_LOCATION_ID)
-                to_loc = None
-                from_bag = None
-                to_bag = None
-            # Evitar duplicados por doble envío / conectividad: mismo ingreso o egreso en los últimos segundos
-            if data['movement_type'].lower() in ('ingreso', 'entrada', 'egreso', 'consumo', 'vencimiento', 'perdida'):
-                if _recent_duplicate_movement(
-                    current_user.id,
-                    int(item_data['item_id']),
-                    data['movement_type'],
-                    int(item_data['quantity']),
-                    item_data.get('batch_number', ''),
-                    from_loc,
-                    to_loc,
-                    from_bag,
-                    to_bag,
-                    item_data.get('manufacturer')
+
+        if not isinstance(is_adjustment, bool):
+            return fail('Indicador de ajuste inválido.')
+
+        # 3. Validar bodega principal
+        warehouse = Location.query.filter_by(
+            id=BODEGA_LOCATION_ID,
+            location_type='BODEGA',
+            is_active=True
+        ).first()
+
+        if not warehouse:
+            return fail('La bodega principal no está disponible.')
+
+        # Este proceso no permite movimientos de maletas
+        if (
+            data.get('from_emergency_bag_id')
+            or data.get('to_emergency_bag_id')
+        ):
+            return fail(
+                'Los movimientos de maletas deben realizarse '
+                'desde el módulo correspondiente.'
+            )
+
+        from_loc = None if is_income else warehouse.id
+        to_loc = warehouse.id if is_income else None
+
+        requested_location = (
+            data.get('to_location_id')
+            if is_income
+            else data.get('from_location_id')
+        )
+
+        if requested_location not in (None, ''):
+
+            if positive_integer(requested_location) != warehouse.id:
+                return fail(
+                    'Este proceso solo permite movimientos '
+                    'de la bodega principal.'
+                )
+
+        # 4. Preparar notas
+        notes = str(data.get('notes') or '').strip()
+
+        if is_adjustment:
+            notes = (
+                f'[AJUSTE] {notes}'
+                if notes
+                else '[AJUSTE] Ajuste de inventario'
+            )
+
+        movement_date = _movement_date_from_data(data)
+
+        # 5. Validar todos los productos antes de modificar stock
+        validated_items = []
+        request_items = set()
+
+        for index, item_data in enumerate(items, start=1):
+
+            if not isinstance(item_data, dict):
+                return fail(f'Producto {index}: datos inválidos.')
+
+            item_id = positive_integer(
+                item_data.get('item_id')
+            )
+
+            quantity = positive_integer(
+                item_data.get('quantity')
+            )
+
+            batch_number = (
+                _normalize_batch_upper(
+                    item_data.get('batch_number')
+                ) or ''
+            )
+
+            manufacturer = str(
+                item_data.get('manufacturer') or ''
+            ).strip().upper()
+
+            expiry_date = None
+
+            if item_data.get('expiry_date'):
+
+                expiry_date = datetime.strptime(
+                    item_data['expiry_date'],
+                    '%Y-%m-%d'
+                ).date()
+
+            unit_price = None
+
+            if item_data.get('unit_price') not in (None, ''):
+
+                unit_price = Decimal(
+                    str(item_data['unit_price'])
+                )
+
+                if (
+                    not unit_price.is_finite()
+                    or unit_price < 0
                 ):
-                    return jsonify({
-                        'success': False,
-                        'message': (
-                            'Se detectó un posible duplicado: ya existe un movimiento idéntico '
-                            f'(mismo ítem, cantidad y lote) creado hace menos de {DUPLICATE_MOVEMENT_WINDOW_SECONDS} segundos. '
-                            'No se creó otro movimiento. Si no fue intencional, puede deberse a doble clic o reconexión.'
-                        )
-                    }), 409
-            # Bitácora: stock del ítem antes de este movimiento (solo ingreso/egreso)
-            stock_before_val = None
-            if data['movement_type'].lower() in ('ingreso', 'entrada', 'egreso', 'consumo', 'vencimiento', 'perdida'):
-                item_for_stock = InventoryItem.query.get(int(item_data['item_id']))
-                if item_for_stock is not None:
-                    stock_before_val = item_for_stock.get_current_stock()
+                    return fail(
+                        f'Producto {index}: precio unitario inválido.'
+                    )
+
+            # Evitar filas idénticas dentro de la solicitud
+            item_key = (
+                item_id,
+                batch_number,
+                manufacturer,
+                expiry_date
+            )
+
+            if item_key in request_items:
+                return fail(
+                    f'Producto {index}: lote y fabricante repetidos. '
+                    'Unifique las cantidades antes de continuar.'
+                )
+
+            request_items.add(item_key)
+
+            validated_items.append({
+                'item_id': item_id,
+                'quantity': quantity,
+                'batch_number': batch_number,
+                'manufacturer': manufacturer,
+                'expiry_date': expiry_date,
+                'unit_price': unit_price
+            })
+
+        # 6. Reservar códigos
+        movement_codes_list = _get_next_movement_codes_with_lock(
+            len(validated_items)
+        )
+
+        if (
+            not movement_codes_list
+            or len(movement_codes_list) != len(validated_items)
+            or len(set(movement_codes_list)) != len(validated_items)
+        ):
+            return fail(
+                'No se pudieron reservar los códigos de movimiento.',
+                503
+            )
+
+        # 7. Bloquear productos en orden consistente
+        item_ids = sorted({
+            item['item_id']
+            for item in validated_items
+        })
+
+        locked_items = {}
+
+        for item_id in item_ids:
+
+            item = (
+                InventoryItem.query
+                .filter_by(id=item_id)
+                .with_for_update()
+                .first()
+            )
+
+            if not item:
+                return fail(
+                    f'Producto ID {item_id} no encontrado.'
+                )
+
+            if not item.is_active:
+                return fail(
+                    f'El producto {item.name} está inactivo.'
+                )
+
+            locked_items[item_id] = item
+
+        # 8. Verificar posibles duplicados
+        for item_data in validated_items:
+
+            if _recent_duplicate_movement(
+                current_user.id,
+                item_data['item_id'],
+                movement_type,
+                item_data['quantity'],
+                item_data['batch_number'],
+                from_loc,
+                to_loc,
+                None,
+                None,
+                item_data['manufacturer']
+            ):
+                return fail(
+                    'Se detectó un posible movimiento duplicado. '
+                    'Verifique los movimientos recientes.',
+                    409
+                )
+
+        # 9. Procesar cada movimiento
+        created_movements = []
+
+        for index, item_data in enumerate(validated_items):
+
+            item = locked_items[item_data['item_id']]
+
+            # Obtener stock físico antes de este movimiento
+            stock_before = item.get_current_stock()
+
             movement = InventoryMovement(
-                movement_code=movement_codes_list[idx],
-                inventory_item_id=int(item_data['item_id']),
-                movement_type=data['movement_type'],
-                quantity=int(item_data['quantity']),
-                unit_price=Decimal(str(item_data.get('unit_price', 0))) if item_data.get('unit_price') else None,
-                batch_number=item_data.get('batch_number', ''),
-                manufacturer=item_data.get('manufacturer', ''),
-                expiry_date=datetime.strptime(item_data['expiry_date'], '%Y-%m-%d').date() if item_data.get('expiry_date') else None,
-                provider=data.get('provider', ''),
-                provider_contact=data.get('provider_contact', ''),
+                movement_code=movement_codes_list[index],
+                inventory_item_id=item.id,
+                movement_type=movement_type,
+                quantity=item_data['quantity'],
+                unit_price=item_data['unit_price'],
+                batch_number=item_data['batch_number'],
+                manufacturer=item_data['manufacturer'],
+                expiry_date=item_data['expiry_date'],
+                provider=data.get('provider') or '',
+                provider_contact=data.get('provider_contact') or '',
                 notes=notes,
-                invoice_number=data.get('invoice_number', ''),
-                movement_date=_movement_date_from_data(data),
+                invoice_number=data.get('invoice_number') or '',
+                movement_date=movement_date,
                 is_adjustment=is_adjustment,
                 created_by=current_user.id,
                 from_location_id=from_loc,
                 to_location_id=to_loc,
-                from_emergency_bag_id=from_bag,
-                to_emergency_bag_id=to_bag,
-                stock_before=stock_before_val
+                from_emergency_bag_id=None,
+                to_emergency_bag_id=None,
+                stock_before=stock_before
             )
-            
+
             db.session.add(movement)
-            created_movements.append(movement)
-        
-        # Egresos: validar y descontar de bodega (cantidad y lote)
-        for movement in created_movements:
-            if movement.movement_type in ('egreso', 'consumo', 'vencimiento', 'perdida'):
-                ok, err = _apply_egreso_from_bodega(movement)
-                if not ok:
-                    db.session.rollback()
-                    return jsonify({'success': False, 'message': err}), 400
-        
-        # Alejandro Duque - 01/12/2026
 
-        # Actualizar existencias en bodega
-        for movement in created_movements:
-            _add_ingreso_to_bodega(movement)
+            # 10. Actualizar existencias físicas
+            if is_income:
 
-        # Actualizar stock general por producto
-        item_ids = {
-            movement.inventory_item_id
-            for movement in created_movements
-        }
+                _add_ingreso_to_bodega(movement)
 
-        for item_id in sorted(item_ids):
-            InventoryMovement.update_item_stock(item_id)
-        
-        # Confirmar transacción (movimientos + stock total + location_stocks)
-        try:
-            db.session.commit()
-        except IntegrityError as e:
-            db.session.rollback()
-            err = str(e).lower()
-            if 'movement_code' in err or 'duplicate' in err or 'unique' in err:
-                # Reintento: dos usuarios/requests pueden haber recibido el mismo código; reasignar y volver a intentar una vez
-                new_codes = _get_next_movement_codes_with_lock(len(created_movements))
-                if not new_codes:
-                    return jsonify({
-                        'success': False,
-                        'message': 'No se pudo reservar nuevo código. Intente de nuevo en unos segundos.'
-                    }), 503
-                for i, m in enumerate(created_movements):
-                    m.movement_code = new_codes[i]
-                db.session.add_all(created_movements)
-                for movement in created_movements:
-                    if movement.movement_type in ('egreso', 'consumo', 'vencimiento', 'perdida'):
-                        ok, err_msg = _apply_egreso_from_bodega(movement)
-                        if not ok:
-                            db.session.rollback()
-                            return jsonify({'success': False, 'message': err_msg}), 400
-                # Alejandro Duque - 01/12/2026
-                # Actualizar existencias en bodega
-                for movement in created_movements:
-                    _add_ingreso_to_bodega(movement)
+                db.session.flush()
 
-                # Actualizar stock general por producto
-                item_ids = {
-                    movement.inventory_item_id
-                    for movement in created_movements
-                }
+                InventoryMovement.update_item_stock(
+                    item.id
+                )
 
-                for item_id in sorted(item_ids):
-                    InventoryMovement.update_item_stock(item_id)
-                try:
-                    db.session.commit()
-                except IntegrityError:
-                    db.session.rollback()
-                    return jsonify({
-                        'success': False,
-                        'message': 'Se detectó un código de movimiento duplicado. Intente crear el ingreso de nuevo.'
-                    }), 409
             else:
-                raise
-        
-        # Preparar respuesta
-        movement_codes = [m.movement_code for m in created_movements]
-        movement_type_text = "Ajuste de inventario" if is_adjustment else (
-            "Egreso" if data['movement_type'].lower() in ('egreso', 'consumo', 'vencimiento', 'perdida') else "Ingreso"
+
+                ok, error = _apply_egreso_from_bodega(
+                    movement
+                )
+
+                if not ok:
+                    return fail(error)
+
+            db.session.flush()
+
+            # 11. Verificar resultado físico
+            stock_after = item.get_current_stock()
+
+            expected_stock = (
+                stock_before + movement.quantity
+                if is_income
+                else stock_before - movement.quantity
+            )
+
+            if stock_after != expected_stock:
+                return fail(
+                    f'Inconsistencia de existencias para {item.name}. '
+                    f'Esperado: {expected_stock}. '
+                    f'Obtenido: {stock_after}. '
+                    'Se cancelaron todos los movimientos.',
+                    409
+                )
+
+            created_movements.append(movement)
+
+        # 12. Preparar respuesta antes del commit
+        movement_codes = [
+            movement.movement_code
+            for movement in created_movements
+        ]
+
+        movement_type_text = (
+            'Ajuste de inventario'
+            if is_adjustment
+            else ('Ingreso' if is_income else 'Egreso')
         )
-        
+
+        # 13. Confirmar toda la operación
+        db.session.commit()
+
         return jsonify({
             'success': True,
-            'message': f'{movement_type_text} creado exitosamente. Códigos: {", ".join(movement_codes)}',
+            'message': (
+                f'{movement_type_text} creado exitosamente. '
+                f'Códigos: {", ".join(movement_codes)}'
+            ),
             'movement_codes': movement_codes
         })
-        
-    except OperationalError as e:
-        db.session.rollback()
-        err = str(e)
-        if 'stock_before_bodega' in err or 'stock_before' in err:
-            return jsonify({
-                'success': False,
-                'message': (
-                    'Falta agregar columnas de bitácora en la base de datos. '
-                    'Ejecuta en MySQL: '
-                    'ALTER TABLE inventory_movements ADD COLUMN stock_before INT NULL; '
-                    'ALTER TABLE inventory_movements ADD COLUMN stock_before_bodega INT NULL;'
-                )
-            }), 500
-        return jsonify({'success': False, 'message': f'Error al crear movimiento: {err}'}), 500
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({'success': False, 'message': f'Error al crear movimiento: {str(e)}'}), 500
 
+    except (ValueError, InvalidOperation, TypeError) as error:
+
+        return fail(str(error))
+
+    except IntegrityError:
+
+        db.session.rollback()
+
+        return jsonify({
+            'success': False,
+            'message': (
+                'Conflicto de integridad al registrar el movimiento. '
+                'No se completó la operación. '
+                'Verifique los datos antes de volver a intentar.'
+            )
+        }), 409
+
+    except OperationalError:
+
+        db.session.rollback()
+
+        return jsonify({
+            'success': False,
+            'message': (
+                'Error de base de datos. '
+                'Verifique el resultado antes de volver a intentar.'
+            )
+        }), 500
+
+    except Exception as error:
+
+        db.session.rollback()
+
+        return jsonify({
+            'success': False,
+            'message': f'Error al crear movimiento: {str(error)}'
+        }), 500
+
+    
 @inventory_movements_bp.route('/<int:id>')
 @login_required
 def show_movement(id):
@@ -807,72 +1264,154 @@ def edit_movement(id):
                          movement_items=movement_items,
                          current_date=get_current_local_time().strftime('%Y-%m-%d'))
 
+# Alejandro Duque - 03/12/2026
 @inventory_movements_bp.route('/<int:id>/update', methods=['POST'])
 @login_required
 def update_movement(id):
-    """Actualizar movimiento"""
-    try:
-        movement = InventoryMovement.query.get_or_404(id)
-        
-        # Obtener datos del formulario
-        movement_type = request.form.get('movement_type', movement.movement_type)
-        quantity = int(request.form.get('quantity', movement.quantity))
-        unit_price = request.form.get('unit_price')
-        batch_number = request.form.get('batch_number', '')
-        manufacturer = request.form.get('manufacturer', '')
-        expiry_date = request.form.get('expiry_date')
-        provider = request.form.get('provider', '')
-        provider_contact = request.form.get('provider_contact', '')
-        notes = request.form.get('notes', '')
-        invoice_number = request.form.get('invoice_number', '')
-        movement_date = request.form.get('movement_date')
-        
-        # Actualizar campos
-        movement.movement_type = movement_type
-        movement.quantity = quantity
-        movement.unit_price = Decimal(str(unit_price)) if unit_price else None
-        movement.batch_number = batch_number
-        movement.manufacturer = manufacturer
-        movement.expiry_date = datetime.strptime(expiry_date, '%Y-%m-%d').date() if expiry_date else None
-        movement.provider = provider
-        movement.provider_contact = provider_contact
-        movement.notes = notes
-        movement.invoice_number = invoice_number
-        if movement_date:
-            movement.movement_date = datetime.strptime(movement_date, '%Y-%m-%d').date()
-        
-        db.session.commit()
-        
-        flash('Movimiento actualizado exitosamente', 'success')
-        return redirect(url_for('inventory_movements.show_movement', id=movement.id))
-        
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({'success': False, 'message': f'Error al actualizar movimiento: {str(e)}'}), 500
+    """Actualizar únicamente información administrativa."""
 
+    try:
+        movement = (
+            InventoryMovement.query
+            .filter_by(id=id)
+            .with_for_update()
+            .first()
+        )
+
+        if not movement:
+            return jsonify({
+                'success': False,
+                'message': 'Movimiento no encontrado'
+            }), 404
+
+        if (
+            movement.medical_attention_id
+            or movement.hospitalization_id
+            or movement.from_emergency_bag_id
+            or movement.to_emergency_bag_id
+            or movement.movement_type not in (
+                'ingreso', 'entrada', 'egreso',
+                'consumo', 'vencimiento', 'perdida'
+            )
+        ):
+            db.session.rollback()
+
+            return jsonify({
+                'success': False,
+                'message': (
+                    'Este movimiento está vinculado a otro proceso '
+                    'y no puede editarse directamente.'
+                )
+            }), 409
+
+        protected_fields = (
+            'movement_type',
+            'quantity',
+            'batch_number',
+            'manufacturer',
+            'expiry_date',
+            'movement_date',
+            'unit_price',
+            'inventory_item_id',
+            'from_location_id',
+            'to_location_id'
+        )
+
+        for field in protected_fields:
+
+            if field not in request.form:
+                continue
+
+            old_value = getattr(movement, field)
+            new_value = request.form.get(field)
+
+            if field == 'movement_date' and old_value:
+                old_value = old_value.strftime('%Y-%m-%d')
+
+            if field in ('quantity', 'unit_price'):
+                old_value = (
+                    Decimal(str(old_value))
+                    if old_value is not None else None
+                )
+
+                new_value = (
+                    Decimal(str(new_value))
+                    if new_value else None
+                )
+            else:
+                old_value = str(old_value or '').strip()
+                new_value = str(new_value or '').strip()
+
+            if old_value != new_value:
+                db.session.rollback()
+
+                return jsonify({
+                    'success': False,
+                    'message': (
+                        f'No se permite modificar el campo {field}. '
+                        'Debe realizar un movimiento de corrección.'
+                    )
+                }), 400
+
+        # Únicamente campos administrativos
+        for field in (
+            'provider',
+            'provider_contact',
+            'invoice_number'
+        ):
+            if field in request.form:
+                setattr(
+                    movement,
+                    field,
+                    request.form.get(field, '').strip()
+                )
+
+        movement_id = movement.id
+
+        db.session.commit()
+
+        flash(
+            'Movimiento actualizado exitosamente',
+            'success'
+        )
+
+        return redirect(url_for(
+            'inventory_movements.show_movement',
+            id=movement_id
+        ))
+
+    except Exception:
+        db.session.rollback()
+
+        return jsonify({
+            'success': False,
+            'message': 'Error al actualizar el movimiento'
+        }), 500
+
+    
+# Alejandro Duque - 03/12/2026
 @inventory_movements_bp.route('/<int:id>/delete', methods=['POST'])
 @login_required
 def delete_movement(id):
-    """Eliminar movimiento"""
-    try:
-        movement = InventoryMovement.query.get_or_404(id)
-        
-        # Verificar si se puede eliminar (solo movimientos recientes)
-        days_old = (get_current_local_time().date() - movement.movement_date).days
-        if days_old > 30:
-            return jsonify({'success': False, 'message': 'No se pueden eliminar movimientos de más de 30 días'}), 400
-        
-        db.session.delete(movement)
-        db.session.commit()
-        
+    """Proteger el historial de movimientos de inventario."""
+
+    movement = InventoryMovement.query.get(id)
+
+    if not movement:
         return jsonify({
-            'success': True,
-            'message': 'Movimiento eliminado exitosamente'
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({'success': False, 'message': f'Error al eliminar movimiento: {str(e)}'}), 500
+            'success': False,
+            'message': 'Movimiento no encontrado'
+        }), 404
+
+    return jsonify({
+        'success': False,
+        'message': (
+            'No se permite eliminar movimientos de inventario. '
+            'Debe registrar un movimiento de corrección '
+            'para mantener las existencias y la trazabilidad.'
+        )
+    }), 409
+
 
 # API Routes
 @inventory_movements_bp.route('/api/items/search')
@@ -1359,250 +1898,280 @@ def update_lot_data():
         return jsonify({'success': False, 'message': str(e)}), 500
 
 
+# Alejandro Duque - 03/12/2026
 @inventory_movements_bp.route('/create-batch-egress', methods=['POST'])
 @login_required
 def create_batch_egress():
-    """Crear egreso por lotes"""
-    try:
-        data = request.get_json()
-        
-        # Validar datos requeridos
-        if not data.get('items') or len(data['items']) == 0:
-            return jsonify({'success': False, 'message': 'Debe seleccionar al menos un item'}), 400
-        
-        # Contar cuántos movimientos se crearán (un por lote con cantidad > 0)
-        total_movements_count = sum(
-            1 for item_data in data['items']
-            for b in item_data.get('batches', [])
-            if b.get('quantity', 0) > 0
-        )
-        if total_movements_count == 0:
-            return jsonify({'success': False, 'message': 'Debe indicar al menos un lote con cantidad mayor a 0'}), 400
-        
-        movement_codes_list = _get_next_movement_codes_with_lock(total_movements_count)
-        if not movement_codes_list:
-            return jsonify({
-                'success': False,
-                'message': 'No se pudo reservar código de movimiento. Intente de nuevo en unos segundos.'
-            }), 503
-        
-        # Crear movimientos para cada item y lote
-        created_movements = []
-        is_readjustment = data.get('is_readjustment', False)
-        
-        # Obtener la bodega principal (ubicación tipo BODEGA)
-        warehouse = Location.query.filter_by(location_type='BODEGA', is_active=True).first()
-        if not warehouse:
-            return jsonify({
-                'success': False,
-                'message': 'No se encontró una bodega activa en el sistema. Contacte al administrador.'
-            }), 400
-        
-        movement_idx = 0
-        for item_data in data['items']:
-            item_id = int(item_data['item_id'])
-            total_quantity = int(item_data['total_quantity'])
-            
-            # Verificar que la cantidad total no exceda el stock disponible EN BODEGA
-            item = InventoryItem.query.get(item_id)
-            
-            # Calcular stock solo en bodega (no incluye maletas)
-            stock_in_bodega = get_stock_in_bodega(item_id, warehouse.id)
-            
-            if total_quantity > stock_in_bodega:
-                return jsonify({
-                    'success': False, 
-                    'message': f'La cantidad solicitada ({total_quantity}) excede el stock disponible en bodega ({stock_in_bodega}) para {item.name}. Los egresos solo pueden realizarse desde bodega.'
-                }), 400
-            
-            # Bitácora: stock del ítem antes de cada movimiento (acumulativo por item en esta solicitud)
-            stock_before_running = item.get_current_stock()
-            
-            # Procesar cada lote
-            for batch_data in item_data['batches']:
-                if batch_data['quantity'] > 0:
-                    # La validación del stock del lote se hace más abajo antes de crear el movimiento
-                    
-                    # Normalizar batch_number para búsqueda
-                    batch_number_for_query = batch_data['batch_number']
-                    if batch_number_for_query and batch_number_for_query.upper() in ('SIN_LOTE', 'SIN LOTE'):
-                        batch_number_for_query = None
-                    manufacturer_for_query = batch_data.get('manufacturer') or None
-                    if manufacturer_for_query and not str(manufacturer_for_query).strip():
-                        manufacturer_for_query = None
-                    
-                    # Obtener información del lote original (por lote y fabricante si aplica)
-                    if batch_number_for_query is None:
-                        q_ingreso = db.session.query(InventoryMovement).filter(
-                            InventoryMovement.inventory_item_id == item_id,
-                            or_(
-                                InventoryMovement.batch_number.is_(None),
-                                InventoryMovement.batch_number == ''
-                            ),
-                            InventoryMovement.movement_type == 'ingreso'
-                        )
-                    else:
-                        q_ingreso = db.session.query(InventoryMovement).filter(
-                            InventoryMovement.inventory_item_id == item_id,
-                            InventoryMovement.batch_number == batch_number_for_query,
-                            InventoryMovement.movement_type == 'ingreso'
-                        )
-                    if manufacturer_for_query:
-                        q_ingreso = q_ingreso.filter(func.upper(InventoryMovement.manufacturer) == _normalize_manufacturer_upper(manufacturer_for_query))
-                    original_batch = q_ingreso.first()
-                    
-                    # Preparar notas según el tipo
-                    notes = data.get('notes', '')
-                    if is_readjustment:
-                        notes = f"[REAJUSTE] {notes}" if notes else "[REAJUSTE] Reajuste de egreso previo"
-                    
-                    # Verificar que el stock del lote esté disponible en bodega
-                    batch_stock_in_bodega = get_batch_stock_in_bodega(item_id, batch_data['batch_number'], warehouse.id, batch_data.get('manufacturer'))
-                    if batch_data['quantity'] > batch_stock_in_bodega:
-                        payload = {
-                            'success': False,
-                            'message': f'La cantidad solicitada ({batch_data["quantity"]}) del lote {batch_data["batch_number"]} excede el stock disponible en bodega ({batch_stock_in_bodega}). Los egresos solo pueden realizarse desde bodega.'
-                        }
-                        if _duplicate_lote_row_count_bodega(item_id, batch_data.get('batch_number'), warehouse.id) >= 2:
-                            payload['suggest_lote_merge'] = True
-                            payload['inventory_item_id'] = item_id
-                        return jsonify(payload), 400
-                    
-                    # Evitar duplicados por doble envío / conectividad
-                    if _recent_duplicate_movement(
-                        current_user.id,
-                        item_id,
-                        'egreso',
-                        batch_data['quantity'],
-                        batch_data.get('batch_number', ''),
-                        warehouse.id,
-                        None,
-                        None,
-                        None,
-                        batch_data.get('manufacturer')
-                    ):
-                        return jsonify({
-                            'success': False,
-                            'message': (
-                                'Se detectó un posible duplicado: ya existe un egreso idéntico '
-                                f'(mismo ítem, cantidad y lote) creado hace menos de {DUPLICATE_MOVEMENT_WINDOW_SECONDS} segundos. '
-                                'No se creó otro movimiento.'
-                            )
-                        }), 409
-                    
-                    # Normalizar batch_number para guardar en la base de datos (None en lugar de "SIN_LOTE")
-                    batch_number_to_save = None
-                    if batch_data['batch_number'] and batch_data['batch_number'].upper() not in ('SIN_LOTE', 'SIN LOTE'):
-                        batch_number_to_save = batch_data['batch_number']
-                    
-                    # Egreso desde bodega → from_location_id = bodega. Bitácora: stock antes de este movimiento.
-                    manufacturer_to_save = _normalize_manufacturer_upper(batch_data.get('manufacturer')) if batch_data.get('manufacturer') else (original_batch.manufacturer if original_batch else None)
-                    movement = InventoryMovement(
-                        movement_code=movement_codes_list[movement_idx],
-                        inventory_item_id=item_id,
-                        movement_type='egreso',
-                        quantity=batch_data['quantity'],
-                        unit_price=original_batch.unit_price if original_batch else None,
-                        batch_number=batch_number_to_save,  # None para items sin lote
-                        manufacturer=manufacturer_to_save,
-                        expiry_date=original_batch.expiry_date if original_batch else None,
-                        provider=data.get('provider', ''),
-                        provider_contact=data.get('provider_contact', ''),
-                        notes=notes,
-                        invoice_number=data.get('invoice_number', ''),
-                        movement_date=_egreso_movement_date(data),
-                        is_adjustment=is_readjustment,
-                        created_by=current_user.id,
-                        from_location_id=warehouse.id,
-                        to_location_id=None,
-                        from_emergency_bag_id=None,
-                        to_emergency_bag_id=None,
-                        stock_before=stock_before_running
-                    )
-                    
-                    db.session.add(movement)
-                    created_movements.append(movement)
-                    movement_idx += 1
-                    stock_before_running -= batch_data['quantity']
-        
-        # Descontar de bodega (misma lógica simple: valida lote/cantidad y resta)
-        for movement in created_movements:
-            ok, err = _apply_egreso_from_bodega(movement)
-            if not ok:
-                db.session.rollback()
-                payload = {'success': False, 'message': err}
-                if movement.batch_number and warehouse and _duplicate_lote_row_count_bodega(
-                    movement.inventory_item_id, movement.batch_number, warehouse.id
-                ) >= 2:
-                    payload['suggest_lote_merge'] = True
-                    payload['inventory_item_id'] = movement.inventory_item_id
-                return jsonify(payload), 400
-        
-        # Actualizar stock global de cada item
-        for movement in created_movements:
-            InventoryMovement.update_item_stock(movement.inventory_item_id)
-        
-        # Confirmar transacción (movimientos + stock total + location_stocks)
+    """Registrar egresos por lotes desde bodega."""
+
+    from decimal import Decimal, InvalidOperation
+
+    def fail(message, status=400):
+        db.session.rollback()
+
+        return jsonify({
+            'success': False,
+            'message': message
+        }), status
+
+    def integer(value):
         try:
-            db.session.commit()
-        except IntegrityError as e:
-            db.session.rollback()
-            err = str(e).lower()
-            if 'movement_code' in err or 'duplicate' in err or 'unique' in err:
-                new_codes = _get_next_movement_codes_with_lock(len(created_movements))
-                if not new_codes:
-                    return jsonify({'success': False, 'message': 'No se pudo reservar nuevo código. Intente de nuevo.'}), 503
-                for i, m in enumerate(created_movements):
-                    m.movement_code = new_codes[i]
-                db.session.add_all(created_movements)
-                for movement in created_movements:
-                    ok, err_msg = _apply_egreso_from_bodega(movement)
-                    if not ok:
-                        db.session.rollback()
-                        payload2 = {'success': False, 'message': err_msg}
-                        if movement.batch_number and warehouse and _duplicate_lote_row_count_bodega(
-                            movement.inventory_item_id, movement.batch_number, warehouse.id
-                        ) >= 2:
-                            payload2['suggest_lote_merge'] = True
-                            payload2['inventory_item_id'] = movement.inventory_item_id
-                        return jsonify(payload2), 400
-                for movement in created_movements:
-                    InventoryMovement.update_item_stock(movement.inventory_item_id)
-                try:
-                    db.session.commit()
-                except IntegrityError:
-                    db.session.rollback()
-                    return jsonify({'success': False, 'message': 'Código de movimiento duplicado. Intente el egreso de nuevo.'}), 409
-            else:
-                raise
-        
-        # Preparar respuesta
-        movement_codes = [m.movement_code for m in created_movements]
-        movement_type_text = "Reajuste de egreso" if is_readjustment else "Egreso por lotes"
-        
+            number = Decimal(str(value))
+
+            if (
+                not number.is_finite()
+                or number < 0
+                or number != number.to_integral_value()
+            ):
+                raise ValueError()
+
+            return int(number)
+
+        except (InvalidOperation, ValueError, TypeError):
+            raise ValueError('Cantidad o identificador inválido')
+
+    try:
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            return fail('Datos inválidos')
+
+        items = data.get('items')
+
+        if not isinstance(items, list) or not items:
+            return fail('Debe seleccionar al menos un producto')
+
+        warehouse = Location.query.filter_by(
+            id=BODEGA_LOCATION_ID,
+            location_type='BODEGA',
+            is_active=True
+        ).first()
+
+        if not warehouse:
+            return fail('No existe una bodega principal activa')
+
+        prepared = []
+        selected_batches = set()
+
+        # 1. Validar toda la solicitud
+        for item_data in items:
+
+            item_id = integer(item_data['item_id'])
+            total_quantity = integer(item_data['total_quantity'])
+
+            if item_id <= 0 or total_quantity <= 0:
+                return fail('Producto o cantidad inválida')
+
+            batches = item_data.get('batches', [])
+
+            if not isinstance(batches, list):
+                return fail('Formato de lotes inválido')
+
+            batch_total = 0
+
+            for batch in batches:
+
+                quantity = integer(batch.get('quantity', 0))
+
+                if quantity == 0:
+                    continue
+
+                batch_number = str(
+                    batch.get('batch_number') or ''
+                ).strip().upper()
+
+                if batch_number in (
+                    '', 'SIN_LOTE', 'SIN LOTE', 'NONE', 'NULL'
+                ):
+                    batch_number = None
+
+                manufacturer = _normalize_manufacturer_upper(
+                    batch.get('manufacturer') or ''
+                ) or None
+
+                expiry_date = (
+                    batch.get('expiry_date')
+                    or batch.get('expiration_date')
+                )
+
+                if expiry_date:
+                    expiry_date = datetime.strptime(
+                        expiry_date, '%Y-%m-%d'
+                    ).date()
+                else:
+                    expiry_date = None
+
+                key = (
+                    item_id,
+                    batch_number,
+                    manufacturer,
+                    expiry_date
+                )
+
+                if key in selected_batches:
+                    return fail(
+                        'Existe un lote duplicado en la solicitud'
+                    )
+
+                selected_batches.add(key)
+
+                prepared.append({
+                    'item_id': item_id,
+                    'quantity': quantity,
+                    'batch_number': batch_number,
+                    'manufacturer': manufacturer,
+                    'expiry_date': expiry_date
+                })
+
+                batch_total += quantity
+
+            if batch_total != total_quantity:
+                return fail(
+                    'La suma de los lotes no coincide '
+                    'con la cantidad total'
+                )
+
+        if not prepared:
+            return fail('Debe indicar cantidades mayores a cero')
+
+        # 2. Bloquear productos en orden
+        item_ids = sorted({
+            row['item_id'] for row in prepared
+        })
+
+        locked_items = (
+            InventoryItem.query
+            .filter(
+                InventoryItem.id.in_(item_ids),
+                InventoryItem.is_active.is_(True)
+            )
+            .order_by(InventoryItem.id.asc())
+            .populate_existing()
+            .with_for_update()
+            .all()
+        )
+
+        if len(locked_items) != len(item_ids):
+            return fail(
+                'Existen productos inexistentes o inactivos'
+            )
+
+        inventory_map = {
+            item.id: item for item in locked_items
+        }
+
+        # 3. Generar códigos
+        codes = _get_next_movement_codes_with_lock(
+            len(prepared)
+        )
+
+        if len(codes) != len(prepared):
+            return fail(
+                'No se pudieron generar los códigos',
+                503
+            )
+
+        is_readjustment = data.get('is_readjustment', False)
+
+        if not isinstance(is_readjustment, bool):
+            return fail('Tipo de reajuste inválido')
+
+        notes = str(data.get('notes') or '').strip()
+
+        if is_readjustment:
+            notes = f"[REAJUSTE] {notes}"
+
+        movement_date = _egreso_movement_date(data)
+
+        # 4. Registrar y descontar cada lote
+        for index, row in enumerate(prepared):
+
+            item = inventory_map[row['item_id']]
+
+            if _recent_duplicate_movement(
+                current_user.id,
+                item.id,
+                'egreso',
+                row['quantity'],
+                row['batch_number'] or '',
+                warehouse.id,
+                None,
+                None,
+                None,
+                row['manufacturer']
+            ):
+                return fail(
+                    'Se detectó un posible egreso duplicado',
+                    409
+                )
+
+            movement = InventoryMovement(
+                movement_code=codes[index],
+                inventory_item_id=item.id,
+                movement_type='egreso',
+                quantity=row['quantity'],
+                unit_price=None,
+                batch_number=row['batch_number'],
+                manufacturer=row['manufacturer'],
+                expiry_date=row['expiry_date'],
+                provider=data.get('provider', ''),
+                provider_contact=data.get('provider_contact', ''),
+                invoice_number=data.get('invoice_number', ''),
+                notes=notes,
+                movement_date=movement_date,
+                is_adjustment=is_readjustment,
+                created_by=current_user.id,
+                from_location_id=warehouse.id,
+                to_location_id=None,
+                from_emergency_bag_id=None,
+                to_emergency_bag_id=None,
+                stock_before=item.get_current_stock()
+            )
+
+            db.session.add(movement)
+
+            # Utilizar la lógica central de egresos
+            ok, error = _apply_egreso_from_bodega(movement)
+
+            if not ok:
+                return fail(error)
+
+            db.session.flush()
+
+        # 5. Confirmar toda la operación una sola vez
+        db.session.commit()
+
+        movement_type_text = (
+            'Reajuste de egreso'
+            if is_readjustment
+            else 'Egreso por lotes'
+        )
+
         return jsonify({
             'success': True,
-            'message': f'{movement_type_text} creado exitosamente. Códigos: {", ".join(movement_codes)}',
-            'movement_codes': movement_codes
+            'message': (
+                f'{movement_type_text} creado exitosamente. '
+                f'Códigos: {", ".join(codes)}'
+            ),
+            'movement_codes': codes
         })
-        
-    except OperationalError as e:
-        db.session.rollback()
-        err = str(e)
-        if 'stock_before_bodega' in err or 'stock_before' in err:
-            return jsonify({
-                'success': False,
-                'message': (
-                    'Falta agregar columnas de bitácora en la base de datos. '
-                    'Ejecuta en MySQL: '
-                    'ALTER TABLE inventory_movements ADD COLUMN stock_before INT NULL; '
-                    'ALTER TABLE inventory_movements ADD COLUMN stock_before_bodega INT NULL;'
-                )
-            }), 500
-        return jsonify({'success': False, 'message': f'Error al crear egreso por lotes: {err}'}), 500
+
+    except IntegrityError:
+        return fail(
+            'Conflicto al registrar el egreso. '
+            'Verifique los movimientos antes de reintentar.',
+            409
+        )
+
+    except (ValueError, KeyError, TypeError) as e:
+        return fail(f'Datos inválidos: {str(e)}')
+
     except Exception as e:
-        db.session.rollback()
-        return jsonify({'success': False, 'message': f'Error al crear egreso por lotes: {str(e)}'}), 500
+        return fail(
+            f'Error al registrar egreso por lotes: {str(e)}',
+            500
+        )
+
 
 def get_batch_available_quantity(item_id, batch_number):
     """Obtiene la cantidad disponible de un lote específico (total en todas las ubicaciones)"""
@@ -1664,91 +2233,536 @@ def get_batch_stock_in_bodega(item_id, batch_number, warehouse_id, manufacturer=
     total = sum(ls.current_stock for ls in location_stocks)
     return int(total) if total > 0 else 0
 
+# Alejandro Duque - 03/12/2026
 @inventory_movements_bp.route('/descargos')
 @login_required
 def descargos():
-    """Gestión de descargos de atenciones médicas verificadas"""
-    # Buscar atenciones médicas verificadas que tengan inventario sin descargar
-    from models.medical_attention import MedicalAttention, MedicalAttentionInventory, MedicalAttentionFormula
-    
-    # Obtener filtro de estado (pendientes o completadas)
-    status_filter = request.args.get('status', 'pendientes')
-    
-    # Obtener atenciones verificadas con inventario o fórmulas
-    completed_attentions = MedicalAttention.query.filter(
-        MedicalAttention.status.ilike('VERIFICADO')
-    ).order_by(MedicalAttention.end_datetime.desc()).all()
-    
-    # Filtrar solo las que tienen inventario o fórmulas válidas
+    """Gestión de descargos y cierres administrativos históricos."""
+
+    import re
+
+    from models.medical_attention import (
+        MedicalAttention,
+        MedicalAttentionOutOfInventory
+    )
+
+    historical_markers = (
+        '[CIERRE_HISTORICO_ADMIN]',
+        '[CIERRE_HISTORICO_LOCAL]'
+    )
+
+    def is_historically_closed(record):
+        notes = record.notes or ''
+
+        return any(
+            marker in notes
+            for marker in historical_markers
+        )
+
+    status_filter = request.args.get(
+        'status', 'pendientes'
+    )
+
+    completed_attentions = (
+        MedicalAttention.query
+        .filter(
+            MedicalAttention.status.ilike('VERIFICADO')
+        )
+        .order_by(
+            MedicalAttention.end_datetime.desc()
+        )
+        .all()
+    )
+
     attentions_with_items = []
+
     for attention in completed_attentions:
-        # Contar solo items válidos (que existen en inventario)
-        valid_inventory_count = 0
-        for inv_item in attention.attention_inventory:
-            if inv_item.inventory_item:  # Solo contar si el item existe
-                valid_inventory_count += 1
-        
-        # Contar solo items de fórmulas válidos
-        valid_formula_items_count = 0
-        for formula_rel in attention.attention_formulas:
-            if formula_rel.formula and formula_rel.formula.items:
-                for formula_item in formula_rel.formula.items:
-                    if formula_item.item:  # Solo contar si el item existe
-                        valid_formula_items_count += 1
-        
-        total_valid_items = valid_inventory_count + valid_formula_items_count
-        
-        if total_valid_items > 0:
-            # Descargados debe coincidir con la pantalla de detalle (descargos_detail):
-            # - Inventario: una fila = un registro medical_attention_inventory; se usa is_discharged
-            #   (varias filas pueden compartir el mismo inventory_item_id / distinto lote → varios
-            #   movimientos o el mismo código mostrado con .first(); contar movimientos totales
-            #   desincroniza el listado frente al detalle).
-            # - Fórmulas: misma regla que en detalle (existe movimiento egreso para ese item en la atención).
-            discharged_inventory = sum(
-                1 for inv in attention.attention_inventory
-                if inv.inventory_item and inv.is_discharged
+
+        total_items = 0
+        discharged_items = 0
+        review_items = 0
+        historical_closed = 0
+
+        formula_relations = {
+            relation.id: relation
+            for relation in attention.attention_formulas
+        }
+
+        identified_kits = set()
+
+        # 1. Revisar consumos de inventario
+        for record in attention.attention_inventory:
+
+            notes = record.notes or ''
+
+            requires_review = not record.inventory_item
+
+            if 'Kit:' in notes:
+
+                kit_match = re.search(
+                    r'; Kit Relation ID:\s*(\d+);',
+                    notes
+                )
+
+                if not kit_match:
+                    requires_review = True
+
+                else:
+                    kit_relation_id = int(
+                        kit_match.group(1)
+                    )
+
+                    if kit_relation_id not in formula_relations:
+                        requires_review = True
+                    else:
+                        identified_kits.add(
+                            kit_relation_id
+                        )
+
+            # Resolver registros históricos
+            if requires_review:
+
+                if (
+                    record.is_discharged
+                    and is_historically_closed(record)
+                ):
+                    historical_closed += 1
+                else:
+                    review_items += 1
+
+                continue
+
+            total_items += 1
+
+            if record.is_discharged:
+                discharged_items += 1
+
+        # 2. Identificar componentes externos
+        external_records = (
+            MedicalAttentionOutOfInventory.query
+            .filter_by(
+                medical_attention_id=attention.id
             )
-            discharged_formula = 0
-            for formula_rel in attention.attention_formulas:
-                if formula_rel.formula and formula_rel.formula.items:
-                    for formula_item in formula_rel.formula.items:
-                        if not formula_item.item:
-                            continue
-                        if InventoryMovement.query.filter_by(
-                            medical_attention_id=attention.id,
-                            inventory_item_id=formula_item.item_id,
-                            movement_type='egreso',
-                        ).first():
-                            discharged_formula += 1
-            discharged_total = discharged_inventory + discharged_formula
-            
-            attention.has_pending_discharge = discharged_total < total_valid_items
-            attention.total_items = total_valid_items
-            attention.discharged_items = discharged_total
-            
-            # Aplicar filtro
-            if status_filter == 'pendientes':
-                # Solo mostrar atenciones con descargos pendientes
-                if attention.has_pending_discharge:
-                    attentions_with_items.append(attention)
-            elif status_filter == 'completadas':
-                # Solo mostrar atenciones completamente descargadas
-                if not attention.has_pending_discharge:
-                    attentions_with_items.append(attention)
+            .all()
+        )
+
+        for record in external_records:
+
+            notes = record.notes or ''
+
+            if not notes.startswith(
+                'Kit - Fuera del inventario:'
+            ):
+                continue
+
+            kit_match = re.search(
+                r'; Kit Relation ID:\s*(\d+);',
+                notes
+            )
+
+            if kit_match:
+
+                kit_relation_id = int(
+                    kit_match.group(1)
+                )
+
+                if kit_relation_id in formula_relations:
+                    identified_kits.add(
+                        kit_relation_id
+                    )
+
+        # 3. Revisar fórmulas históricas
+        for relation_id, relation in formula_relations.items():
+
+            if relation_id in identified_kits:
+                continue
+
+            if is_historically_closed(relation):
+                historical_closed += 1
             else:
-                # Mostrar todas
+                review_items += 1
+
+        # 4. Calcular pendientes
+        pending_items = total_items - discharged_items
+
+        if (
+            total_items == 0
+            and review_items == 0
+            and historical_closed == 0
+            and not formula_relations
+        ):
+            continue
+
+        # 5. Preparar información para la vista
+        attention.total_items = total_items
+        attention.discharged_items = discharged_items
+        attention.pending_items = pending_items
+        attention.review_items = review_items
+        attention.historical_closed = historical_closed
+
+        attention.has_pending_discharge = (
+            pending_items > 0
+            or review_items > 0
+        )
+
+        attention.has_review_items = (
+            review_items > 0
+        )
+
+        # 6. Aplicar filtros
+        if status_filter == 'pendientes':
+
+            if attention.has_pending_discharge:
                 attentions_with_items.append(attention)
-    
-    # Usar html_response_no_cache para evitar caché en producción
-    template = render_template('inventory/descargos.html', 
-                              attentions=attentions_with_items,
-                              status_filter=status_filter)
+
+        elif status_filter == 'completadas':
+
+            if not attention.has_pending_discharge:
+                attentions_with_items.append(attention)
+
+        else:
+            attentions_with_items.append(attention)
+
+    # 7. Renderizar listado
+    template = render_template(
+        'inventory/descargos.html',
+        attentions=attentions_with_items,
+        status_filter=status_filter
+    )
+
     return html_response_no_cache(template)
 
+
+# Alejandro Duque - 03/12/2026
 @inventory_movements_bp.route('/descargos/<int:attention_id>')
 @login_required
 def descargos_detail(attention_id):
+    """Detalle de descargos basado en consumos reales."""
+
+    import re
+
+    from models.medical_attention import (
+        MedicalAttention,
+        MedicalAttentionInventory,
+        MedicalAttentionFormula,
+        MedicalAttentionOutOfInventory
+    )
+
+    attention = MedicalAttention.query.get_or_404(attention_id)
+
+    # 1. Validar estado de la atención
+    if (attention.status or '').upper() != 'VERIFICADO':
+
+        flash(
+            'Solo se pueden gestionar descargos '
+            'de atenciones verificadas',
+            'error'
+        )
+
+        return redirect(
+            url_for('inventory_movements.descargos')
+        )
+
+    inventory_items = []
+    formula_items = []
+    historical_items = []
+    historical_kits = []
+    kit_summaries = []
+
+    # 2. Obtener relaciones de kits de la atención
+    formula_relations = {
+        relation.id: relation
+        for relation in attention.attention_formulas
+    }
+
+    # 3. Obtener consumos reales registrados
+    consumption_records = (
+        MedicalAttentionInventory.query
+        .filter_by(medical_attention_id=attention.id)
+        .order_by(MedicalAttentionInventory.id)
+        .all()
+    )
+
+    # 4. Obtener movimientos de aprobación
+    discharge_movements = (
+        InventoryMovement.query
+        .filter_by(
+            medical_attention_id=attention.id,
+            movement_type='egreso'
+        )
+        .order_by(InventoryMovement.id.desc())
+        .all()
+    )
+
+    movements_by_relation = {}
+
+    for movement in discharge_movements:
+
+        match = re.search(
+            r'Inventory Relation ID:\s*(\d+)\s*$',
+            movement.notes or ''
+        )
+
+        if match:
+
+            relation_id = int(match.group(1))
+
+            movements_by_relation.setdefault(
+                relation_id,
+                movement
+            )
+
+    # 5. Separar consumos individuales y componentes de kits
+    for record in consumption_records:
+
+        notes = record.notes or ''
+
+        if not record.inventory_item:
+
+            historical_items.append({
+                'record_id': record.id,
+                'message': 'Producto de inventario no encontrado.'
+            })
+
+            continue
+
+        # Asociar únicamente el movimiento de este consumo
+        movement = movements_by_relation.get(record.id)
+
+        if (
+            movement
+            and movement.inventory_item_id
+            != record.inventory_item_id
+        ):
+            movement = None
+
+        record.discharge_movement = (
+            movement if record.is_discharged else None
+        )
+
+        origin_match = re.search(
+            r'(?:^|;\s*)Movimiento ID:\s*(\d+)\s*$',
+            notes
+        )
+
+        record.has_traceability = bool(origin_match)
+
+        # 6. Identificar componentes de kits
+        if 'Kit:' in notes:
+
+            kit_match = re.search(
+                r'; Kit Relation ID:\s*(\d+);',
+                notes
+            )
+
+            if not kit_match:
+
+                historical_items.append({
+                    'record_id': record.id,
+                    'message': (
+                        f'{record.inventory_item.name}: '
+                        'componente histórico sin relación de kit.'
+                    )
+                })
+
+                continue
+
+            kit_relation_id = int(kit_match.group(1))
+
+            kit_relation = formula_relations.get(
+                kit_relation_id
+            )
+
+            if not kit_relation:
+
+                historical_items.append({
+                    'record_id': record.id,
+                    'message': (
+                        f'{record.inventory_item.name}: '
+                        'relación de kit no encontrada.'
+                    )
+                })
+
+                continue
+
+            formula_name = (
+                kit_relation.formula.name
+                if kit_relation.formula
+                else f'Kit ID {kit_relation_id}'
+            )
+
+            formula_items.append({
+                'record_id': record.id,
+                'formula_name': formula_name,
+                'formula_relation_id': kit_relation_id,
+                'item': record.inventory_item,
+                'item_id': record.inventory_item_id,
+                'quantity': record.quantity,
+                'unit_price': record.unit_price or 0,
+                'total_price': record.total_price or 0,
+                'is_discharged': bool(record.is_discharged),
+                'discharge_movement': record.discharge_movement,
+                'has_traceability': record.has_traceability,
+                'notes': notes
+            })
+
+        else:
+
+            # Consumo individual
+            inventory_items.append(record)
+
+    # 7. Obtener productos externos
+    external_records = (
+        MedicalAttentionOutOfInventory.query
+        .filter_by(medical_attention_id=attention.id)
+        .all()
+    )
+
+    external_by_kit = {}
+
+    for record in external_records:
+
+        notes = record.notes or ''
+
+        if not notes.startswith('Kit - Fuera del inventario:'):
+            continue
+
+        match = re.search(
+            r'; Kit Relation ID:\s*(\d+);',
+            notes
+        )
+
+        if match:
+
+            relation_id = int(match.group(1))
+
+            external_by_kit.setdefault(
+                relation_id,
+                []
+            ).append(record)
+
+    # 8. Generar resumen de cada kit
+    for relation_id, relation in formula_relations.items():
+
+        components = [
+            item
+            for item in formula_items
+            if item['formula_relation_id'] == relation_id
+        ]
+
+        external_components = external_by_kit.get(
+            relation_id,
+            []
+        )
+
+        formula_name = (
+            relation.formula.name
+            if relation.formula
+            else f'Kit ID {relation_id}'
+        )
+
+        # Detectar kits históricos sin consumos identificados
+        if not components and not external_components:
+
+            historical_kits.append({
+                'formula_relation_id': relation_id,
+                'formula_name': formula_name,
+                'message': 'Kit histórico sin trazabilidad suficiente.'
+            })
+
+            continue
+
+        pending_components = [
+            item
+            for item in components
+            if not item['is_discharged']
+        ]
+
+        approved_components = [
+            item
+            for item in components
+            if item['is_discharged']
+        ]
+
+        kit_summaries.append({
+            'formula_relation_id': relation_id,
+            'formula_name': formula_name,
+            'components': components,
+            'total_components': len(components),
+            'pending_components': len(pending_components),
+            'approved_components': len(approved_components),
+            'external_components': len(external_components),
+            'is_discharged': not pending_components,
+            'can_approve': (
+                bool(pending_components)
+                and all(
+                    item['has_traceability']
+                    for item in pending_components
+                )
+            )
+        })
+
+    # 9. Ordenar pendientes primero
+    inventory_items.sort(
+        key=lambda item: (
+            bool(item.is_discharged),
+            item.id
+        )
+    )
+
+    formula_items.sort(
+        key=lambda item: (
+            item['is_discharged'],
+            item['formula_relation_id'],
+            item['record_id']
+        )
+    )
+
+    kit_summaries.sort(
+        key=lambda kit: (
+            kit['is_discharged'],
+            kit['formula_relation_id']
+        )
+    )
+
+    # 10. Calcular resumen sin duplicar consumos
+    total_items = len(inventory_items) + len(formula_items)
+
+    total_approved = (
+        sum(
+            1 for item in inventory_items
+            if item.is_discharged
+        )
+        +
+        sum(
+            1 for item in formula_items
+            if item['is_discharged']
+        )
+    )
+
+    total_pending = total_items - total_approved
+
+    total_review = (
+        len(historical_items)
+        + len(historical_kits)
+    )
+
+    # 11. Renderizar pantalla
+    template = render_template(
+        'inventory/descargos_detail.html',
+        attention=attention,
+        inventory_items=inventory_items,
+        formula_items=formula_items,
+        kit_summaries=kit_summaries,
+        historical_items=historical_items,
+        historical_kits=historical_kits,
+        total_items=total_items,
+        total_approved=total_approved,
+        total_pending=total_pending,
+        total_review=total_review
+    )
+
+    return html_response_no_cache(template)
     """Detalle de descargos para una atención médica específica"""
     from models.medical_attention import MedicalAttention, MedicalAttentionInventory, MedicalAttentionFormula
     
@@ -1831,351 +2845,571 @@ def descargos_detail(attention_id):
                               formula_items=formula_items)
     return html_response_no_cache(template)
 
-@inventory_movements_bp.route('/descargos/approve-inventory/<int:item_id>', methods=['POST'])
+# Alejandro Duque - 03/12/2026
+def _approve_consumed_inventory(attention, inventory_record, movement_code):
+    import re
+
+    if inventory_record.is_discharged:
+        raise ValueError('El consumo ya está aprobado.')
+
+    if inventory_record.quantity <= 0:
+        raise ValueError('Cantidad de consumo inválida.')
+
+    match = re.search(
+        r'(?:^|;\s*)Movimiento ID:\s*(\d+)\s*$',
+        inventory_record.notes or ''
+    )
+
+    if not match:
+        raise ValueError(
+            f'Consumo ID {inventory_record.id}: '
+            'registro histórico sin movimiento de origen identificado.'
+        )
+
+    original_movement = InventoryMovement.query.filter_by(
+        id=int(match.group(1)),
+        inventory_item_id=inventory_record.inventory_item_id,
+        medical_attention_id=attention.id,
+        movement_type='transferencia'
+    ).with_for_update().first()
+
+    if not original_movement:
+        raise ValueError('No se encontró el movimiento original.')
+
+    original_notes = original_movement.notes or ''
+
+    if (
+        not original_notes.startswith('[TRANSFERENCIA MALETA->ATENCIÓN]')
+        or not original_notes.endswith(
+            f'Inventory Relation ID: {inventory_record.id}'
+        )
+        or original_movement.quantity != inventory_record.quantity
+        or not original_movement.from_emergency_bag_id
+    ):
+        raise ValueError('El movimiento original no coincide con el consumo.')
+
+    existing_discharge = InventoryMovement.query.filter(
+        InventoryMovement.medical_attention_id == attention.id,
+        InventoryMovement.inventory_item_id == inventory_record.inventory_item_id,
+        InventoryMovement.movement_type == 'egreso',
+        InventoryMovement.notes.endswith(
+            f'Inventory Relation ID: {inventory_record.id}'
+        )
+    ).first()
+
+    if existing_discharge:
+        raise ValueError('Ya existe un movimiento de aprobación.')
+
+    now = get_local_time_naive()
+
+    movement = InventoryMovement(
+        movement_code=movement_code,
+        inventory_item_id=inventory_record.inventory_item_id,
+        medical_attention_id=attention.id,
+        movement_type='egreso',
+        quantity=inventory_record.quantity,
+        unit_price=inventory_record.unit_price or 0,
+        batch_number=original_movement.batch_number,
+        manufacturer=original_movement.manufacturer,
+        expiry_date=original_movement.expiry_date,
+        provider=original_movement.provider,
+        provider_contact=original_movement.provider_contact,
+        notes=(
+            '[APROBACIÓN DE CONSUMO - SIN AFECTACIÓN DE STOCK] '
+            f'Movimiento original ID: {original_movement.id}'
+            f' | Inventory Relation ID: {inventory_record.id}'
+        ),
+        movement_date=now,
+        created_by=current_user.id,
+        from_emergency_bag_id=original_movement.from_emergency_bag_id
+    )
+
+    db.session.add(movement)
+
+    inventory_record.is_discharged = True
+    inventory_record.discharged_at = now
+    inventory_record.discharged_by = current_user.id
+
+    db.session.flush()
+
+    return movement
+
+
+# Alejandro Duque - 03/12/2026
+@inventory_movements_bp.route(
+    '/descargos/approve-inventory/<int:item_id>',
+    methods=['POST']
+)
 @login_required
 def approve_inventory_discharge(item_id):
-    """Aprobar descargo de un item de inventario"""
+    from models.medical_attention import MedicalAttentionInventory
+
     try:
-        from models.medical_attention import MedicalAttentionInventory
-        
-        data = request.get_json()
-        attention_id = data.get('attention_id')
-        
-        # Verificar permisos - usar sistema de permisos basado en módulos
-        # Aprobar descargos requiere permiso de crear o actualizar en inventario
-        if not hasattr(current_user, 'has_permission') or not (current_user.has_permission('inventory', 'create') or current_user.has_permission('inventory', 'update')):
-            return jsonify({'success': False, 'message': 'No tienes permisos para aprobar descargos'}), 403
-        
-        # Obtener el item de inventario de la atención
-        inventory_item = MedicalAttentionInventory.query.filter_by(
-            id=item_id,
-            medical_attention_id=attention_id
-        ).first()
-        
-        if not inventory_item:
-            return json_response_no_cache({'success': False, 'message': 'Item de inventario no encontrado'}, 404)
-        
-        # Verificar que no esté ya descargado (columna en BD, sin buscar en inventory_movements)
-        if inventory_item.is_discharged:
-            return jsonify({'success': False, 'message': 'Este item ya ha sido descargado'}), 400
-        
-        # Obtener datos de la atención
-        from models.medical_attention import MedicalAttention
-        attention = MedicalAttention.query.get(attention_id)
-        if not attention:
-            return json_response_no_cache({'success': False, 'message': 'Atención médica no encontrada'}, 404)
-        
-        # Verificar stock disponible
-        available_stock = inventory_item.inventory_item.get_current_stock()
-        if available_stock < inventory_item.quantity:
+        if not hasattr(current_user, 'has_permission') or not (
+            current_user.has_permission('inventory', 'create')
+            or current_user.has_permission('inventory', 'update')
+        ):
             return json_response_no_cache({
-                'success': False, 
-                'message': f'Stock insuficiente. Disponible: {available_stock} {inventory_item.inventory_item.unit_measure}'
+                'success': False,
+                'message': 'No tienes permisos para aprobar descargos.'
+            }, 403)
+
+        data = request.get_json(silent=True) or {}
+        attention_id = data.get('attention_id')
+
+        attention = MedicalAttention.query.filter_by(
+            id=attention_id
+        ).populate_existing().with_for_update().first()
+
+        if not attention:
+            return json_response_no_cache({
+                'success': False,
+                'message': 'Atención médica no encontrada.'
+            }, 404)
+
+        if (attention.status or '').upper() != 'VERIFICADO':
+            return json_response_no_cache({
+                'success': False,
+                'message': 'Solo se pueden aprobar atenciones verificadas.'
             }, 400)
-        
-        # Crear movimiento de egreso
-        patient_name = f"{attention.patient.first_name} {attention.patient.last_name}" if attention.patient else "Paciente no identificado"
-        doctor_name = f"{attention.doctor.first_name} {attention.doctor.last_name}" if attention.doctor else "Doctor no identificado"
-        
-        reference = f"ATT-{attention.attention_code}"
-        notes = f"Egreso por atención médica verificada - Paciente: {patient_name} | Doctor: {doctor_name}"
-        if inventory_item.notes:
-            notes += f" | Observaciones: {inventory_item.notes}"
-        notes += f" | Inventory Relation ID: {inventory_item.id}"
-        
-        # Egreso desde maleta (descargo atención) → from_emergency_bag_id = maleta
-        bag_id = attention.emergency_bag_id if attention else None
+
+        inventory_record = MedicalAttentionInventory.query.filter_by(
+            id=item_id,
+            medical_attention_id=attention.id
+        ).populate_existing().with_for_update().first()
+
+        if not inventory_record:
+            return json_response_no_cache({
+                'success': False,
+                'message': 'Consumo no encontrado.'
+            }, 404)
+
+        if inventory_record.is_discharged:
+            return json_response_no_cache({
+                'success': False,
+                'message': 'El consumo ya está aprobado.'
+            }, 409)
+
         codes = _get_next_movement_codes_with_lock(1)
+
         if not codes:
-            return json_response_no_cache({'success': False, 'message': 'No se pudo reservar código de movimiento. Intente de nuevo.'}, 503)
-        movement = InventoryMovement(
-            movement_code=codes[0],
-            inventory_item_id=inventory_item.inventory_item_id,
-            medical_attention_id=attention.id,
-            movement_type='egreso',
-            quantity=inventory_item.quantity,
-            unit_price=inventory_item.unit_price or inventory_item.inventory_item.sale_price or 0.0,
-            reference=reference,
-            notes=notes,
-            movement_date=get_local_time_naive(),
-            created_by=current_user.id,
-            from_location_id=None,
-            to_location_id=None,
-            from_emergency_bag_id=bag_id,
-            to_emergency_bag_id=None
+            db.session.rollback()
+            return json_response_no_cache({
+                'success': False,
+                'message': 'No se pudo reservar código de movimiento.'
+            }, 503)
+
+        movement = _approve_consumed_inventory(
+            attention,
+            inventory_record,
+            codes[0]
         )
-        
-        db.session.add(movement)
-        
-        # Marcar ítem como descargado en la tabla (columna is_discharged)
-        inventory_item.is_discharged = True
-        inventory_item.discharged_at = get_local_time_naive()
-        inventory_item.discharged_by = current_user.id
-        
-        # Actualizar stock
-        InventoryMovement.update_item_stock(inventory_item.inventory_item_id)
-        
+
+        movement_code = movement.movement_code
+
         db.session.commit()
-        
+
         return json_response_no_cache({
             'success': True,
-            'message': f'Descargo aprobado exitosamente. Movimiento: {movement.movement_code}'
+            'message': (
+                'Consumo aprobado sin modificar existencias. '
+                f'Movimiento: {movement_code}'
+            )
         })
-        
-    except Exception as e:
-        db.session.rollback()
-        return json_response_no_cache({'success': False, 'message': f'Error al aprobar descargo: {str(e)}'}, 500)
 
-@inventory_movements_bp.route('/descargos/approve-formula/<int:item_id>', methods=['POST'])
+    except ValueError as e:
+        db.session.rollback()
+
+        return json_response_no_cache({
+            'success': False,
+            'message': str(e)
+        }, 409)
+
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Error al aprobar consumo')
+
+        return json_response_no_cache({
+            'success': False,
+            'message': 'Error al aprobar el consumo.'
+        }, 500)
+
+    
+# Alejandro Duque - 03/12/2026
+@inventory_movements_bp.route(
+    '/descargos/approve-formula/<int:item_id>',
+    methods=['POST']
+)
 @login_required
 def approve_formula_discharge(item_id):
-    """Aprobar descargo de un item de fórmula"""
+
+    from models.medical_attention import (
+        MedicalAttentionFormula,
+        MedicalAttentionInventory,
+        MedicalAttentionOutOfInventory
+    )
+
+    def fail(message, status=409):
+        db.session.rollback()
+
+        return json_response_no_cache({
+            'success': False,
+            'message': message
+        }, status)
+
     try:
-        data = request.get_json()
-        attention_id = data.get('attention_id')
-        formula_relation_id = data.get('formula_relation_id')
-        quantity = data.get('quantity')
-        
-        # Verificar permisos - usar sistema de permisos basado en módulos
-        # Aprobar descargos requiere permiso de crear o actualizar en inventario
-        if not hasattr(current_user, 'has_permission') or not (current_user.has_permission('inventory', 'create') or current_user.has_permission('inventory', 'update')):
-            return json_response_no_cache({'success': False, 'message': 'No tienes permisos para aprobar descargos'}, 403)
-        
-        # Obtener datos
-        from models.medical_attention import MedicalAttention
-        attention = MedicalAttention.query.get(attention_id)
-        inventory_item = InventoryItem.query.get(item_id)
-        
-        if not attention or not inventory_item:
-            return json_response_no_cache({'success': False, 'message': 'Datos no encontrados'}, 404)
-        
-        # Verificar que no esté ya descargado
-        existing_movement = InventoryMovement.query.filter_by(
-            medical_attention_id=attention_id,
-            inventory_item_id=item_id,
-            movement_type='egreso'
-        ).first()
-        
-        if existing_movement:
-            return json_response_no_cache({'success': False, 'message': 'Este item ya ha sido descargado'}, 400)
-        
-        # Verificar stock disponible
-        available_stock = inventory_item.get_current_stock()
-        if available_stock < quantity:
-            return json_response_no_cache({
-                'success': False, 
-                'message': f'Stock insuficiente. Disponible: {available_stock} {inventory_item.unit_measure}'
-            }, 400)
-        
-        # Crear movimiento de egreso
-        patient_name = f"{attention.patient.first_name} {attention.patient.last_name}" if attention.patient else "Paciente no identificado"
-        doctor_name = f"{attention.doctor.first_name} {attention.doctor.last_name}" if attention.doctor else "Doctor no identificado"
-        
-        reference = f"ATT-{attention.attention_code}"
-        notes = f"Egreso por fórmula de atención médica verificada - Paciente: {patient_name} | Doctor: {doctor_name}"
-        notes += f" | Formula Relation ID: {formula_relation_id}"
-        
-        # Egreso desde maleta (descargo fórmula) → from_emergency_bag_id = maleta
-        bag_id = attention.emergency_bag_id if attention else None
-        codes = _get_next_movement_codes_with_lock(1)
-        if not codes:
-            return json_response_no_cache({'success': False, 'message': 'No se pudo reservar código de movimiento. Intente de nuevo.'}, 503)
-        movement = InventoryMovement(
-            movement_code=codes[0],
-            inventory_item_id=item_id,
-            medical_attention_id=attention.id,
-            movement_type='egreso',
-            quantity=quantity,
-            unit_price=inventory_item.sale_price or 0.0,
-            reference=reference,
-            notes=notes,
-            movement_date=get_local_time_naive(),
-            created_by=current_user.id,
-            from_location_id=None,
-            to_location_id=None,
-            from_emergency_bag_id=bag_id,
-            to_emergency_bag_id=None
+
+        # 1. Validar permisos
+        if not hasattr(current_user, 'has_permission') or not (
+            current_user.has_permission('inventory', 'create')
+            or current_user.has_permission('inventory', 'update')
+        ):
+            return fail(
+                'No tienes permisos para aprobar descargos.',
+                403
+            )
+
+        # 2. Identificar relación del kit
+        kit = MedicalAttentionFormula.query.get(item_id)
+
+        if not kit:
+            return fail(
+                'Kit no encontrado.',
+                404
+            )
+
+        attention_id = kit.medical_attention_id
+
+        # 3. Bloquear atención médica
+        attention = (
+            MedicalAttention.query
+            .filter_by(id=attention_id)
+            .populate_existing()
+            .with_for_update()
+            .first()
         )
-        
-        db.session.add(movement)
-        
-        # Actualizar stock
-        InventoryMovement.update_item_stock(item_id)
-        
+
+        if not attention:
+            return fail(
+                'Atención médica no encontrada.',
+                404
+            )
+
+        # 4. Validar estado de la atención
+        if (attention.status or '').upper() != 'VERIFICADO':
+            return fail(
+                'Solo se pueden aprobar atenciones verificadas.',
+                400
+            )
+
+        # 5. Bloquear relación del kit
+        kit = (
+            MedicalAttentionFormula.query
+            .filter_by(
+                id=item_id,
+                medical_attention_id=attention.id
+            )
+            .populate_existing()
+            .with_for_update()
+            .first()
+        )
+
+        if not kit:
+            return fail(
+                'El kit ya no se encuentra en la atención.',
+                404
+            )
+
+        marker = f'; Kit Relation ID: {kit.id};'
+
+        # 6. Obtener componentes realmente consumidos
+        kit_records = (
+            MedicalAttentionInventory.query
+            .filter(
+                MedicalAttentionInventory.medical_attention_id == attention.id,
+                MedicalAttentionInventory.notes.startswith('Kit:'),
+                MedicalAttentionInventory.notes.contains(marker)
+            )
+            .order_by(MedicalAttentionInventory.id)
+            .populate_existing()
+            .with_for_update()
+            .all()
+        )
+
+        # 7. Identificar componentes externos
+        external_count = (
+            MedicalAttentionOutOfInventory.query
+            .filter(
+                MedicalAttentionOutOfInventory.medical_attention_id == attention.id,
+                MedicalAttentionOutOfInventory.notes.startswith(
+                    'Kit - Fuera del inventario:'
+                ),
+                MedicalAttentionOutOfInventory.notes.contains(marker)
+            )
+            .count()
+        )
+
+        # 8. Validar trazabilidad
+        if not kit_records and not external_count:
+            return fail(
+                'El kit no tiene consumos identificados. '
+                'Los registros históricos requieren revisión manual.'
+            )
+
+        # 9. Obtener únicamente consumos pendientes
+        pending_records = [
+            record
+            for record in kit_records
+            if not record.is_discharged
+        ]
+
+        if not pending_records:
+
+            db.session.rollback()
+
+            return json_response_no_cache({
+                'success': True,
+                'message': (
+                    'El kit no tiene consumos de inventario '
+                    'pendientes de aprobación.'
+                ),
+                'movements_created': 0,
+                'formula_relation_id': item_id
+            })
+
+        # 10. Reservar códigos de movimientos
+        codes = _get_next_movement_codes_with_lock(
+            len(pending_records)
+        )
+
+        if not codes or len(codes) != len(pending_records):
+            return fail(
+                'No se pudieron reservar los códigos.',
+                503
+            )
+
+        movements_created = 0
+
+        # 11. Aprobar componentes sin descontar stock
+        for index, inventory_record in enumerate(pending_records):
+
+            _approve_consumed_inventory(
+                attention,
+                inventory_record,
+                codes[index]
+            )
+
+            movements_created += 1
+
+        # 12. Confirmar toda la aprobación
+        db.session.flush()
         db.session.commit()
-        
+
         return json_response_no_cache({
             'success': True,
-            'message': f'Descargo de fórmula aprobado exitosamente. Movimiento: {movement.movement_code}'
+            'message': (
+                f'Kit aprobado correctamente. '
+                f'Se aprobaron {movements_created} consumos '
+                'sin modificar existencias.'
+            ),
+            'movements_created': movements_created,
+            'formula_relation_id': item_id
         })
-        
-    except Exception as e:
-        db.session.rollback()
-        return json_response_no_cache({'success': False, 'message': f'Error al aprobar descargo: {str(e)}'}, 500)
 
-@inventory_movements_bp.route('/descargos/approve-all/<int:attention_id>', methods=['POST'])
+    except ValueError as e:
+
+        return fail(str(e))
+
+    except Exception:
+
+        db.session.rollback()
+
+        current_app.logger.exception(
+            f'Error al aprobar kit ID {item_id}'
+        )
+
+        return json_response_no_cache({
+            'success': False,
+            'message': 'Error al aprobar los consumos del kit.'
+        }, 500)
+
+
+# Alejandro Duque - 03/12/2026
+@inventory_movements_bp.route(
+    '/descargos/approve-all/<int:attention_id>',
+    methods=['POST']
+)
+
+# Alejandro Duque - 03/12/2026
 @login_required
 def approve_all_discharges(attention_id):
-    """Aprobar todos los descargos pendientes de una atención médica"""
+
+    from models.medical_attention import (
+        MedicalAttentionInventory,
+        MedicalAttentionOutOfInventory
+    )
+
     try:
-        from models.medical_attention import MedicalAttention, MedicalAttentionInventory, MedicalAttentionFormula
-        
-        # Verificar permisos - usar sistema de permisos basado en módulos
-        # Aprobar descargos requiere permiso de crear o actualizar en inventario
-        if not hasattr(current_user, 'has_permission') or not (current_user.has_permission('inventory', 'create') or current_user.has_permission('inventory', 'update')):
-            return json_response_no_cache({'success': False, 'message': 'No tienes permisos para aprobar descargos'}, 403)
-        
-        attention = MedicalAttention.query.get_or_404(attention_id)
-        
-        if attention.status.upper() != 'VERIFICADO':
-            return json_response_no_cache({'success': False, 'message': 'Solo se pueden descargar atenciones verificadas'}, 400)
-        
-        # Reservar códigos para todos los movimientos que podríamos crear (límite superior)
-        # attention_inventory y attention_formulas son relaciones lazy='dynamic' (Query/AppenderQuery);
-        # no se puede usar len() sobre ellas. Usar .count() o convertir a lista.
-        inv_count = attention.attention_inventory.count()
-        formulas_list = list(attention.attention_formulas)
-        formula_items_count = sum(
-            len(list(fr.formula.items)) for fr in formulas_list
-            if getattr(fr, 'formula', None) and getattr(fr.formula, 'items', None)
+
+        # 1. Validar permisos
+        if not hasattr(current_user, 'has_permission') or not (
+            current_user.has_permission('inventory', 'create')
+            or current_user.has_permission('inventory', 'update')
+        ):
+            return json_response_no_cache({
+                'success': False,
+                'message': 'No tienes permisos para aprobar descargos.'
+            }, 403)
+
+        # 2. Bloquear atención médica
+        attention = (
+            MedicalAttention.query
+            .filter_by(id=attention_id)
+            .populate_existing()
+            .with_for_update()
+            .first()
         )
-        max_movements = inv_count + formula_items_count
-        if max_movements == 0:
-            return json_response_no_cache({'success': False, 'message': 'No hay ítems para descargar'}, 400)
-        movement_codes_list = _get_next_movement_codes_with_lock(max_movements)
-        if not movement_codes_list:
-            return json_response_no_cache({'success': False, 'message': 'No se pudo reservar código de movimiento. Intente de nuevo.'}, 503)
-        
+
+        if not attention:
+            return json_response_no_cache({
+                'success': False,
+                'message': 'Atención médica no encontrada.'
+            }, 404)
+
+        # 3. Validar estado
+        if (attention.status or '').upper() != 'VERIFICADO':
+            return json_response_no_cache({
+                'success': False,
+                'message': 'Solo se pueden aprobar atenciones verificadas.'
+            }, 400)
+
+        # 4. Obtener consumos pendientes
+        # Incluye medicamentos individuales y componentes de kits.
+        pending_records = (
+            MedicalAttentionInventory.query
+            .filter_by(
+                medical_attention_id=attention.id,
+                is_discharged=False
+            )
+            .order_by(MedicalAttentionInventory.id)
+            .populate_existing()
+            .with_for_update()
+            .all()
+        )
+
         movements_created = 0
         errors = []
-        code_idx = 0
-        
-        # Procesar inventarios directos
-        for inv_item in attention.attention_inventory:
-            # Verificar que el item de inventario exista
-            if not inv_item.inventory_item:
-                continue  # Saltar items que no existen
-            
-            # Verificar si ya está descargado (columna en BD)
-            if inv_item.is_discharged:
-                continue  # Ya descargado, saltar
-            
-            # Verificar stock
-            available_stock = inv_item.inventory_item.get_current_stock()
-            if available_stock < inv_item.quantity:
-                errors.append(f'{inv_item.inventory_item.name}: Stock insuficiente')
-                continue
-            
-            # Crear movimiento
-            patient_name = f"{attention.patient.first_name} {attention.patient.last_name}" if attention.patient else "Paciente no identificado"
-            doctor_name = f"{attention.doctor.first_name} {attention.doctor.last_name}" if attention.doctor else "Doctor no identificado"
-            
-            reference = f"ATT-{attention.attention_code}"
-            notes = f"Egreso por atención médica verificada - Paciente: {patient_name} | Doctor: {doctor_name}"
-            if inv_item.notes:
-                notes += f" | Observaciones: {inv_item.notes}"
-            notes += f" | Inventory Relation ID: {inv_item.id}"
-            
-            # Egreso desde maleta (descargo todos) → from_emergency_bag_id = maleta
-            bag_id = attention.emergency_bag_id if attention else None
-            movement = InventoryMovement(
-                movement_code=movement_codes_list[code_idx],
-                inventory_item_id=inv_item.inventory_item_id,
-                medical_attention_id=attention.id,
-                movement_type='egreso',
-                quantity=inv_item.quantity,
-                unit_price=inv_item.unit_price or inv_item.inventory_item.sale_price or 0.0,
-                reference=reference,
-                notes=notes,
-                movement_date=get_local_time_naive(),
-                created_by=current_user.id,
-                from_location_id=None,
-                to_location_id=None,
-                from_emergency_bag_id=bag_id,
-                to_emergency_bag_id=None
+
+        # 5. Aprobar consumos pendientes
+        if pending_records:
+
+            codes = _get_next_movement_codes_with_lock(
+                len(pending_records)
             )
-            
-            db.session.add(movement)
-            code_idx += 1
-            # Marcar ítem como descargado en la tabla (columna is_discharged)
-            inv_item.is_discharged = True
-            inv_item.discharged_at = get_local_time_naive()
-            inv_item.discharged_by = current_user.id
-            InventoryMovement.update_item_stock(inv_item.inventory_item_id)
-            movements_created += 1
-        
-        # Procesar items de fórmulas
-        for formula_rel in attention.attention_formulas:
-            if formula_rel.formula and formula_rel.formula.items:
-                for formula_item in formula_rel.formula.items:
-                    # Verificar que el item de inventario exista
-                    if not formula_item.item:
-                        continue  # Saltar items que no existen
-                    
-                    total_quantity = formula_item.quantity * (formula_rel.quantity or 1)
-                    
-                    # Verificar si ya está descargado
-                    existing_movement = InventoryMovement.query.filter_by(
-                        medical_attention_id=attention.id,
-                        inventory_item_id=formula_item.item_id,
-                        movement_type='egreso'
-                    ).first()
-                    
-                    if existing_movement:
-                        continue  # Ya descargado, saltar
-                    
-                    # Verificar stock
-                    available_stock = formula_item.item.get_current_stock()
-                    if available_stock < total_quantity:
-                        errors.append(f'{formula_item.item.name} (fórmula): Stock insuficiente')
-                        continue
-                    
-                    # Crear movimiento
-                    patient_name = f"{attention.patient.first_name} {attention.patient.last_name}" if attention.patient else "Paciente no identificado"
-                    doctor_name = f"{attention.doctor.first_name} {attention.doctor.last_name}" if attention.doctor else "Doctor no identificado"
-                    
-                    reference = f"ATT-{attention.attention_code}"
-                    notes = f"Egreso por fórmula de atención médica verificada - Paciente: {patient_name} | Doctor: {doctor_name}"
-                    notes += f" | Formula: {formula_rel.formula.name} | Formula Relation ID: {formula_rel.id}"
-                    
-                    # Egreso desde maleta (descargo fórmula en approve-all) → from_emergency_bag_id = maleta
-                    bag_id_f = attention.emergency_bag_id if attention else None
-                    movement = InventoryMovement(
-                        movement_code=movement_codes_list[code_idx],
-                        inventory_item_id=formula_item.item_id,
-                        medical_attention_id=attention.id,
-                        movement_type='egreso',
-                        quantity=total_quantity,
-                        unit_price=formula_item.item.sale_price or 0.0,
-                        reference=reference,
-                        notes=notes,
-                        movement_date=get_local_time_naive(),
-                        created_by=current_user.id,
-                        from_location_id=None,
-                        to_location_id=None,
-                        from_emergency_bag_id=bag_id_f,
-                        to_emergency_bag_id=None
+
+            if not codes or len(codes) != len(pending_records):
+
+                db.session.rollback()
+
+                return json_response_no_cache({
+                    'success': False,
+                    'message': 'No se pudieron reservar los códigos.'
+                }, 503)
+
+            for index, inventory_record in enumerate(pending_records):
+
+                try:
+
+                    _approve_consumed_inventory(
+                        attention,
+                        inventory_record,
+                        codes[index]
                     )
-                    
-                    db.session.add(movement)
-                    code_idx += 1
-                    InventoryMovement.update_item_stock(formula_item.item_id)
+
                     movements_created += 1
-        
+
+                except ValueError as e:
+
+                    errors.append(
+                        f'Consumo ID {inventory_record.id}: {str(e)}'
+                    )
+
+        # 6. Verificar componentes de cada kit
+        for kit in attention.attention_formulas:
+
+            marker = f'; Kit Relation ID: {kit.id};'
+
+            kit_records = (
+                MedicalAttentionInventory.query
+                .filter(
+                    MedicalAttentionInventory.medical_attention_id == attention.id,
+                    MedicalAttentionInventory.notes.startswith('Kit:'),
+                    MedicalAttentionInventory.notes.contains(marker)
+                )
+                .all()
+            )
+
+            external_count = (
+                MedicalAttentionOutOfInventory.query
+                .filter(
+                    MedicalAttentionOutOfInventory.medical_attention_id == attention.id,
+                    MedicalAttentionOutOfInventory.notes.startswith(
+                        'Kit - Fuera del inventario:'
+                    ),
+                    MedicalAttentionOutOfInventory.notes.contains(marker)
+                )
+                .count()
+            )
+
+            # Detectar kits históricos
+            if not kit_records and not external_count:
+
+                errors.append(
+                    f'Kit ID {kit.id}: registro histórico '
+                    'sin trazabilidad suficiente.'
+                )
+
+                continue
+
+            # Verificar consumos pendientes del kit
+            if any(
+                not record.is_discharged
+                for record in kit_records
+            ):
+                errors.append(
+                    f'Kit ID {kit.id}: contiene consumos pendientes.'
+                )
+
+        # 7. Confirmar aprobaciones válidas
+        db.session.flush()
         db.session.commit()
-        
-        # Mensaje de resultado
-        message = f'Se aprobaron {movements_created} descargos exitosamente'
+
+        message = (
+            f'Se aprobaron {movements_created} consumos '
+            'sin modificar existencias.'
+        )
+
         if errors:
-            message += f'. Errores: {", ".join(errors)}'
-        
+            message += (
+                ' Existen registros pendientes de revisión.'
+            )
+
         return json_response_no_cache({
-            'success': True,
+            'success': not errors,
             'message': message,
             'movements_created': movements_created,
             'errors': errors
         })
-        
-    except Exception as e:
+
+    except Exception:
+
         db.session.rollback()
-        return json_response_no_cache({'success': False, 'message': f'Error al aprobar descargos: {str(e)}'}, 500)
+
+        current_app.logger.exception(
+            f'Error en aprobación masiva de atención {attention_id}'
+        )
+
+        return json_response_no_cache({
+            'success': False,
+            'message': 'Error al aprobar los consumos.'
+        }, 500)

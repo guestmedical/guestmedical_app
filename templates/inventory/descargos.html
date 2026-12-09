@@ -25,7 +25,13 @@
             <i class="fas fa-info-circle fa-2x me-3"></i>
             <div>
                 <h6 class="alert-heading mb-1">¿Qué son los descargos?</h6>
-                <p class="mb-0">Los descargos permiten crear movimientos de egreso en inventario para medicamentos y fórmulas utilizados en atenciones médicas verificadas.</p>
+                <!-- Alejandro Duque - 03/12/2026 -->
+                <p class="mb-0">
+                    Los descargos permiten aprobar administrativamente los consumos
+                    registrados en atenciones médicas verificadas.
+                    Las existencias fueron descontadas al registrar el consumo,
+                    por lo que la aprobación no vuelve a descontar inventario.
+                </p>
             </div>
         </div>
     </div>
@@ -81,16 +87,19 @@
             {% if attentions %}
             <div class="table-responsive">
                 <table class="table table-hover">
+                    <!-- Alejandro Duque - 03/12/2026 -->
                     <thead class="table-light">
                         <tr>
                             <th><i class="fas fa-code me-1"></i>Código</th>
                             <th><i class="fas fa-user me-1"></i>Paciente</th>
                             <th><i class="fas fa-user-md me-1"></i>Doctor</th>
                             <th><i class="fas fa-calendar me-1"></i>Fecha Verificada</th>
-                            <th><i class="fas fa-boxes me-1"></i>Items Totales</th>
-                            <th><i class="fas fa-check-circle me-1"></i>Descargados</th>
-                            <th><i class="fas fa-clock me-1"></i>Pendientes</th>
-                            <th><i class="fas fa-cogs me-1"></i>Acciones</th>
+                            <th class="text-center">Consumos</th>
+                            <th class="text-center">Aprobados</th>
+                            <th class="text-center">Pendientes</th>
+                            <th class="text-center">Por revisar</th>
+                            <th class="text-center">Progreso</th>
+                            <th class="text-center">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -127,30 +136,109 @@
                                     <small class="text-muted">{{ attention.end_datetime.strftime('%H:%M') if attention.end_datetime else '' }}</small>
                                 </div>
                             </td>
-                            <td>
-                                <span class="badge bg-primary">{{ attention.total_items }}</span>
-                            </td>
-                            <td>
-                                <span class="badge bg-success">{{ attention.discharged_items }}</span>
-                            </td>
-                            <td>
-                                {% set pending = attention.total_items - attention.discharged_items %}
-                                <span class="badge {% if pending > 0 %}bg-warning{% else %}bg-secondary{% endif %}">
-                                    {{ pending }}
+                           <!-- Alejandro Duque - 03/12/2026 -->
+
+                            <!-- Consumos reales -->
+                            <td class="text-center">
+                                <span class="badge bg-primary">
+                                    {{ attention.total_items }}
                                 </span>
                             </td>
-                            <td>
-                                {% set pending = attention.total_items - attention.discharged_items %}
-                                {% if pending > 0 %}
-                                <a href="{{ url_for('inventory_movements.descargos_detail', attention_id=attention.id) }}" 
-                                   class="btn btn-sm btn-primary" title="Gestionar descargos">
-                                    <i class="fas fa-cog me-1"></i>Gestionar
-                                </a>
-                                {% else %}
+
+                            <!-- Consumos aprobados -->
+                            <td class="text-center">
                                 <span class="badge bg-success">
-                                    <i class="fas fa-check-circle me-1"></i>Completado
+                                    {{ attention.discharged_items }}
                                 </span>
+                            </td>
+
+                            <!-- Consumos pendientes -->
+                            <td class="text-center">
+                                <span class="badge {{ 'bg-warning text-dark' if attention.pending_items > 0 else 'bg-secondary' }}">
+                                    {{ attention.pending_items }}
+                                </span>
+                            </td>
+
+                            <!-- Registros históricos por revisar -->
+                            <td class="text-center">
+                                <span class="badge {{ 'bg-danger' if attention.review_items > 0 else 'bg-secondary' }}">
+                                    {{ attention.review_items }}
+                                </span>
+                            </td>
+
+                            <!-- Progreso -->
+                            <td class="text-center" style="min-width: 100px;">
+
+                                {% if attention.total_items > 0 %}
+
+                                    {% set progress = (
+                                        attention.discharged_items /
+                                        attention.total_items * 100
+                                    )|round|int %}
+
+                                    <div class="progress" style="height: 18px;">
+
+                                        <div class="progress-bar {{ 'bg-success' if progress == 100 else 'bg-primary' }}"
+                                            role="progressbar"
+                                            style="width: {{ progress }}%;"
+                                            aria-valuenow="{{ progress }}"
+                                            aria-valuemin="0"
+                                            aria-valuemax="100">
+                                        </div>
+
+                                    </div>
+
+                                    <small class="text-muted">
+                                        {{ progress }}%
+                                    </small>
+
+                                {% else %}
+
+                                    <small class="text-muted">No aplica</small>
+
                                 {% endif %}
+
+                            </td>
+
+                            <!-- Acciones -->
+                            <td class="text-center">
+
+                                {% if attention.has_pending_discharge %}
+
+                                    <a href="{{ url_for('inventory_movements.descargos_detail', attention_id=attention.id) }}"
+                                    class="btn btn-sm {{ 'btn-warning' if attention.has_review_items else 'btn-primary' }}">
+
+                                        {% if attention.has_review_items %}
+
+                                            <i class="fas fa-exclamation-triangle me-1"></i>
+                                            Revisar
+
+                                        {% else %}
+
+                                            <i class="fas fa-cog me-1"></i>
+                                            Gestionar
+
+                                        {% endif %}
+
+                                    </a>
+
+                                {% else %}
+
+                                    <span class="badge bg-success">
+                                        <i class="fas fa-check-circle me-1"></i>
+                                        Completado
+                                    </span>
+
+                                    <a href="{{ url_for('inventory_movements.descargos_detail', attention_id=attention.id) }}"
+                                    class="btn btn-sm btn-outline-secondary ms-1"
+                                    title="Ver detalle">
+
+                                        <i class="fas fa-eye"></i>
+
+                                    </a>
+
+                                {% endif %}
+
                             </td>
                         </tr>
                         {% endfor %}
@@ -162,7 +250,10 @@
                 <i class="fas fa-file-export text-muted" style="font-size: 3rem;"></i>
                 {% if status_filter == 'pendientes' %}
                     <h5 class="text-muted mt-3">No hay atenciones con descargos pendientes</h5>
-                    <p class="text-muted">Las atenciones médicas verificadas con inventario pendiente aparecerán aquí.</p>
+                    <p class="text-muted">
+                        Las atenciones con consumos pendientes de aprobación
+                        o registros históricos por revisar aparecerán aquí.
+                    </p>
                 {% elif status_filter == 'completadas' %}
                     <h5 class="text-muted mt-3">No hay atenciones completamente descargadas</h5>
                     <p class="text-muted">Las atenciones con todos sus descargos aprobados aparecerán aquí.</p>
