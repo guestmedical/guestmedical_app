@@ -699,32 +699,62 @@
             </small>
             {% endif %}
         </div>
+        {# Alejandro Duque - 02/12/2026 #}
         <div class="card-body">
             {% if attention.attention_inventory.count() > 0 %}
                 {% for inventory_item in attention.attention_inventory %}
-                    {# Solo mostrar elementos que NO vienen de kits #}
+
                     {% if not inventory_item.notes or 'Kit:' not in inventory_item.notes %}
-                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
-                        <div class="d-flex align-items-center">
-                            <span>{{ inventory_item.inventory_item.name }}</span>
-                            {% if inventory_item.created_by != current_user.id %}
-                            <small class="text-muted ms-2">(Agregado por otro usuario)</small>
-                            {% endif %}
+
+                        <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+
+                            <div class="d-flex align-items-center">
+                                <span>{{ inventory_item.inventory_item.name }}</span>
+
+                                {% if inventory_item.created_by != current_user.id %}
+                                    <small class="text-muted ms-2">
+                                        (Agregado por otro usuario)
+                                    </small>
+                                {% endif %}
+                            </div>
+
+                            <div class="d-flex align-items-center gap-2">
+
+                                <span class="badge bg-warning">
+                                    {{ inventory_item.quantity }}x
+                                </span>
+
+                                {% if inventory_item.is_discharged %}
+
+                                    <small class="text-success">
+                                        <i class="fas fa-check-circle me-1"></i>
+                                        Aprobado
+                                    </small>
+
+                                {% elif attention.status.upper() in ['COMPLETADA', 'VERIFICADO', 'POR_FACTURAR', 'FACTURADA', 'CANCELADA'] %}
+
+                                    <small class="text-muted">
+                                        <i class="fas fa-lock me-1"></i>
+                                        Bloqueado
+                                    </small>
+
+                                {% elif inventory_item.created_by == current_user.id %}
+
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-danger"
+                                        onclick="removeInventory({{ inventory_item.id }})"
+                                        title="Corregir consumo y devolver al maletín">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+
+                                {% endif %}
+
+                            </div>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-warning">{{ inventory_item.quantity }}x</span>
-                            {% if inventory_item.created_by == current_user.id and attention.status.upper() not in ['COMPLETADA', 'VERIFICADO', 'POR_FACTURAR', 'FACTURADA', 'CANCELADA'] %}
-                            <button class="btn btn-sm btn-outline-danger" onclick="removeInventory({{ inventory_item.inventory_item_id }})">
-                                <i class="fas fa-trash"></i>
-                            </button>
-                            {% elif attention.status.upper() in ['COMPLETADA', 'VERIFICADO', 'POR_FACTURAR', 'FACTURADA', 'CANCELADA'] %}
-                            <small class="text-muted">
-                                <i class="fas fa-lock me-1"></i>Completada
-                            </small>
-                            {% endif %}
-                        </div>
-                    </div>
+
                     {% endif %}
+
                 {% endfor %}
             {% else %}
                 <div class="text-center text-muted py-3">
@@ -3285,28 +3315,63 @@ function removeService(serviceRecordId) {
     }
 }
 
-function removeFormula(formulaId) {
-    if (confirm('¿Estás seguro de que quieres eliminar este kit?')) {
+// Alejandro Duque - 03/12/2026
+async function removeFormula(formulaId) {
+
+    if (removeFormula.processing) return;
+
+    if (!confirm(
+        '¿Confirma que el kit fue registrado por error, ' +
+        'que sus productos no fueron consumidos y que están ' +
+        'físicamente disponibles para devolverlos?'
+    )) {
+        return;
+    }
+
+    removeFormula.processing = true;
+
+    try {
+
         const attentionId = {{ attention.id }};
-        
-        fetchNoCache(`/api/medical-attention/${attentionId}/remove-formula/${formulaId}`, {
-            method: 'DELETE',
-            headers: {
-                'Content-Type': 'application/json',
+
+        const response = await fetchNoCache(
+            `/api/medical-attention/${attentionId}/remove-formula/${formulaId}`,
+            {
+                method: 'DELETE',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    confirm_physical_return: true
+                })
             }
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                // Recargar la página para mostrar los cambios
-                location.reload();
-            } else {
-                alert('Error al eliminar kit: ' + data.message);
-            }
-        })
-        .catch(error => {
-            alert('Error al eliminar kit');
-        });
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            alert(
+                result.message || 'No se pudo corregir el kit.'
+            );
+            return;
+        }
+
+        alert(result.message);
+        location.reload();
+
+    } catch (error) {
+
+        console.error('Error al devolver el kit:', error);
+
+        alert(
+            'No se pudo confirmar la devolución. ' +
+            'Recargue la página y verifique el resultado.'
+        );
+
+    } finally {
+
+        removeFormula.processing = false;
+
     }
 }
 
@@ -3740,531 +3805,271 @@ function showKitValidationModal(formulaId, validationData) {
     const modal = new bootstrap.Modal(document.getElementById('kitValidationModal'));
     modal.show();
     
-    // Agregar event listeners para los botones
-    setupKitButtonListeners();
 }
 
-// Configurar event listeners para botones de kits
-function setupKitButtonListeners() {
-    // Event listener para botones "Agregar fuera del inventario"
-    document.addEventListener('click', function(e) {
-        if (e.target.closest('.add-out-of-inventory-btn')) {
-            const button = e.target.closest('.add-out-of-inventory-btn');
-            const itemId = button.dataset.itemId;
-            const itemName = button.dataset.itemName;
-            const requiredQuantity = parseInt(button.dataset.requiredQuantity);
-            addOutOfInventoryFromKit(itemId, itemName, requiredQuantity);
-        }
-        
-        if (e.target.closest('.add-missing-quantity-btn')) {
-            const button = e.target.closest('.add-missing-quantity-btn');
-            const itemId = button.dataset.itemId;
-            const itemName = button.dataset.itemName;
-            const missingQuantity = parseInt(button.dataset.missingQuantity);
-            addMissingQuantityFromKit(itemId, itemName, missingQuantity);
-        }
-    });
-}
 
+
+// Alejandro Duque - 03/12/2026
 function generateKitValidationItems(validationData) {
+
+    const escape = value => String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
     return validationData.map(item => {
-        const isAvailable = item.is_available;
-        const isPartiallyAvailable = item.is_partially_available || false;
-        const availableQuantity = item.available_quantity || 0;
-        const requiredQuantity = item.required_quantity || 0;
-        const shortage = item.shortage || 0;
-        
-        // Determinar estado visual
-        let statusClass, statusIcon, statusText;
-        if (!isAvailable) {
-            statusClass = 'danger';
-            statusIcon = 'fa-times-circle';
-            statusText = 'No disponible';
-        } else if (isPartiallyAvailable) {
-            statusClass = 'warning';
-            statusIcon = 'fa-exclamation-triangle';
-            statusText = `Disponible parcialmente (${availableQuantity}/${requiredQuantity})`;
-        } else {
-            statusClass = 'success';
-            statusIcon = 'fa-check-circle';
-            statusText = 'Disponible';
-        }
-        
-        let batchSelectHtml = '';
-        if (isAvailable && item.available_batches && item.available_batches.length > 0) {
-            batchSelectHtml = `
-                <select class="form-select batch-select" data-item-id="${item.item_id}" required>
-                    <option value="">Seleccionar lote...</option>
-                    ${item.available_batches.map(batch => `
-                        <option value="${batch.batch_number}" 
-                                data-quantity="${batch.available_quantity}"
-                                data-expiry="${batch.expiry_date || 'N/A'}">
-                            ${batch.batch_number} (${batch.available_quantity} disponibles)
-                            ${batch.expiry_date ? ` - Vence: ${batch.expiry_date}` : ''}
-                        </option>
-                    `).join('')}
-                </select>
-            `;
-        } else {
-            batchSelectHtml = `
-                <select class="form-select batch-select" data-item-id="${item.item_id}" disabled>
-                    <option value="">Sin lotes disponibles</option>
-                </select>
-            `;
-        }
-        
-        // Mostrar información de disponibilidad
-        let availabilityInfo = '';
-        if (isAvailable) {
-            availabilityInfo = `
-                <div class="alert alert-${isPartiallyAvailable ? 'warning' : 'success'} py-2 mb-2">
-                    <small>
-                        <i class="fas fa-info-circle me-1"></i>
-                        <strong>Disponible:</strong> ${availableQuantity} unidades
-                        ${isPartiallyAvailable ? `<br><strong>Faltan:</strong> ${shortage} unidades` : ''}
-                    </small>
-                </div>
-            `;
-        } else {
-            availabilityInfo = `
-                <div class="alert alert-danger py-2 mb-2">
-                    <small>
-                        <i class="fas fa-exclamation-triangle me-1"></i>
-                        <strong>No disponible</strong> - Se requiere ${requiredQuantity} unidades
-                    </small>
-                </div>
-            `;
-        }
-        
+
+        const required = Number(item.required_quantity);
+        const available = Number(item.available_quantity);
+
+        const batches = (item.available_batches || []).map(batch => `
+            <tr>
+                <td>${escape(batch.batch_number || 'Sin lote')}</td>
+                <td>${escape(batch.manufacturer || 'Sin fabricante')}</td>
+                <td>${escape(batch.expiry_date || 'N/A')}</td>
+                <td>${Number(batch.available_quantity)}</td>
+                <td>
+                    <input type="number"
+                           class="form-control form-control-sm kit-batch-quantity"
+                           data-item-id="${Number(item.item_id)}"
+                           data-bag-item-id="${Number(batch.emergency_bag_item_id)}"
+                           data-available="${Number(batch.available_quantity)}"
+                           min="0"
+                           max="${Number(batch.available_quantity)}"
+                           step="1"
+                           value="0"
+                           style="min-width: 75px;">
+                </td>
+            </tr>
+        `).join('');
+
         return `
-            <div class="card mb-3">
+            <div class="card mb-3 kit-item"
+                 data-item-id="${Number(item.item_id)}"
+                 data-required="${required}">
+
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <div>
-                            <h6 class="mb-1">${item.name}</h6>
-                            <small class="text-muted">Cantidad requerida: ${requiredQuantity}</small>
-                        </div>
-                        <span class="badge bg-${statusClass}">
-                            <i class="fas ${statusIcon} me-1"></i>${statusText}
+
+                    <h6>${escape(item.name)}</h6>
+
+                    <div class="mb-2">
+                        <span class="badge bg-primary">
+                            Requerido: ${required}
+                        </span>
+
+                        <span class="badge bg-${available >= required ? 'success' : 'warning'}">
+                            Disponible: ${available}
                         </span>
                     </div>
-                    
-                    ${availabilityInfo}
-                    
-                    <div class="mb-2">
-                        <label class="form-label small">Lote a utilizar:</label>
-                        ${batchSelectHtml}
-                    </div>
-                    
-                    ${(!isAvailable || isPartiallyAvailable) ? `
-                        <div class="mb-2">
-                            ${!isAvailable ? `
-                                <div class="d-grid">
-                                    <button type="button" class="btn btn-outline-primary btn-sm add-out-of-inventory-btn" 
-                                            data-item-id="${item.item_id}" 
-                                            data-item-name="${item.name}" 
-                                            data-required-quantity="${requiredQuantity}">
-                                        <i class="fas fa-plus me-1"></i>Agregar fuera del inventario
-                                    </button>
-                                </div>
-                                <div class="mt-2">
-                                    <label class="form-label small">Observación del kit:</label>
-                                    <textarea class="form-control observation-text" 
-                                              data-item-id="${item.item_id}" 
-                                              rows="2" 
-                                              placeholder="Observación sobre el uso del kit (ej: Kit 1, alternativa usada, etc.)"></textarea>
-                                </div>
-                            ` : `
-                                <div class="mb-2">
-                                    <label class="form-label small">
-                                        Observación (explicar faltante):
-                                    </label>
-                                    <textarea class="form-control observation-text" 
-                                              data-item-id="${item.item_id}" 
-                                              rows="2" 
-                                              placeholder="Faltan ${shortage} unidades. Explique qué se usará como alternativa..."></textarea>
-                                </div>
-                                <div class="d-grid">
-                                    <button type="button" class="btn btn-outline-warning btn-sm add-missing-quantity-btn" 
-                                            data-item-id="${item.item_id}" 
-                                            data-item-name="${item.name}" 
-                                            data-missing-quantity="${shortage}">
-                                        <i class="fas fa-plus me-1"></i>Agregar faltante (${shortage}) fuera del inventario
-                                    </button>
-                                </div>
-                            `}
+
+                    ${batches ? `
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Lote</th>
+                                        <th>Fabricante</th>
+                                        <th>Vence</th>
+                                        <th>Stock</th>
+                                        <th>Usar</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${batches}</tbody>
+                            </table>
                         </div>
-                    ` : ''}
+                    ` : `
+                        <div class="alert alert-warning py-2">
+                            Sin existencias en la maleta.
+                        </div>
+                    `}
+
+                    <div class="mb-2">
+                        <label class="form-label small">
+                            Cantidad utilizada fuera del inventario
+                        </label>
+
+                        <input type="number"
+                               class="form-control kit-external-quantity"
+                               min="0"
+                               max="${required}"
+                               step="1"
+                               value="0">
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label small">
+                            Observaciones
+                        </label>
+
+                        <textarea class="form-control observation-text"
+                                  rows="2"
+                                  placeholder="Justificar faltantes o productos externos"></textarea>
+                    </div>
+
                 </div>
             </div>
         `;
     }).join('');
 }
 
-function addMissingQuantityFromKit(itemId, itemName, missingQuantity) {
-    // Crear modal dinámico para agregar la cantidad faltante
-    const modalHtml = `
-        <div class="modal fade" id="addMissingQuantityModal" tabindex="-1" data-bs-backdrop="static">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="modal-header bg-warning text-dark">
-                        <h5 class="modal-title">
-                            <i class="fas fa-plus-circle me-2"></i>Agregar cantidad faltante
-                        </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                    </div>
-                    <div class="modal-body">
-                        <div class="alert alert-warning">
-                            <i class="fas fa-exclamation-triangle me-2"></i>
-                            Agregando <strong>${missingQuantity} unidades</strong> faltantes de <strong>${itemName}</strong>
-                        </div>
-                        
-                        <form id="missingQuantityForm">
-                            <input type="hidden" id="missingItemId" value="${itemId}">
-                            <input type="hidden" id="missingItemName" value="${itemName}">
-                            
-                            <div class="mb-3">
-                                <label for="missingMedicationName" class="form-label">Nombre del medicamento</label>
-                                <input type="text" class="form-control" id="missingMedicationName" value="${itemName}" required>
-                            </div>
-                            
-                            <div class="row">
-                                <div class="col-md-6 mb-3">
-                                    <label for="missingMedicationQuantity" class="form-label">Cantidad faltante</label>
-                                    <input type="number" class="form-control" id="missingMedicationQuantity" value="${missingQuantity}" min="1" required>
-                                </div>
-                                <div class="col-md-6 mb-3">
-                                    <label for="missingMedicationUnit" class="form-label">Unidad de medida</label>
-                                    <select class="form-control" id="missingMedicationUnit">
-                                        <option value="unidades">Unidades</option>
-                                        <option value="tabletas">Tabletas</option>
-                                        <option value="cápsulas">Cápsulas</option>
-                                        <option value="ampollas">Ampollas</option>
-                                        <option value="viales">Viales</option>
-                                        <option value="jeringas">Jeringas</option>
-                                        <option value="frasco">Frasco</option>
-                                        <option value="sobre">Sobre</option>
-                                        <option value="otro">Otro</option>
-                                    </select>
-                                </div>
-                            </div>
-                            
-                            <div class="mb-3">
-                                <label for="missingMedicationObservations" class="form-label">Observaciones</label>
-                                <textarea class="form-control" id="missingMedicationObservations" rows="3" 
-                                          placeholder="Observaciones sobre la cantidad faltante (ej: Kit 1 - cantidad faltante, lote, proveedor, etc.)"></textarea>
-                            </div>
-                        </form>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                            <i class="fas fa-times me-1"></i>Cancelar
-                        </button>
-                        <button type="button" class="btn btn-warning" onclick="saveMissingQuantity()">
-                            <i class="fas fa-save me-1"></i>Agregar cantidad faltante
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    `;
-    
-    // Remover modal existente si existe
-    const existingModal = document.getElementById('addMissingQuantityModal');
-    if (existingModal) {
-        existingModal.remove();
-    }
-    
-    // Agregar nuevo modal
-    document.body.insertAdjacentHTML('beforeend', modalHtml);
-    
-    // Mostrar modal
-    const modal = new bootstrap.Modal(document.getElementById('addMissingQuantityModal'));
-    modal.show();
-}
 
-function saveMissingQuantity() {
-    const form = document.getElementById('missingQuantityForm');
-    if (!form.checkValidity()) {
-        form.reportValidity();
-        return;
-    }
-    
-    const itemId = document.getElementById('missingItemId').value;
-    const itemName = document.getElementById('missingItemName').value;
-    const name = document.getElementById('missingMedicationName').value;
-    const quantity = parseInt(document.getElementById('missingMedicationQuantity').value);
-    const unit = document.getElementById('missingMedicationUnit').value;
-    const observations = document.getElementById('missingMedicationObservations').value;
-    
-    const attentionId = {{ attention.id }};
-    // Agregar el medicamento fuera del inventario
-    fetchNoCache(`/api/medical-attention/${attentionId}/add-out-of-inventory`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-            medication_name: name,
-            quantity: quantity,
-            unit_measure: unit,
-            notes: observations || `Kit - Fuera del inventario: Cantidad faltante de ${itemName} (ID: ${itemId})`
-        })
-    })
-    .then(response => {
-        return response.json();
-    })
-    .then(data => {
-        if (data.success) {
-            alert('Cantidad faltante agregada fuera del inventario correctamente');
-            
-            // Cerrar modal
-            const modal = bootstrap.Modal.getInstance(document.getElementById('addMissingQuantityModal'));
-            modal.hide();
-            
-            // Marcar como agregado en el modal del kit
-            const observationTextarea = document.querySelector(`textarea[data-item-id="${itemId}"]`);
-            if (observationTextarea) {
-                observationTextarea.value = `✅ Cantidad faltante agregada: ${name} (${quantity} ${unit})`;
-            }
-            
-        } else {
-            alert('Error al agregar cantidad faltante: ' + data.message);
-        }
-    })
-    .catch(error => {
-        alert('Error al agregar cantidad faltante: ' + error.message);
-    });
-}
 
-function addOutOfInventoryFromKit(itemId, itemName, quantity) {
-    // Crear modal dinámico para agregar fuera del inventario
-    const modalHtml = `
-        <div class="modal fade" id="addOutOfInventoryFromKitModal" tabindex="-1" data-bs-backdrop="static">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="modal-header bg-warning text-dark">
-                        <h5 class="modal-title">
-                            <i class="fas fa-plus-circle me-2"></i>Agregar fuera del inventario
-                        </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                    </div>
-                    <div class="modal-body">
-                        <div class="alert alert-info">
-                            <i class="fas fa-info-circle me-2"></i>
-                            Agregando <strong>${itemName}</strong> como medicamento fuera del inventario
-                        </div>
-                        
-                        <form id="outOfInventoryFromKitForm">
-                            <input type="hidden" id="kitItemId" value="${itemId}">
-                            <input type="hidden" id="kitItemName" value="${itemName}">
-                            
-                            <div class="mb-3">
-                                <label for="kitMedicationName" class="form-label">Nombre del medicamento</label>
-                                <input type="text" class="form-control" id="kitMedicationName" value="${itemName}" required>
-                            </div>
-                            
-                            <div class="row">
-                                <div class="col-md-6 mb-3">
-                                    <label for="kitMedicationQuantity" class="form-label">Cantidad</label>
-                                    <input type="number" class="form-control" id="kitMedicationQuantity" value="${quantity}" min="1" required>
-                                </div>
-                                <div class="col-md-6 mb-3">
-                                    <label for="kitMedicationUnit" class="form-label">Unidad de medida</label>
-                                    <select class="form-control" id="kitMedicationUnit">
-                                        <option value="unidades">Unidades</option>
-                                        <option value="tabletas">Tabletas</option>
-                                        <option value="cápsulas">Cápsulas</option>
-                                        <option value="ampollas">Ampollas</option>
-                                        <option value="viales">Viales</option>
-                                        <option value="jeringas">Jeringas</option>
-                                        <option value="frasco">Frasco</option>
-                                        <option value="sobre">Sobre</option>
-                                        <option value="otro">Otro</option>
-                                    </select>
-                                </div>
-                            </div>
-                            
-                            <div class="mb-3">
-                                <label for="kitMedicationObservations" class="form-label">Observaciones</label>
-                                <textarea class="form-control" id="kitMedicationObservations" rows="3" 
-                                          placeholder="Observaciones sobre el medicamento (ej: Kit 1, lote, proveedor, etc.)"></textarea>
-                            </div>
-                        </form>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                            <i class="fas fa-times me-1"></i>Cancelar
-                        </button>
-                        <button type="button" class="btn btn-success" onclick="saveOutOfInventoryFromKit()">
-                            <i class="fas fa-save me-1"></i>Agregar medicamento
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    `;
-    
-    // Remover modal existente si existe
-    const existingModal = document.getElementById('addOutOfInventoryFromKitModal');
-    if (existingModal) {
-        existingModal.remove();
-    }
-    
-    // Agregar nuevo modal
-    document.body.insertAdjacentHTML('beforeend', modalHtml);
-    
-    // Mostrar modal
-    const modal = new bootstrap.Modal(document.getElementById('addOutOfInventoryFromKitModal'));
-    modal.show();
-}
 
-function saveOutOfInventoryFromKit() {
-    const form = document.getElementById('outOfInventoryFromKitForm');
-    if (!form.checkValidity()) {
-        form.reportValidity();
-        return;
-    }
-    
-    const itemId = document.getElementById('kitItemId').value;
-    const itemName = document.getElementById('kitItemName').value;
-    const name = document.getElementById('kitMedicationName').value;
-    const quantity = parseInt(document.getElementById('kitMedicationQuantity').value);
-    const unit = document.getElementById('kitMedicationUnit').value;
-    const observations = document.getElementById('kitMedicationObservations').value;
-    
-    const attentionId = {{ attention.id }};
-    // Agregar el medicamento fuera del inventario
-    fetchNoCache(`/api/medical-attention/${attentionId}/add-out-of-inventory`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-            medication_name: name,
-            quantity: quantity,
-            unit_measure: unit,
-            notes: observations || `Kit - Fuera del inventario: ${itemName} (ID: ${itemId})`
-        })
-    })
-    .then(response => {
-        return response.json();
-    })
-    .then(data => {
-        if (data.success) {
-            alert('Medicamento agregado fuera del inventario correctamente');
-            
-            // Cerrar modal
-            const modal = bootstrap.Modal.getInstance(document.getElementById('addOutOfInventoryFromKitModal'));
-            modal.hide();
-            
-            // Marcar como agregado en el modal del kit
-            const observationTextarea = document.querySelector(`textarea[data-item-id="${itemId}"]`);
-            if (observationTextarea) {
-                observationTextarea.value = `✅ Agregado fuera del inventario: ${name} (${quantity} ${unit})`;
-            }
-            
-        } else {
-            alert('Error al agregar medicamento: ' + data.message);
-        }
-    })
-    .catch(error => {
-        alert('Error al agregar medicamento fuera del inventario: ' + error.message);
-    });
-}
+// Alejandro Duque - 03/12/2026
+async function confirmKitUsage(formulaId) {
 
-function confirmKitUsage(formulaId) {
-    // Recopilar datos del modal
+    const modal = document.getElementById('kitValidationModal');
+
+    if (!modal) return;
+
+    const button = modal.querySelector('.modal-footer .btn-success');
+
+    if (!button || button.disabled) return;
+
     const selectedBatches = {};
+    const externalItems = {};
     const observations = {};
-    
-    // Recopilar lotes seleccionados
-    document.querySelectorAll('.batch-select').forEach(select => {
-        const itemId = select.dataset.itemId;
-        const batchNumber = select.value;
-        if (batchNumber) {
-            selectedBatches[itemId] = batchNumber;
+
+    let totalConsumed = 0;
+
+    for (const card of modal.querySelectorAll('.kit-item')) {
+
+        const itemId = card.dataset.itemId;
+        const required = Number(card.dataset.required);
+        const itemName = card.querySelector('h6').textContent;
+
+        let inventoryQuantity = 0;
+        const batches = [];
+
+        for (const input of card.querySelectorAll('.kit-batch-quantity')) {
+
+            const quantity = Number(input.value);
+            const available = Number(input.dataset.available);
+
+            if (
+                !Number.isInteger(quantity) ||
+                quantity < 0 ||
+                quantity > available
+            ) {
+                alert(`Cantidad inválida para ${itemName}`);
+                input.focus();
+                return;
+            }
+
+            if (quantity > 0) {
+
+                batches.push({
+                    emergency_bag_item_id: Number(input.dataset.bagItemId),
+                    quantity: quantity
+                });
+
+                inventoryQuantity += quantity;
+            }
         }
-    });
-    
-    // Recopilar observaciones
-    document.querySelectorAll('.observation-text').forEach(textarea => {
-        const itemId = textarea.dataset.itemId;
-        const observation = textarea.value.trim();
+
+        const externalQuantity = Number(
+            card.querySelector('.kit-external-quantity').value
+        );
+
+        const observation = card.querySelector(
+            '.observation-text'
+        ).value.trim();
+
+        if (
+            !Number.isInteger(externalQuantity) ||
+            externalQuantity < 0
+        ) {
+            alert(`Cantidad externa inválida para ${itemName}`);
+            return;
+        }
+
+        const total = inventoryQuantity + externalQuantity;
+
+        if (total > required) {
+            alert(`La cantidad de ${itemName} supera lo requerido.`);
+            return;
+        }
+
+        if ((total < required || externalQuantity > 0) && !observation) {
+            alert(`Ingrese una observación para ${itemName}.`);
+            return;
+        }
+
+        if (batches.length > 0) {
+            selectedBatches[itemId] = batches;
+        }
+
+        if (externalQuantity > 0) {
+            externalItems[itemId] = {
+                quantity: externalQuantity
+            };
+        }
+
         if (observation) {
             observations[itemId] = observation;
         }
-    });
-    
-    const generalObservations = document.getElementById('kitObservations').value.trim();
-    
-    // Validar que al menos un elemento tenga lote seleccionado
-    const hasSelectedBatches = Object.keys(selectedBatches).length > 0;
-    if (!hasSelectedBatches) {
-        alert('Debe seleccionar al menos un lote para continuar con el uso del kit.');
+
+        totalConsumed += total;
+    }
+
+    if (totalConsumed <= 0) {
+        alert('Debe registrar al menos un producto utilizado.');
         return;
     }
-    
-    // Validar que elementos sin lote tengan observación
-    const itemsWithoutBatches = [];
-    document.querySelectorAll('.batch-select').forEach(select => {
-        const itemId = select.dataset.itemId;
-        if (!select.value && !select.disabled) {
-            const itemName = select.closest('.card').querySelector('h6').textContent;
-            itemsWithoutBatches.push(itemName);
-        }
-    });
-    
-    if (itemsWithoutBatches.length > 0) {
-        const confirmPartial = confirm(`Algunos elementos no tienen lote seleccionado:\n${itemsWithoutBatches.join(', ')}\n\n¿Desea continuar con observaciones para estos elementos?`);
-        if (!confirmPartial) {
+
+    if (!confirm('¿Confirma el consumo de los productos registrados del kit?')) {
+        return;
+    }
+
+    const generalObservations = document.getElementById(
+        'kitObservations'
+    ).value.trim();
+
+    button.disabled = true;
+
+    try {
+
+        const attentionId = {{ attention.id }};
+
+        const response = await fetchNoCache(
+            `/medical/api/${attentionId}/use-kit`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    formula_id: formulaId,
+                    selected_batches: selectedBatches,
+                    external_items: externalItems,
+                    observations: observations,
+                    general_observations: generalObservations
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            alert(result.message || 'No se pudo registrar el kit.');
             return;
         }
+
+        alert('Kit utilizado correctamente.');
+        location.reload();
+
+    } catch (error) {
+
+        alert(
+            'No se pudo confirmar el resultado. ' +
+            'Recargue la página y verifique antes de intentar nuevamente.'
+        );
+
+    } finally {
+        button.disabled = false;
     }
-    
-    // Confirmar uso del kit
-    const confirmMessage = `¿Está seguro de usar este kit?\n\n✅ Lotes seleccionados: ${Object.keys(selectedBatches).length}\n📝 Observaciones: ${Object.keys(observations).length}\n${itemsWithoutBatches.length > 0 ? `⚠️ Elementos sin lote: ${itemsWithoutBatches.length}` : ''}`;
-    
-    if (!confirm(confirmMessage)) {
-        return;
-    }
-    
-    // Enviar datos al backend
-    const attentionId = {{ attention.id }};
-    
-    fetchNoCache(`/medical/api/${attentionId}/use-kit`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-            formula_id: formulaId,
-            selected_batches: selectedBatches,
-            observations: observations,
-            general_observations: generalObservations
-        })
-    })
-    .then(response => response.json())
-    .then(result => {
-        if (result.success) {
-            alert('Kit utilizado correctamente');
-            
-            // Cerrar modales
-            const kitModal = bootstrap.Modal.getInstance(document.getElementById('kitValidationModal'));
-            if (kitModal) kitModal.hide();
-            
-            const formulaModal = bootstrap.Modal.getInstance(document.getElementById('addFormulaModal'));
-            if (formulaModal) formulaModal.hide();
-            
-            // Recargar página para mostrar cambios
-            location.reload();
-        } else {
-            alert('Error al usar kit: ' + result.message);
-        }
-    })
-    .catch(error => {
-        alert('Error al procesar el uso del kit');
-    });
 }
 
 function selectInventoryItem(item) {

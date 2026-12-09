@@ -588,164 +588,160 @@ def new_item():
     categories = get_active_categories()
     return render_template('inventory/new_item.html', categories=categories)
 
+# Alejandro Duque - 03/12/2026
 def get_batch_location_details(item_id):
-    """
-    Obtener detalles de lotes por ubicación para un item específico.
-    Retorna una lista de diccionarios, uno por cada lote, con la distribución por ubicaciones.
-    """
+    """Consultar existencias físicas y aprobaciones pendientes por lote."""
+
+    import re
     from collections import defaultdict
-    
-    # Normalizar batch_number para comparación (siempre mayúsculas para unificar "Lote1" y "lote1")
+
+    from models.medical_attention import MedicalAttention
+    from models.hospitalization import HospitalizationInventory
+
     def normalize_batch(batch):
-        if batch is None or not batch or not str(batch).strip():
+        value = str(batch or '').strip().upper()
+
+        if value in ('', 'SIN_LOTE', 'SIN LOTE', 'NONE', 'NULL'):
             return None
-        batch_str = str(batch).strip().upper()
-        if batch_str in ('SIN_LOTE', 'SIN LOTE', ''):
-            return None
-        return batch_str
-    
-    # Estructura para almacenar datos por lote
-    # {batch_number: {maletas: {nombre_maleta: cantidad}, bodega: cantidad, por_egresar: cantidad}}
-    # Todas las maletas y cajas se tratan igual, usando el nombre de la maleta como clave
+
+        return value
+
+    def batch_from_notes(notes):
+        match = re.search(
+            r'(?:^|;)\s*Lote:\s*([^;\n]+)',
+            notes or '',
+            re.IGNORECASE
+        )
+
+        return normalize_batch(match.group(1)) if match else None
+
     batch_data = defaultdict(lambda: {
-        'maletas': defaultdict(int),  # Todas las maletas/cajas aquí con su nombre real
+        'maletas': defaultdict(int),
         'bodega': 0,
         'por_egresar': 0
     })
-    
-    # 1. Obtener stock en bodega desde LocationStock
-    location_stocks = db.session.query(LocationStock, Location).join(
-        Location, LocationStock.location_id == Location.id
-    ).filter(
-        LocationStock.inventory_item_id == item_id,
-        LocationStock.current_stock > 0,
-        Location.location_type == 'BODEGA',
-        Location.is_active == True
-    ).all()
-    
+
+    # 1. Existencias físicas en bodega
+    location_stocks = (
+        db.session.query(LocationStock, Location)
+        .join(
+            Location,
+            LocationStock.location_id == Location.id
+        )
+        .filter(
+            LocationStock.inventory_item_id == item_id,
+            LocationStock.current_stock > 0,
+            Location.location_type == 'BODEGA',
+            Location.is_active.is_(True)
+        )
+        .all()
+    )
+
     for stock, location in location_stocks:
         batch_key = normalize_batch(stock.batch_number)
+
         batch_data[batch_key]['bodega'] += stock.current_stock
-    
-    # 2. Obtener stock en maletas y cajas desde EmergencyBagItem
-    bag_items = db.session.query(EmergencyBagItem, EmergencyBag).join(
-        EmergencyBag, EmergencyBagItem.emergency_bag_id == EmergencyBag.id
-    ).filter(
-        EmergencyBagItem.inventory_item_id == item_id,
-        EmergencyBagItem.quantity > 0,
-        EmergencyBag.is_active == True
-    ).all()
-    
+
+    # 2. Existencias físicas en maletines
+    bag_items = (
+        db.session.query(EmergencyBagItem, EmergencyBag)
+        .join(
+            EmergencyBag,
+            EmergencyBagItem.emergency_bag_id == EmergencyBag.id
+        )
+        .filter(
+            EmergencyBagItem.inventory_item_id == item_id,
+            EmergencyBagItem.quantity > 0,
+            EmergencyBag.is_active.is_(True)
+        )
+        .all()
+    )
+
     for bag_item, bag in bag_items:
         batch_key = normalize_batch(bag_item.batch_number)
-        # Todas las maletas se tratan igual, usando el nombre real de la maleta
-        batch_data[batch_key]['maletas'][bag.name] += bag_item.quantity
-    
-    # 3. Items por egresar de atención médica: por (medical_attention_id, lote) sumar unidades asignadas
-    #    menos unidades ya egresadas (varios registros por misma atención+ítem deben contar bien)
-    def _batch_from_attention_notes(att_inv):
-        batch_key = None
-        if att_inv.notes:
-            notes_str = att_inv.notes.strip()
-            notes_lower = notes_str.lower()
-            if ';' in notes_str and 'lote:' in notes_lower:
-                batch_parts = notes_str.split(';')
-                if batch_parts and 'lote:' in batch_parts[0].lower():
-                    first_part = batch_parts[0].strip().split('Lote:', 1)
-                    if len(first_part) > 1:
-                        extracted_batch = first_part[1].strip().split()[0] if ' ' in first_part[1].strip() else first_part[1].strip()
-                        batch_key = normalize_batch(extracted_batch)
-            elif 'lote:' in notes_lower:
-                parts = notes_str.split('Lote:', 1)
-                if len(parts) > 1:
-                    extracted_batch = parts[1].strip().split()[0] if ' ' in parts[1].strip() else parts[1].strip()
-                    batch_key = normalize_batch(extracted_batch)
-            elif notes_lower.startswith('lote '):
-                extracted_batch = notes_str.split('Lote ', 1)[1].strip()
-                if ':' in extracted_batch:
-                    extracted_batch = extracted_batch.split(':')[0].strip()
-                batch_key = normalize_batch(extracted_batch)
-        return batch_key
 
-    # Solo ítems pendientes de descargo (is_discharged=False) para "Por Egresar"
-    attention_inventories = db.session.query(MedicalAttentionInventory).filter(
-        MedicalAttentionInventory.inventory_item_id == item_id,
-        MedicalAttentionInventory.is_discharged == False
-    ).all()
-    att_by_key = defaultdict(int)  # (medical_attention_id, batch_key) -> total quantity
-    for att_inv in attention_inventories:
-        batch_key = _batch_from_attention_notes(att_inv)
-        att_by_key[(att_inv.medical_attention_id, batch_key)] += att_inv.quantity
-    egreso_att = db.session.query(
-        InventoryMovement.medical_attention_id,
-        func.upper(func.coalesce(InventoryMovement.batch_number, '')).label('bk'),
-        func.sum(InventoryMovement.quantity)
-    ).filter(
-        InventoryMovement.inventory_item_id == item_id,
-        InventoryMovement.movement_type == 'egreso',
-        InventoryMovement.medical_attention_id.isnot(None)
-    ).group_by(InventoryMovement.medical_attention_id, func.upper(func.coalesce(InventoryMovement.batch_number, ''))).all()
-    mov_att_by_key = {}
-    for mid, bk, total in egreso_att:
-        bkn = normalize_batch(bk) if bk else None
-        mov_att_by_key[(mid, bkn)] = int(total or 0)
-    for (att_id, batch_key), qty in att_by_key.items():
-        covered = mov_att_by_key.get((att_id, batch_key), 0) or 0
-        batch_data[batch_key]['por_egresar'] += max(0, qty - covered)
-
-    # 4. Items por egresar de hospitalizaciones (tabla: hospitalization_inventory)
-    #    "Por egresar" = solo suma de quantity con is_approved=0 por lote (no restar egresos:
-    #    el egreso se crea al aprobar; si restamos egresos, un lote con 1 fila no aprobada
-    #    y 1 egreso de otra aprobación anterior salía 0).
-    from models.hospitalization import HospitalizationInventory
-    hospitalization_inventories = db.session.query(HospitalizationInventory).filter(
-        HospitalizationInventory.inventory_item_id == item_id,
-        HospitalizationInventory.item_type.in_(['medication', 'inventory']),
-        or_(
-            HospitalizationInventory.is_approved == False,
-            HospitalizationInventory.is_approved == 0,
-            HospitalizationInventory.is_approved.is_(None)
+        batch_data[batch_key]['maletas'][bag.name] += (
+            bag_item.quantity
         )
-    ).all()
-    for hosp_inv in hospitalization_inventories:
-        batch_key = None
-        if hosp_inv.batch_number:
-            batch_key = normalize_batch(hosp_inv.batch_number)
-        elif hosp_inv.notes:
-            notes_str = (hosp_inv.notes or '').strip()
-            notes_lower = notes_str.lower()
-            if 'lote:' in notes_lower:
-                parts = notes_str.split('Lote:', 1)
-                if len(parts) > 1:
-                    extracted_batch = parts[1].strip().split()[0] if ' ' in parts[1].strip() else parts[1].strip()
-                    batch_key = normalize_batch(extracted_batch)
-        if batch_key is not None:
-            batch_data[batch_key]['por_egresar'] += int(hosp_inv.quantity or 0)
-        else:
-            batch_data[None]['por_egresar'] += int(hosp_inv.quantity or 0)
-    
-    # Convertir a lista de diccionarios para el template
+
+    # 3. Consumos médicos pendientes de aprobación
+    attention_inventories = (
+        MedicalAttentionInventory.query
+        .join(
+            MedicalAttention,
+            MedicalAttentionInventory.medical_attention_id
+            == MedicalAttention.id
+        )
+        .filter(
+            MedicalAttentionInventory.inventory_item_id == item_id,
+            MedicalAttentionInventory.is_discharged.is_(False),
+            MedicalAttentionInventory.quantity > 0,
+            ~func.upper(MedicalAttention.status).in_(
+                ['ANULADO', 'ANULADA', 'CANCELADO', 'CANCELADA']
+            )
+        )
+        .all()
+    )
+
+    for record in attention_inventories:
+        batch_key = batch_from_notes(record.notes)
+
+        batch_data[batch_key]['por_egresar'] += record.quantity
+
+    # 4. Consumos de hospitalización pendientes de aprobación
+    hospitalization_inventories = (
+        HospitalizationInventory.query
+        .filter(
+            HospitalizationInventory.inventory_item_id == item_id,
+            HospitalizationInventory.item_type.in_(
+                ['medication', 'inventory']
+            ),
+            HospitalizationInventory.quantity > 0,
+            or_(
+                HospitalizationInventory.is_approved.is_(False),
+                HospitalizationInventory.is_approved.is_(None)
+            )
+        )
+        .all()
+    )
+
+    for record in hospitalization_inventories:
+
+        batch_key = normalize_batch(record.batch_number)
+
+        if batch_key is None:
+            batch_key = batch_from_notes(record.notes)
+
+        batch_data[batch_key]['por_egresar'] += record.quantity
+
+    # 5. Consolidar existencias físicas
     result = []
+
     for batch_key, data in batch_data.items():
-        # Calcular total
-        total = data['bodega'] + data['por_egresar'] + sum(data['maletas'].values())
-        
-        # Solo incluir lotes con total > 0
-        if total > 0:
-            # Obtener nombres de maletas ordenadas
-            maletas_dict = dict(data['maletas'])
-            
+
+        # Los consumos pendientes NO forman parte del stock
+        total = (
+            data['bodega']
+            + sum(data['maletas'].values())
+        )
+
+        if total > 0 or data['por_egresar'] > 0:
+
             result.append({
-                'batch_number': batch_key if batch_key else 'SIN LOTE',
-                'maletas': maletas_dict,
+                'batch_number': batch_key or 'SIN LOTE',
+                'maletas': dict(data['maletas']),
                 'bodega': data['bodega'],
                 'por_egresar': data['por_egresar'],
                 'total': total
             })
-    
-    # Ordenar por batch_number (SIN LOTE al final)
-    result.sort(key=lambda x: (x['batch_number'] == 'SIN LOTE', x['batch_number']))
-    
+
+    result.sort(
+        key=lambda x: (
+            x['batch_number'] == 'SIN LOTE',
+            x['batch_number']
+        )
+    )
+
     return result
 
 
@@ -1663,15 +1659,12 @@ def edit_emergency_bag(bag_id):
             else:
                 query = query.filter(InventoryItem.status == status_filter)
         
-        # Aplicar ordenamiento
-        if sort == 'stock_desc':
-            query = query.order_by(InventoryItem.name.asc())  # TODO: Implementar ordenamiento por stock con movimientos
-        elif sort == 'stock_asc':
-            query = query.order_by(InventoryItem.name.asc())  # TODO: Implementar ordenamiento por stock con movimientos
-        elif sort == 'code':
-            query = query.order_by(InventoryItem.item_code.asc())
-        else:
-            query = query.order_by(InventoryItem.name.asc())
+        # Alejandro Duque - 08/12/2026
+        # Ordenar productos de bodega alfabéticamente
+        query = query.order_by(
+            InventoryItem.name.asc(),
+            InventoryItem.item_code.asc()
+        )
         
         # Paginación
         page = request.args.get('page', 1, type=int)
@@ -1746,6 +1739,16 @@ def edit_emergency_bag(bag_id):
             # Ordenar lotes por batch_number
             product_data['batches'].sort(key=lambda x: (x['batch_number'] == 'SIN LOTE', x['batch_number']))
             current_products.append(product_data)
+
+        # Alejandro Duque - 08/12/2026
+        # Ordenar productos de la maleta alfabéticamente
+        current_products.sort(
+            key=lambda product: (
+                (product['name'] or '').strip().casefold(),
+                product['item_code']
+            )
+        )
+
         
         total_products = len(current_products)
         total_items = sum(product.get('total_quantity', 0) for product in current_products)

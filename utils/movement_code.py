@@ -1,39 +1,65 @@
-"""
-Generación atómica de códigos de movimiento (MOV00001, MOV00002, ...).
-Usa GET_LOCK en MySQL para que dos peticiones simultáneas nunca reciban el mismo código.
-Usado por ingresos, egresos manuales, egresos por aprobación de atención/hospitalización, etc.
-"""
+# Alejandro Duque - 03/12/2026
+from sqlalchemy import text, event
+from sqlalchemy.orm import Session
+from extensions import db
 
-from sqlalchemy import text
-
-# Longitud del número en movement_code (ej. 5 → MOV00001 .. MOV99999)
 MOVEMENT_CODE_NUM_WIDTH = 5
 
 
 def get_next_movement_codes(count):
-    """
-    Obtiene los siguientes `count` códigos de movimiento de forma atómica usando
-    GET_LOCK en MySQL. Dos peticiones simultáneas (mismo usuario u otros) no reciben el mismo código.
-    Retorna lista de strings ej. ['MOV10499', 'MOV10500'], o None si no se pudo obtener el lock
-    tras intentar hasta 2 veces (evita fallar por saturación momentánea).
-    """
-    from extensions import db
-    lock_name = 'inv_movement_code_seq'
-    for attempt in range(2):
-        r = db.session.execute(text("SELECT GET_LOCK(:name, 15)"), {'name': lock_name}).scalar()
-        if r != 1:
-            continue
-        try:
-            row = db.session.execute(
-                text("""
-                    SELECT COALESCE(MAX(CAST(SUBSTRING(movement_code, 4) AS UNSIGNED)), 0) AS m
-                    FROM inventory_movements
-                    WHERE movement_code LIKE 'MOV%' AND movement_code REGEXP '^MOV[0-9]+$'
-                """)
-            ).fetchone()
-            next_num = int(row[0] or 0) + 1
-            fmt = f"MOV{{:0{MOVEMENT_CODE_NUM_WIDTH}d}}"
-            return [fmt.format(next_num + i) for i in range(count)]
-        finally:
-            db.session.execute(text("SELECT RELEASE_LOCK(:name)"), {'name': lock_name})
-    return None
+    """Generar códigos consecutivos sin confirmar transacciones."""
+
+    if isinstance(count, bool) or not isinstance(count, int):
+        raise ValueError('Cantidad de códigos inválida.')
+
+    if count <= 0:
+        return []
+
+    # Obtener el último número registrado
+    last_number = db.session.execute(
+        text("""
+            SELECT COALESCE(
+                MAX(
+                    CAST(
+                        SUBSTRING(movement_code, 4)
+                        AS UNSIGNED
+                    )
+                ),
+                0
+            )
+            FROM inventory_movements
+            WHERE movement_code REGEXP '^MOV[0-9]+$'
+        """)
+    ).scalar()
+
+    # Considerar códigos reservados en la sesión actual
+    reserved_number = db.session.info.get(
+        'inventory_last_reserved_code',
+        0
+    )
+
+    next_number = max(
+        int(last_number or 0),
+        reserved_number
+    ) + 1
+
+    codes = [
+        f"MOV{next_number + i:0{MOVEMENT_CODE_NUM_WIDTH}d}"
+        for i in range(count)
+    ]
+
+    db.session.info['inventory_last_reserved_code'] = (
+        next_number + count - 1
+    )
+
+    return codes
+
+
+@event.listens_for(Session, 'after_transaction_end')
+def clear_inventory_reserved_codes(session, transaction):
+
+    if transaction.parent is None:
+        session.info.pop(
+            'inventory_last_reserved_code',
+            None
+        )

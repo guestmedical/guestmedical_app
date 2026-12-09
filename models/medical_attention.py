@@ -27,6 +27,8 @@ class MedicalAttention(TextNormalizationMixin, db.Model):
     
     id = db.Column(db.Integer, primary_key=True)
     attention_code = db.Column(db.String(20), nullable=False)
+    # Alejandro Duque - 08/12/2026
+    invoice_number = db.Column(db.String(50), nullable=True)
     patient_id = db.Column(db.Integer, db.ForeignKey('patients.id'), nullable=True)
     doctor_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
     nurse_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=True)
